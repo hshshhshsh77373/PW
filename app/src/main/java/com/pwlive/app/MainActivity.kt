@@ -81,6 +81,8 @@ class MainActivity : AppCompatActivity() {
     // ── Live feature flags ────────────────────────────────────────────────────
     private var volumeLocked         = false
     private var keepScreenOnEnabled  = true
+    private var desktopSiteEnabled   = false
+    private var mobileUserAgent      = ""
 
     companion object {
         private const val HOME_URL          = "https://www.pw.live/"
@@ -92,6 +94,8 @@ class MainActivity : AppCompatActivity() {
         const val PREF_TEXT_ZOOM            = "text_zoom"
         const val PREF_CHIP_ORDER           = "chip_order"
         const val PREF_ACTIVE_CHIP          = "active_chip_filter"
+        const val PREF_DESKTOP_SITE         = "desktop_site"
+        const val PREF_DEFAULT_PAGE_URL     = "default_page_url"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -158,6 +162,7 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         volumeLocked        = prefs.getBoolean(PREF_VOL_LOCK, false)
         keepScreenOnEnabled = prefs.getBoolean(PREF_KEEP_SCREEN, true)
+        desktopSiteEnabled  = prefs.getBoolean(PREF_DESKTOP_SITE, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -190,7 +195,8 @@ class MainActivity : AppCompatActivity() {
         if (savedInstanceState != null) {
             binding.webView.restoreState(savedInstanceState)
         } else {
-            binding.webView.loadUrl(HOME_URL)
+            val defaultUrl = prefs.getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
+            binding.webView.loadUrl(defaultUrl)
         }
     }
 
@@ -238,6 +244,14 @@ class MainActivity : AppCompatActivity() {
             cacheMode        = WebSettings.LOAD_DEFAULT
             textZoom         = prefs.getInt(PREF_TEXT_ZOOM, 100)
             userAgentString  = userAgentString.replace("wv", "").replace("Version/4.0 ", "")
+        }
+
+        // Store mobile UA so desktop-toggle can restore it later
+        mobileUserAgent = webView.settings.userAgentString
+        // Apply saved desktop-site preference
+        if (desktopSiteEnabled) {
+            webView.settings.userAgentString =
+                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         }
 
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -1462,6 +1476,109 @@ class MainActivity : AppCompatActivity() {
             }
             zoomRow.addView(seekBar)
             container.addView(zoomRow)
+            container.addView(div())
+
+            // ── Desktop Site toggle ──────────────────────────────────────────
+            val desktopIcon = if (desktopSiteEnabled) "🖥" else "📱"
+            val desktopSub  = if (desktopSiteEnabled) "Viewing as desktop browser" else "Viewing as mobile browser"
+            container.addView(toggleRow(
+                icon      = desktopIcon,
+                title     = "Desktop Site",
+                sub       = desktopSub,
+                iconColor = cAccent2,
+                checked   = desktopSiteEnabled
+            ) { isOn ->
+                applyDesktopSite(isOn)
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
+
+            // ── Default Startup Page card ────────────────────────────────────
+            val savedDefaultUrl = prefs.getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
+            val currentUrl      = binding.webView.url?.trimEnd('/') ?: HOME_URL
+            val isCurrentDefault = currentUrl == savedDefaultUrl.trimEnd('/')
+
+            // Friendly short label helper
+            fun shortLabel(url: String): String {
+                val path = url.removePrefix("https://").removePrefix("http://")
+                    .removePrefix("www.").trimEnd('/')
+                return if (path.length > 40) path.take(38) + "…" else path
+            }
+
+            val defaultPageCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 13.dp(), 16.dp(), 13.dp())
+            }
+
+            // Top row: icon + labels + checkbox
+            val dpTopRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            dpTopRow.addView(TextView(this).apply {
+                text = "🏠"
+                textSize = 17f
+                setTextColor(cAccent2)
+                gravity = Gravity.CENTER
+                val sz = 38.dp()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(40, Color.red(cAccent2), Color.green(cAccent2), Color.blue(cAccent2)))
+                    cornerRadius = 19.dp().toFloat()
+                }
+            })
+
+            val dpLabelCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            dpLabelCol.addView(TextView(this).apply {
+                text = "Default Startup Page"
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+            })
+            dpLabelCol.addView(TextView(this).apply {
+                text = "Opens: ${shortLabel(savedDefaultUrl)}"
+                textSize = 11f
+                setTextColor(cSub)
+                setPadding(0, 2.dp(), 0, 0)
+            })
+            dpTopRow.addView(dpLabelCol)
+
+            // Checkbox — checked = current page IS the default
+            val cbDefault = android.widget.CheckBox(this).apply {
+                isChecked  = isCurrentDefault
+                buttonTintList = android.content.res.ColorStateList.valueOf(cAccent)
+            }
+            dpTopRow.addView(cbDefault)
+            defaultPageCard.addView(dpTopRow)
+
+            // Current-page indicator line
+            val cpColor = if (isCurrentDefault) cSuccess else cSub
+            val cpPrefix = if (isCurrentDefault) "✔ Default: " else "📍 Current: "
+            defaultPageCard.addView(TextView(this).apply {
+                text = "$cpPrefix${shortLabel(currentUrl)}"
+                textSize = 10.5f
+                setTextColor(cpColor)
+                setPadding(50.dp(), 6.dp(), 0, 0)
+            })
+
+            cbDefault.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) {
+                    val url = binding.webView.url ?: HOME_URL
+                    prefs.edit().putString(PREF_DEFAULT_PAGE_URL, url).apply()
+                    Toast.makeText(this, "✓ Default page saved!", Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.edit().putString(PREF_DEFAULT_PAGE_URL, HOME_URL).apply()
+                    Toast.makeText(this, "Reset to pw.live home", Toast.LENGTH_SHORT).show()
+                }
+                binding.root.post { refreshPanelContent() }
+            }
+
+            container.addView(defaultPageCard)
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -1583,6 +1700,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
+
+    /** Switches between mobile and desktop user-agent, then reloads. */
+    private fun applyDesktopSite(enable: Boolean) {
+        desktopSiteEnabled = enable
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putBoolean(PREF_DESKTOP_SITE, enable).apply()
+        binding.webView.settings.userAgentString = if (enable)
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+        else
+            mobileUserAgent
+        binding.webView.reload()
+    }
 
     private fun friendlyFolderName(uri: Uri): String {
         val seg = uri.lastPathSegment ?: return "Custom folder"
