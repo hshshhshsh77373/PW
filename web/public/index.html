@@ -372,24 +372,11 @@ async function getFile(path) {
 async function atomicCommit(files, message) {
   // files = [{path, content (utf8 string)}] OR [{path, b64 (base64 string)}]
 
-  const targetBranch = S.branch || suggestBranch(S.targetUrl);
+  // 1. Get HEAD SHA
+  const refData = await ghAPI(`/repos/${S.owner}/${S.repo}/git/ref/heads/main`);
+  const headSha = refData.object.sha;
 
-  // 1. Check if target branch already exists; if yes, base the commit on it.
-  //    If not, fall back to main so the new branch starts from the latest main.
-  let headSha;
-  let branchExists = false;
-  try {
-    const refData = await ghAPI(`/repos/${S.owner}/${S.repo}/git/ref/heads/${targetBranch}`);
-    headSha = refData.object.sha;
-    branchExists = true;
-  } catch (_) {
-    // Branch doesn't exist yet — use main as the base
-    const refData = await ghAPI(`/repos/${S.owner}/${S.repo}/git/ref/heads/main`);
-    headSha = refData.object.sha;
-    branchExists = false;
-  }
-
-  // 2. Get base tree SHA from the chosen base commit
+  // 2. Get base tree SHA
   const commitData = await ghAPI(`/repos/${S.owner}/${S.repo}/git/commits/${headSha}`);
   const baseTreeSha = commitData.tree.sha;
 
@@ -408,17 +395,23 @@ async function atomicCommit(files, message) {
   const newTree = await ghAPI(`/repos/${S.owner}/${S.repo}/git/trees`, 'POST',
     { base_tree: baseTreeSha, tree: treeEntries });
 
-  // 5. Create commit (parent = the branch tip if it exists, else main tip)
+  // 5. Create commit
   const newCommit = await ghAPI(`/repos/${S.owner}/${S.repo}/git/commits`, 'POST',
     { message, tree: newTree.sha, parents: [headSha] });
 
-  // 6. Push: update existing branch in-place, or create it fresh
-  if (branchExists) {
-    await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs/heads/${encodeURIComponent(targetBranch)}`, 'PATCH',
-      { sha: newCommit.sha, force: true });
-  } else {
+  // 6. Create new branch (or force-update if it already exists)
+  const targetBranch = S.branch || suggestBranch(S.targetUrl);
+  try {
     await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs`, 'POST',
       { ref: `refs/heads/${targetBranch}`, sha: newCommit.sha });
+  } catch (e) {
+    // Branch already exists — force-update it
+    if (e.message && (e.message.includes('422') || e.message.toLowerCase().includes('already exists') || e.message.includes('Reference already exists'))) {
+      await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs/heads/${encodeURIComponent(targetBranch)}`, 'PATCH',
+        { sha: newCommit.sha, force: true });
+    } else {
+      throw e;
+    }
   }
 
   return newCommit.sha;
