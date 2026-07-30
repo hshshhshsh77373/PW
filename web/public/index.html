@@ -399,16 +399,17 @@ async function atomicCommit(files, message) {
   const newCommit = await ghAPI(`/repos/${S.owner}/${S.repo}/git/commits`, 'POST',
     { message, tree: newTree.sha, parents: [headSha] });
 
-  // 6. Create new branch (or force-update if it already exists)
+  // 6. Create new branch (delete first if it already exists, then create fresh)
   const targetBranch = S.branch || suggestBranch(S.targetUrl);
   try {
     await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs`, 'POST',
       { ref: `refs/heads/${targetBranch}`, sha: newCommit.sha });
   } catch (e) {
-    // Branch already exists — force-update it
+    // Branch already exists — delete it first, then create fresh
     if (e.message && (e.message.includes('422') || e.message.toLowerCase().includes('already exists') || e.message.includes('Reference already exists'))) {
-      await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs/heads/${encodeURIComponent(targetBranch)}`, 'PATCH',
-        { sha: newCommit.sha, force: true });
+      await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs/heads/${encodeURIComponent(targetBranch)}`, 'DELETE');
+      await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs`, 'POST',
+        { ref: `refs/heads/${targetBranch}`, sha: newCommit.sha });
     } else {
       throw e;
     }
