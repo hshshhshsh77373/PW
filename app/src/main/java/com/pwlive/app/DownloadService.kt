@@ -217,6 +217,7 @@ class DownloadService : Service() {
         val file = File(dir, state.fileName)
 
         var lastNotifyMs = 0L
+        val ctx = coroutineContext   // capture before entering inline lambdas
 
         conn.inputStream.use { input ->
             val out = if (resumeFrom > 0) FileOutputStream(file, true) else FileOutputStream(file)
@@ -224,7 +225,7 @@ class DownloadService : Service() {
                 val buf = ByteArray(16_384)
                 var n: Int
                 while (input.read(buf).also { n = it } != -1) {
-                    coroutineContext.ensureActive()  // throws CancellationException if paused/cancelled
+                    ctx.ensureActive()  // throws CancellationException if paused/cancelled
                     output.write(buf, 0, n)
                     state.downloaded.addAndGet(n.toLong())
 
