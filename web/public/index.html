@@ -1380,13 +1380,9 @@ function renderPatBar(login) {
     </span>
     <div class="pat-bar-actions">
       <button class="pat-btn" id="pat-change-btn">Change Token</button>
-      <button class="pat-btn danger" id="pat-revoke-btn">Revoke</button>
     </div>`;
 
-  $('#pat-change-btn').onclick = () => showPatSetup();
-
-  $('#pat-revoke-btn').onclick = async () => {
-    if (!confirm('Revoke the current PAT? You will need to enter a new token to continue.')) return;
+  $('#pat-change-btn').onclick = async () => {
     await fetch('/api/pat/revoke', { method: 'DELETE' });
     bar.classList.add('hidden');
     showPatSetup();
