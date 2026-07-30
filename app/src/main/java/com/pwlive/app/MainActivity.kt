@@ -1649,14 +1649,17 @@ class MainActivity : AppCompatActivity() {
             container.addView(sectionLabel("TOOLS"))
 
             // 7. Go Home
+            val goHomeUrl = prefs.getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
+            val goHomeSub = "Go to: " + goHomeUrl.removePrefix("https://").removePrefix("http://")
+                .removePrefix("www.").trimEnd('/').let { if (it.length > 34) it.take(32) + "…" else it }
             container.addView(actionRow(
                 icon = "🏠", title = "Go Home",
-                sub  = "Navigate to pw.live homepage",
+                sub  = goHomeSub,
                 iconColor = cSuccess,
                 btnLabel = "→ Go", btnColor = Color.argb(60, 74, 222, 128),
                 btnTextColor = cSuccess
             ) {
-                binding.webView.loadUrl(HOME_URL)
+                binding.webView.loadUrl(goHomeUrl)
             })
             container.addView(div())
 
