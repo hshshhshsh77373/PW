@@ -1839,12 +1839,32 @@ class MainActivity : AppCompatActivity() {
                 visibility = View.GONE
             }
             statusCard.addView(statusDetail)
+
+            // Play / Pause quick-action button (shown once video is detected)
+            val playPauseBtn = TextView(this).apply {
+                textSize = 12.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(0, 9.dp(), 0, 9.dp())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 9.dp(); leftMargin = 50.dp() }
+                visibility = View.GONE
+                setOnClickListener {
+                    binding.webView.evaluateJavascript(
+                        "(function(){const v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();", null)
+                    android.os.Handler(mainLooper).postDelayed({ refreshVideoStatus() }, 250)
+                }
+            }
+            statusCard.addView(playPauseBtn)
+
             fun refreshVideoStatus() {
                 binding.webView.evaluateJavascript("""
                     (function(){
                       const v=document.querySelector('video');
                       if(!v)return JSON.stringify({found:false});
-                      const fmt=s=>{if(isNaN(s))return'--:--';const m=Math.floor(s/60),ss=Math.floor(s%60);return m+':'+(ss<10?'0':'')+ss;};
+                      const fmt=function(s){if(isNaN(s)||!isFinite(s))return'0:00:00';var h=Math.floor(s/3600),m=Math.floor((s%3600)/60),ss=Math.floor(s%60);return h+':'+(m<10?'0':'')+m+':'+(ss<10?'0':'')+ss;};
                       const buf=v.buffered.length>0?Math.round(v.buffered.end(v.buffered.length-1)/v.duration*100):0;
                       return JSON.stringify({found:true,paused:v.paused,rate:v.playbackRate,current:fmt(v.currentTime),duration:fmt(v.duration),buffered:buf});
                     })()
@@ -1858,12 +1878,23 @@ class MainActivity : AppCompatActivity() {
                             if (!obj.getBoolean("found")) {
                                 statusSub.text = "No video detected on this page"
                                 statusDetail.visibility = View.GONE
+                                playPauseBtn.visibility = View.GONE
                             } else {
-                                val state = if (obj.getBoolean("paused")) "⏸ Paused" else "▶ Playing"
-                                val rate  = obj.getDouble("rate")
-                                statusSub.text  = "$state  ·  ${rate}× speed"
+                                val paused = obj.getBoolean("paused")
+                                val rate   = obj.getDouble("rate")
+                                statusSub.text = "${if (paused) "⏸ Paused" else "▶ Playing"}  ·  ${rate}× speed"
                                 statusDetail.text = "⏱ ${obj.getString("current")} / ${obj.getString("duration")}   ·   📦 Buffered ${obj.getInt("buffered")}%"
                                 statusDetail.visibility = View.VISIBLE
+                                // Update play/pause button
+                                val btnColor = if (paused) cSuccess else cWarn
+                                playPauseBtn.text = if (paused) "▶  Resume" else "⏸  Pause"
+                                playPauseBtn.setTextColor(btnColor)
+                                playPauseBtn.background = GradientDrawable().apply {
+                                    setColor(Color.argb(30, Color.red(btnColor), Color.green(btnColor), Color.blue(btnColor)))
+                                    cornerRadius = 10.dp().toFloat()
+                                    setStroke(1, Color.argb(60, Color.red(btnColor), Color.green(btnColor), Color.blue(btnColor)))
+                                }
+                                playPauseBtn.visibility = View.VISIBLE
                             }
                         } catch (_: Exception) {
                             statusSub.text = "Could not read video"
@@ -1948,7 +1979,7 @@ class MainActivity : AppCompatActivity() {
                             if (v != null && v in 0.25f..5f) {
                                 videoPlaybackRate = v
                                 binding.webView.evaluateJavascript(
-                                    "const v=document.querySelector('video');if(v)v.playbackRate=$v;", null)
+                                    "(function(r){try{if(window.videojs){const el=document.querySelector('.video-js')||document.getElementById('vjs_video_3');if(el){videojs(el).playbackRate(r);return;}}}catch(_){}const v=document.querySelector('video');if(v)v.playbackRate=r;})($v);", null)
                                 Toast.makeText(this@MainActivity, "Speed → ${v}×", Toast.LENGTH_SHORT).show()
                                 refreshPanelContent()
                             } else {
@@ -2005,7 +2036,7 @@ class MainActivity : AppCompatActivity() {
                         videoPlaybackRate = rate
                         speedBadge.text = fmtRate(rate)
                         binding.webView.evaluateJavascript(
-                            "const v=document.querySelector('video');if(v)v.playbackRate=$rate;", null)
+                            "(function(r){try{if(window.videojs){const el=document.querySelector('.video-js')||document.getElementById('vjs_video_3');if(el){videojs(el).playbackRate(r);return;}}}catch(_){}const v=document.querySelector('video');if(v)v.playbackRate=r;})($rate);", null)
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
                     override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -2037,11 +2068,15 @@ class MainActivity : AppCompatActivity() {
             container.addView(speedCard)
             container.addView(div())
 
-            // ── 3. Player Lock ────────────────────────────────────────────────
+            // ── 3. Player Lock (multi-tap seek built-in) ──────────────────────
+            // • 1 tap  → show 🔒 briefly (tap the icon itself to unlock)
+            // • 2 taps → ±10 s   3 taps → ±30 s   4 taps → ±60 s   5+ → ±90 s
+            // Direction = which half of the video was tapped (left/right)
             container.addView(toggleRow(
                 icon = "🔒", title = "Player Lock",
-                sub  = if (videoPlayerLocked) "Tap 🔒 on the video to unlock"
-                       else "Lock video — all taps & swipes blocked",
+                sub  = if (videoPlayerLocked)
+                           "1-tap shows 🔒 (tap it to unlock)  ·  2/3/4-tap seeks 10/30/60 s"
+                       else "Lock video — swipes blocked · multi-tap seeks",
                 iconColor = cWarn,
                 checked = videoPlayerLocked
             ) { isOn ->
@@ -2049,17 +2084,48 @@ class MainActivity : AppCompatActivity() {
                 if (isOn) {
                     binding.webView.evaluateJavascript("""
                         (function(){
-                          const p=document.querySelector('.video-js')||document.getElementById('vjs_video_3')||document.querySelector('video')?.parentElement;
+                          var p=document.querySelector('.video-js')||document.getElementById('vjs_video_3')||document.querySelector('video')?.parentElement;
                           if(!p||document.getElementById('__vLock'))return;
                           p.style.position='relative';
-                          const o=document.createElement('div');o.id='__vLock';
+                          var o=document.createElement('div');o.id='__vLock';
                           Object.assign(o.style,{position:'absolute',inset:'0',background:'transparent',zIndex:'999999',touchAction:'none'});
-                          const ic=document.createElement('div');ic.innerHTML='&#x1F512;';
-                          Object.assign(ic.style,{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'66px',height:'66px',borderRadius:'50%',background:'rgba(0,0,0,.72)',color:'#fff',fontSize:'30px',display:'none',alignItems:'center',justifyContent:'center',cursor:'pointer'});
+                          var ic=document.createElement('div');ic.innerHTML='&#x1F512;';
+                          Object.assign(ic.style,{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'68px',height:'68px',borderRadius:'50%',background:'rgba(0,0,0,.76)',color:'#fff',fontSize:'28px',display:'none',alignItems:'center',justifyContent:'center',pointerEvents:'none'});
                           o.appendChild(ic);
-                          let t;
-                          o.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation();ic.style.display='flex';clearTimeout(t);t=setTimeout(function(){ic.style.display='none';},950);},true);
-                          ic.addEventListener('click',function(e){e.stopPropagation();o.remove();try{AndroidConsole.onVideoUnlocked();}catch(_){}});
+                          var sl=document.createElement('div');
+                          Object.assign(sl.style,{position:'absolute',top:'42%',transform:'translateY(-50%)',background:'rgba(0,0,0,.78)',color:'#fff',fontSize:'19px',fontWeight:'bold',borderRadius:'14px',padding:'7px 18px',display:'none',pointerEvents:'none',whiteSpace:'nowrap'});
+                          o.appendChild(sl);
+                          var SEEKS=[10,30,60,90];
+                          var taps=0,tx=0,ty=0,tRight=false,tTimer,hTimer;
+                          o.addEventListener('pointerdown',function(e){
+                            e.preventDefault();e.stopPropagation();
+                            var r=o.getBoundingClientRect();
+                            tx=e.clientX-r.left; ty=e.clientY-r.top;
+                            tRight=tx>r.width/2;
+                            taps++;
+                            clearTimeout(tTimer);
+                            tTimer=setTimeout(function(){
+                              var n=taps; taps=0; clearTimeout(hTimer);
+                              if(n===1){
+                                var dx=tx-r.width/2, dy=ty-r.height/2;
+                                if(ic.style.display==='flex'&&Math.sqrt(dx*dx+dy*dy)<44){
+                                  o.remove();try{AndroidConsole.onVideoUnlocked();}catch(_){}return;
+                                }
+                                ic.style.display='flex'; sl.style.display='none';
+                                hTimer=setTimeout(function(){ic.style.display='none';},950);
+                                return;
+                              }
+                              var amt=SEEKS[Math.min(n-2,SEEKS.length-1)];
+                              var dir=tRight?1:-1;
+                              var v=document.querySelector('video');
+                              if(!v)return;
+                              v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+dir*amt));
+                              sl.textContent=(dir>0?'\u25B6\u25B6 +':'\u25C4\u25C4 \u2212')+amt+'s';
+                              sl.style.left=tRight?'55%':''; sl.style.right=tRight?'':'55%';
+                              sl.style.display='block'; ic.style.display='none';
+                              hTimer=setTimeout(function(){sl.style.display='none';},800);
+                            },320);
+                          },true);
                           p.appendChild(o);
                         })();
                     """.trimIndent(), null)
@@ -2068,40 +2134,6 @@ class MainActivity : AppCompatActivity() {
                     binding.webView.evaluateJavascript(
                         "document.getElementById('__vLock')?.remove();", null)
                     Toast.makeText(this, "🔓 Player unlocked", Toast.LENGTH_SHORT).show()
-                }
-            })
-            container.addView(div())
-
-            // ── 4. Double-tap Seek ±10 s ──────────────────────────────────────
-            container.addView(toggleRow(
-                icon = "⏩", title = "Double-tap Seek",
-                sub  = if (dtSeekEnabled) "Double-tap left → −10 s  ·  right → +10 s"
-                       else "Enable ±10 s double-tap on the video",
-                iconColor = cSuccess,
-                checked = dtSeekEnabled
-            ) { isOn ->
-                dtSeekEnabled = isOn
-                if (isOn) {
-                    binding.webView.evaluateJavascript("""
-                        (function(){
-                          if(window.__dtSeek)return;window.__dtSeek=true;
-                          const v=document.querySelector('video');if(!v)return;
-                          const el=v.closest('.video-js')||v.parentElement||v;
-                          let last=0;
-                          el.addEventListener('click',function(e){
-                            if(e.target.id==='__vLock'||e.target.closest&&e.target.closest('#__vLock'))return;
-                            const now=Date.now();
-                            if(now-last<350){
-                              const rect=el.getBoundingClientRect();
-                              const lx=e.clientX-rect.left;
-                              v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+(lx>rect.width/2?10:-10)));
-                              last=0;
-                            } else {last=now;}
-                          },true);
-                        })();
-                    """.trimIndent(), null)
-                } else {
-                    binding.webView.evaluateJavascript("window.__dtSeek=false;", null)
                 }
             })
         }
