@@ -907,9 +907,15 @@ class MainActivity : AppCompatActivity() {
                         isMinimized = false
                         v.visibility = View.GONE
                         panelCard?.visibility = View.VISIBLE
-                        panelScrollView?.visibility = View.VISIBLE
                         panelResizeHandle?.visibility = View.VISIBLE
-                        refreshPanelContent()
+                        if (isConsoleMode) {
+                            // Console mode — keep scroll/chips hidden, show the indicator
+                            chipBarWrapper?.visibility = View.GONE
+                            panelScrollView?.visibility = View.GONE
+                        } else {
+                            panelScrollView?.visibility = View.VISIBLE
+                            refreshPanelContent()
+                        }
                     }
                 }
             }
@@ -1857,6 +1863,12 @@ class MainActivity : AppCompatActivity() {
         val resizeIdx = panelCard?.indexOfChild(panelResizeHandle) ?: -1
         panelCard?.addView(indicator, if (resizeIdx >= 0) resizeIdx else (panelCard?.childCount ?: 0))
         panelCard?.bringChildToFront(panelResizeHandle ?: return)
+
+        // Auto-collapse the settings panel so the JS console overlay is fully visible.
+        // The panel minimizes to the floating pill — tap it to bring settings back.
+        isMinimized = true
+        panelCard?.visibility = View.GONE
+        miniPillView?.visibility = View.VISIBLE
     }
 
     private fun closeConsoleMode() {
