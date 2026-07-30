@@ -56,6 +56,9 @@ sealed class BuildPhase {
 data class LogLine(val text: String, val type: LogLineType)
 enum class LogLineType { NORMAL, ERROR, WARNING, SUCCESS, COMMAND }
 
+data class PatchChange(val label: String, val from: String, val to: String)
+data class FilePatch(val displayName: String, val category: String, val changes: List<PatchChange>)
+
 data class MonitorState(
     val buildId: Long,
     val runId: Long,
@@ -66,7 +69,11 @@ data class MonitorState(
     val startedAt: Long,
     val elapsedMs: Long,
     val apkUrl: String? = null,
-    val releaseUrl: String? = null
+    val releaseUrl: String? = null,
+    val appId: String = "",
+    val homeUrl: String = "",
+    val commitSha: String = "",
+    val patches: List<FilePatch> = emptyList()
 )
 
 data class BuildUiState(
@@ -290,8 +297,39 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     ))
                 }
 
+                // Compute what was changed for display on the monitor screen
+                val oldAppName = Regex("""<string name="app_name">\s*(.*?)\s*</string>""")
+                    .find(strings.content)?.groupValues?.get(1) ?: ""
+                val oldAppId = Regex("""applicationId\s+"([^"]+)"""")
+                    .find(buildGradle.content)?.groupValues?.get(1) ?: ""
+                val oldUrl = Regex("""loadUrl\("(https?://[^"]+)"""")
+                    .find(mainActivity.content)?.groupValues?.get(1)
+                    ?: Regex("""https?://(?!github\.com|gradle\.org|maven)[a-zA-Z0-9.-]+\.[a-z]{2,}[^\s"'\\]*""")
+                        .find(mainActivity.content)?.value ?: ""
+                val filePatchSummary = listOf(
+                    FilePatch("MainActivity.kt", "kotlin", listOf(
+                        PatchChange("Home URL", oldUrl.ifEmpty { "—" }, "https://$domain")
+                    )),
+                    FilePatch("strings.xml", "xml", listOf(
+                        PatchChange("App name", oldAppName.ifEmpty { "—" }, form.appName)
+                    )),
+                    FilePatch("build.gradle", "gradle", listOf(
+                        PatchChange("Application ID", oldAppId.ifEmpty { "—" }, form.appId)
+                    )),
+                    FilePatch("build.yml", "yaml", listOf(
+                        PatchChange("Branch", "main", form.branch),
+                        PatchChange("Domain", oldUrl.ifEmpty { "—" }, domain)
+                    )),
+                    FilePatch("${PatchUtils.ICON_PATHS.size} Icon Files", "icon", listOf(
+                        PatchChange("Source", "—", domain)
+                    ))
+                )
+
                 _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
-                startMonitoring(buildId, run.id, owner, repo, form.branch)
+                startMonitoring(
+                    buildId, run.id, owner, repo, form.branch,
+                    form.appId, form.homeUrl, commitSha, filePatchSummary
+                )
 
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
@@ -308,6 +346,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     // ─── Resume Build Monitoring ──────────────────────────────────────────────
 
     fun refreshBuild(buildId: Long) {
+        val savedPatches = _uiState.value.monitorState?.patches ?: emptyList()
         monitorJob?.cancel()
         monitorJob = null
         viewModelScope.launch {
@@ -317,7 +356,9 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     val runId = record.runId ?: return@launch
                     val (owner, repo) = record.repo.split("/", limit = 2).map { it.trim() }
                     _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
-                    startMonitoring(buildId, runId, owner, repo, record.branch)
+                    startMonitoring(buildId, runId, owner, repo, record.branch,
+                        appId = record.appId, homeUrl = record.homeUrl,
+                        commitSha = record.commitSha ?: "", patches = savedPatches)
                 }
                 BuildStatus.SUCCESS -> {
                     val monitor = MonitorState(
@@ -330,7 +371,11 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         startedAt = record.createdAt,
                         elapsedMs = record.elapsedMs,
                         apkUrl = record.apkUrl,
-                        releaseUrl = record.releaseUrl
+                        releaseUrl = record.releaseUrl,
+                        appId = record.appId,
+                        homeUrl = record.homeUrl,
+                        commitSha = record.commitSha ?: "",
+                        patches = savedPatches
                     )
                     _uiState.update { it.copy(phase = BuildPhase.Complete(buildId), monitorState = monitor) }
                 }
@@ -343,7 +388,11 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         jobs = emptyList(),
                         logs = parseSavedLogs(record.lastLogs),
                         startedAt = record.createdAt,
-                        elapsedMs = record.elapsedMs
+                        elapsedMs = record.elapsedMs,
+                        appId = record.appId,
+                        homeUrl = record.homeUrl,
+                        commitSha = record.commitSha ?: "",
+                        patches = savedPatches
                     )
                     _uiState.update { it.copy(
                         phase = BuildPhase.Failed(record.errorMessage ?: "Build ${record.status.name.lowercase()}"),
@@ -367,7 +416,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     val runId = record.runId ?: return@launch
                     val (owner, repo) = record.repo.split("/", limit = 2).map { it.trim() }
                     _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
-                    startMonitoring(buildId, runId, owner, repo, record.branch)
+                    startMonitoring(buildId, runId, owner, repo, record.branch,
+                        appId = record.appId, homeUrl = record.homeUrl, commitSha = record.commitSha ?: "")
                 }
                 BuildStatus.SUCCESS -> {
                     val monitor = MonitorState(
@@ -380,7 +430,10 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         startedAt = record.createdAt,
                         elapsedMs = record.elapsedMs,
                         apkUrl = record.apkUrl,
-                        releaseUrl = record.releaseUrl
+                        releaseUrl = record.releaseUrl,
+                        appId = record.appId,
+                        homeUrl = record.homeUrl,
+                        commitSha = record.commitSha ?: ""
                     )
                     _uiState.update { it.copy(phase = BuildPhase.Complete(buildId), monitorState = monitor) }
                 }
@@ -393,7 +446,10 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         jobs = emptyList(),
                         logs = parseSavedLogs(record.lastLogs),
                         startedAt = record.createdAt,
-                        elapsedMs = record.elapsedMs
+                        elapsedMs = record.elapsedMs,
+                        appId = record.appId,
+                        homeUrl = record.homeUrl,
+                        commitSha = record.commitSha ?: ""
                     )
                     _uiState.update { it.copy(
                         phase = BuildPhase.Failed(record.errorMessage ?: "Build ${record.status.name.lowercase()}"),
@@ -407,7 +463,11 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
     // ─── Monitoring Loop ──────────────────────────────────────────────────────
 
-    private fun startMonitoring(buildId: Long, runId: Long, owner: String, repo: String, branch: String) {
+    private fun startMonitoring(
+        buildId: Long, runId: Long, owner: String, repo: String, branch: String,
+        appId: String = "", homeUrl: String = "", commitSha: String = "",
+        patches: List<FilePatch> = emptyList()
+    ) {
         monitorJob?.cancel()
         monitorJob = viewModelScope.launch {
             val startTime = System.currentTimeMillis()
@@ -447,7 +507,11 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                             startedAt = startTime,
                             elapsedMs = elapsed,
                             apkUrl = state.monitorState?.apkUrl,
-                            releaseUrl = state.monitorState?.releaseUrl
+                            releaseUrl = state.monitorState?.releaseUrl,
+                            appId = state.monitorState?.appId?.takeIf { it.isNotEmpty() } ?: appId,
+                            homeUrl = state.monitorState?.homeUrl?.takeIf { it.isNotEmpty() } ?: homeUrl,
+                            commitSha = state.monitorState?.commitSha?.takeIf { it.isNotEmpty() } ?: commitSha,
+                            patches = state.monitorState?.patches?.takeIf { it.isNotEmpty() } ?: patches
                         ))
                     }
 

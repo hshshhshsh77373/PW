@@ -105,6 +105,11 @@ fun MonitorScreen(
                     IconButton(onClick = { buildVm.refreshBuild(buildId) }) {
                         Icon(Icons.Filled.Refresh, "Refresh", tint = OnSurfaceVariant)
                     }
+                    if (phase is BuildPhase.Building) {
+                        IconButton(onClick = { buildVm.cancelBuild() }) {
+                            Icon(Icons.Filled.Stop, "Cancel Build", tint = Red400)
+                        }
+                    }
                     if (runUrl.isNotEmpty()) {
                         IconButton(onClick = {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(runUrl)))
@@ -160,6 +165,19 @@ fun MonitorScreen(
                         }
                     }
                 }
+            }
+
+            // Build details card
+            val hasBuildDetails = monitorState != null &&
+                (monitorState.appId.isNotEmpty() || monitorState.commitSha.isNotEmpty())
+            if (hasBuildDetails) {
+                item { BuildInfoCard(monitorState = monitorState!!) }
+            }
+
+            // Changes applied card
+            val patches = monitorState?.patches ?: emptyList()
+            if (patches.isNotEmpty()) {
+                item { ChangesCard(patches = patches) }
             }
 
             // Log viewer
@@ -476,6 +494,196 @@ private fun JobStatusIcon(status: String, conclusion: String?, size: Int = 16) {
         Icon(icon, null, tint = color, modifier = Modifier.size(size.dp))
     } else {
         CircularProgressIndicator(Modifier.size(size.dp), color = color, strokeWidth = 1.5.dp)
+    }
+}
+
+// ─── Build Info Card ──────────────────────────────────────────────────────────
+
+@Composable
+private fun BuildInfoCard(monitorState: com.appforge.builder.viewmodel.MonitorState) {
+    val rows = buildList {
+        if (monitorState.appId.isNotEmpty()) add("Application ID" to monitorState.appId)
+        if (monitorState.homeUrl.isNotEmpty()) add("Home URL" to monitorState.homeUrl)
+        val repo = "" // repo not in MonitorState; shown via runUrl context
+        if (monitorState.runNumber > 0) add("Run #" to "#${monitorState.runNumber}")
+        if (monitorState.commitSha.isNotEmpty()) add("Commit" to monitorState.commitSha.take(10))
+        if (monitorState.elapsedMs > 0) {
+            val s = (monitorState.elapsedMs / 1000).toInt()
+            val m = s / 60; val sec = s % 60
+            add("Duration" to if (m > 0) "${m}m ${sec}s" else "${sec}s")
+        }
+    }
+    if (rows.isEmpty()) return
+
+    Column {
+        SectionHeader(title = "Build Details")
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = SurfaceVariant,
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
+                rows.forEachIndexed { idx, (label, value) ->
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.Top
+                    ) {
+                        Text(
+                            label,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnSurfaceVariant,
+                            modifier = Modifier.width(110.dp)
+                        )
+                        Text(
+                            value,
+                            style = MaterialTheme.typography.bodySmall,
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            color = OnSurface,
+                            modifier = Modifier.weight(1f),
+                            maxLines = 2,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                    if (idx < rows.lastIndex) {
+                        HorizontalDivider(color = SurfaceBright, thickness = 0.5.dp)
+                    }
+                }
+            }
+        }
+    }
+}
+
+// ─── Changes Applied Card ─────────────────────────────────────────────────────
+
+@Composable
+private fun ChangesCard(patches: List<com.appforge.builder.viewmodel.FilePatch>) {
+    Column {
+        SectionHeader(
+            title = "Changes Applied",
+            action = {
+                Surface(
+                    shape = RoundedCornerShape(20.dp),
+                    color = Green400.copy(alpha = 0.12f)
+                ) {
+                    Text(
+                        "${patches.size} files",
+                        modifier = Modifier.padding(horizontal = 8.dp, vertical = 2.dp),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Green400
+                    )
+                }
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFF060D1A),
+            border = BorderStroke(1.dp, SurfaceVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(14.dp)) {
+                patches.forEach { patch ->
+                    PatchFileSection(patch = patch)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun PatchFileSection(patch: com.appforge.builder.viewmodel.FilePatch) {
+    val categoryColor = when (patch.category) {
+        "kotlin" -> Color(0xFF7F52FF)
+        "xml"    -> Color(0xFF4CAF50)
+        "gradle" -> Color(0xFF03A9F4)
+        "yaml"   -> Color(0xFFFFC107)
+        "icon"   -> Color(0xFFFF7043)
+        else     -> Subtle
+    }
+    val categoryLabel = when (patch.category) {
+        "kotlin" -> "KT"
+        "xml"    -> "XML"
+        "gradle" -> "GR"
+        "yaml"   -> "YML"
+        "icon"   -> "IMG"
+        else     -> "?"
+    }
+
+    Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
+        // File header
+        Row(verticalAlignment = Alignment.CenterVertically, horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            Surface(
+                shape = RoundedCornerShape(4.dp),
+                color = categoryColor.copy(alpha = 0.18f)
+            ) {
+                Text(
+                    categoryLabel,
+                    modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                    style = MaterialTheme.typography.labelSmall,
+                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                    color = categoryColor,
+                    fontWeight = androidx.compose.ui.text.font.FontWeight.Bold
+                )
+            }
+            Text(
+                patch.displayName,
+                style = MaterialTheme.typography.bodySmall,
+                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                color = OnSurface,
+                fontWeight = androidx.compose.ui.text.font.FontWeight.Medium
+            )
+            Text(
+                "(${patch.changes.size} change${if (patch.changes.size > 1) "s" else ""})",
+                style = MaterialTheme.typography.labelSmall,
+                color = Subtle
+            )
+        }
+
+        // Changes
+        Column(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .background(Color(0xFF0A1525))
+                .padding(horizontal = 10.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            patch.changes.forEach { change ->
+                Column(verticalArrangement = Arrangement.spacedBy(2.dp)) {
+                    Text(
+                        "  ${change.label}",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Subtle
+                    )
+                    if (change.from != "—" && change.from != change.to) {
+                        Text(
+                            "- ${change.from}",
+                            style = androidx.compose.ui.text.TextStyle(
+                                fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                                fontSize = 11.sp,
+                                lineHeight = 15.sp,
+                                color = Color(0xFFFF6B6B)
+                            ),
+                            maxLines = 1,
+                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                        )
+                    }
+                    Text(
+                        "+ ${change.to}",
+                        style = androidx.compose.ui.text.TextStyle(
+                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 15.sp,
+                            color = Color(0xFF69DB7C)
+                        ),
+                        maxLines = 1,
+                        overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                    )
+                }
+            }
+        }
     }
 }
 
