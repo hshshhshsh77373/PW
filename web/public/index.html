@@ -465,12 +465,10 @@ function patchStringsXml(content, appName) {
 }
 
 function patchBuildGradle(content, appId) {
-  // Patch namespace (code namespace declaration)
-  content = content.replace(
-    /namespace\s+['"][^'"]+['"]/,
-    `namespace '${appId}'`
-  );
-  // Patch applicationId (the one Android uses for app identity)
+  // Only patch applicationId — this is what identifies the app on the device/Play Store.
+  // namespace MUST stay as-is (com.pwlive.app) because it controls the package of
+  // generated ViewBinding classes (ActivityMainBinding). Changing it breaks the import
+  // in MainActivity.kt and causes 50+ cascading compile errors.
   content = content.replace(
     /applicationId\s+["'][^"']+["']/,
     `applicationId "${appId}"`
