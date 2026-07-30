@@ -1,0 +1,157 @@
+name: Build & Release APK
+
+on:
+  push:
+    branches: [ main ]
+  pull_request:
+    branches: [ main ]
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create a GitHub Release with the APK'
+        required: false
+        default: 'true'
+        type: boolean
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    
+    steps:
+      - name: Checkout code
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+          cache: gradle
+
+      - name: Download PW.live favicon as app icon
+        run: |
+          sudo apt-get install -y imagemagick curl
+          mkdir -p app/src/main/res/mipmap-mdpi
+          mkdir -p app/src/main/res/mipmap-hdpi
+          mkdir -p app/src/main/res/mipmap-xhdpi
+          mkdir -p app/src/main/res/mipmap-xxhdpi
+          mkdir -p app/src/main/res/mipmap-xxxhdpi
+          
+          # Try multiple favicon sources from pw.live
+          ICON_DOWNLOADED=false
+          
+          for URL in \
+            "https://www.pw.live/favicon.ico" \
+            "https://www.pw.live/apple-touch-icon.png" \
+            "https://www.pw.live/favicon-192.png" \
+            "https://www.pw.live/icons/icon-512x512.png" \
+            "https://www.pw.live/logo192.png" \
+            "https://cdn.pw.live/favicon.ico"; do
+            
+            if curl -sL --connect-timeout 10 --max-time 30 -o /tmp/pw_icon_raw "$URL" 2>/dev/null && \
+               file /tmp/pw_icon_raw | grep -qE 'image|bitmap|PNG|JPEG|ICO|GIF|Web'; then
+              echo "✅ Downloaded icon from: $URL"
+              ICON_DOWNLOADED=true
+              break
+            fi
+          done
+          
+          if [ "$ICON_DOWNLOADED" = "false" ]; then
+            # Create a fallback PW icon using ImageMagick
+            echo "⚠️ Generating fallback PW icon"
+            convert -size 512x512 xc:"#5B4FCF" \
+              -fill white -font /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf \
+              -pointsize 200 -gravity center -annotate 0 "PW" \
+              /tmp/pw_icon_raw
+          fi
+          
+          # Convert and resize for all densities
+          convert /tmp/pw_icon_raw -resize 48x48   app/src/main/res/mipmap-mdpi/ic_launcher.png
+          convert /tmp/pw_icon_raw -resize 72x72   app/src/main/res/mipmap-hdpi/ic_launcher.png
+          convert /tmp/pw_icon_raw -resize 96x96   app/src/main/res/mipmap-xhdpi/ic_launcher.png
+          convert /tmp/pw_icon_raw -resize 144x144 app/src/main/res/mipmap-xxhdpi/ic_launcher.png
+          convert /tmp/pw_icon_raw -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
+          
+          # Round icons (circle crop)
+          for DENSITY in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
+            SIZE=$(identify -format "%wx%h" app/src/main/res/mipmap-${DENSITY}/ic_launcher.png)
+            W=$(echo $SIZE | cut -dx -f1)
+            H=$(echo $SIZE | cut -dx -f2)
+            R=$((W/2))
+            convert app/src/main/res/mipmap-${DENSITY}/ic_launcher.png \
+              \( +clone -alpha extract \
+                 -draw "fill black polygon 0,0 0,${H} ${R},${H} fill white circle ${R},${R} ${R},0" \
+                 \( +clone -flip \) -compose Multiply -composite \
+                 \( +clone -flop \) -compose Multiply -composite \
+              \) -alpha off -compose CopyOpacity -composite \
+              app/src/main/res/mipmap-${DENSITY}/ic_launcher_round.png
+          done
+          
+          echo "✅ App icons generated for all densities"
+
+      - name: Grant execute permission for gradlew
+        run: |
+          # Generate gradle wrapper if not present
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.7
+          fi
+          chmod +x gradlew
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle*', '**/gradle-wrapper.properties') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Build Debug APK
+        run: ./gradlew assembleDebug --no-daemon --stacktrace
+        
+      - name: Rename APK
+        run: |
+          mkdir -p output
+          DATE=$(date +'%Y%m%d-%H%M')
+          cp app/build/outputs/apk/debug/app-debug.apk output/PW-Live-v${{ github.run_number }}-${DATE}.apk
+          echo "APK_PATH=output/PW-Live-v${{ github.run_number }}-${DATE}.apk" >> $GITHUB_ENV
+          echo "APK_NAME=PW-Live-v${{ github.run_number }}-${DATE}.apk" >> $GITHUB_ENV
+          ls -lh output/
+
+      - name: Upload APK as Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: PW-Live-APK-${{ github.run_number }}
+          path: output/*.apk
+          retention-days: 30
+
+      - name: Create GitHub Release
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.release == 'true')
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: PW Live App v${{ github.run_number }}
+          body: |
+            ## 📱 PW Live Android App
+            
+            ### Installation
+            1. Download the APK file below
+            2. On your Android phone: **Settings → Security → Install unknown apps** → enable for your browser/file manager
+            3. Open the downloaded APK and tap **Install**
+            
+            ### What's inside
+            - 🌐 Full-screen WebView wrapping **pw.live**
+            - ⬇️ Downloads work (PDFs, videos, etc.)
+            - ⬆️ File uploads work (camera, gallery, documents)
+            - 🔗 External links open in default browser
+            - 📹 Live video & camera support
+            - 📍 Location access for region features
+            - 🔔 Notification support
+            
+            **Build:** #${{ github.run_number }} | **Date:** ${{ github.run_id }}
+          files: output/*.apk
+          draft: false
+          prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
