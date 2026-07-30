@@ -940,7 +940,208 @@
   // Highlight
   '.ph-kw{color:#569cd6;}.ph-s{color:#ce9178;}.ph-n{color:#b5cea8;}',
   '.ph-c{color:#6a9955;}.ph-bi{color:#4ec9b0;}',
+  // ── Action bar (above filter chips) ──────────────────────────────────────
+  '#pw-act{display:flex;align-items:center;background:#16161e;border-bottom:1px solid #2a2a3a;',
+  'height:34px;flex-shrink:0;padding:0 8px;gap:2px;}',
+  '#pw-act-label{flex:1;color:#569cd6;font-size:10px;font-weight:700;letter-spacing:.8px;',
+  'text-transform:uppercase;font-family:inherit;user-select:none;padding-left:2px;}',
+  '.pw-ab{background:none;border:none;cursor:pointer;padding:5px 8px;border-radius:5px;',
+  'color:#6e7a8a;font-size:15px;line-height:1;font-family:inherit;transition:all .15s;',
+  'display:flex;align-items:center;gap:4px;white-space:nowrap;}',
+  '.pw-ab:hover{background:rgba(255,255,255,.08);}',
+  '.pw-ab-copy:hover{color:#4ec9b0;background:rgba(78,201,176,.12);}',
+  '.pw-ab-copy.flash{color:#4ec9b0;background:rgba(78,201,176,.18);}',
+  '.pw-ab-back:hover{color:#f44747;background:rgba(244,71,71,.12);}',
+  '.pw-ab-coll:hover{color:#dca700;background:rgba(220,167,0,.12);}',
+  '.pw-ab-lbl{font-size:10px;font-weight:600;letter-spacing:.3px;}',
+  // ── Per-entry copy button ─────────────────────────────────────────────────
+  '.pw-e-cp{flex-shrink:0;background:none;border:none;cursor:pointer;',
+  'width:20px;height:20px;border-radius:3px;color:transparent;font-size:12px;',
+  'display:flex;align-items:center;justify-content:center;',
+  'transition:background .12s,color .12s;margin-left:2px;margin-top:1px;align-self:flex-start;}',
+  '.pw-e:hover .pw-e-cp{color:#555e6b;}',
+  '.pw-e-cp:hover{background:rgba(78,201,176,.15)!important;color:#4ec9b0!important;}',
+  '.pw-e-cp.pw-copied{color:#4ec9b0!important;background:rgba(78,201,176,.18)!important;}',
+  // ── Collapse bubble ───────────────────────────────────────────────────────
+  '#pw-bubble{position:fixed;bottom:90px;right:14px;z-index:2147483646;',
+  'width:50px;height:50px;border-radius:50%;',
+  'background:linear-gradient(145deg,#1e2030,#2d2d40);',
+  'border:1.5px solid #3a3a5a;',
+  'box-shadow:0 6px 24px rgba(0,0,0,.8),0 0 0 1px rgba(86,156,214,.15);',
+  'display:none;align-items:center;justify-content:center;',
+  'cursor:pointer;user-select:none;touch-action:none;',
+  'transition:box-shadow .2s,transform .1s;}',
+  '#pw-bubble:hover{box-shadow:0 8px 28px rgba(0,0,0,.9),0 0 0 2px rgba(86,156,214,.4);',
+  'transform:scale(1.06);}',
+  '#pw-bubble:active{transform:scale(.94);}',
+  '#pw-bubble-icon{color:#569cd6;font-size:14px;font-weight:900;font-family:monospace;',
+  'pointer-events:none;line-height:1;}',
+  '#pw-bubble-badge{position:absolute;top:-3px;right:-3px;',
+  'background:linear-gradient(135deg,#f44747,#c0392b);color:#fff;',
+  'font-size:9px;font-weight:700;min-width:16px;height:16px;border-radius:8px;',
+  'display:none;align-items:center;justify-content:center;padding:0 3px;',
+  'font-family:inherit;pointer-events:none;',
+  'box-shadow:0 2px 6px rgba(0,0,0,.5);}',
   ].join('');
+
+  // ─── COPY HELPERS ────────────────────────────────────────────────────────────
+
+  function copyText(t) {
+    try { navigator.clipboard.writeText(t); } catch(_) {
+      var ta = document.createElement('textarea');
+      ta.value = t;
+      ta.style.cssText = 'position:fixed;top:-9999px;left:-9999px;opacity:0;pointer-events:none';
+      document.body.appendChild(ta); ta.select();
+      try { document.execCommand('copy'); } catch(_) {}
+      document.body.removeChild(ta);
+    }
+  }
+
+  function getEntryText(e) {
+    var ts = fmtTs(e.ts);
+    var tag = e.type.toUpperCase();
+    var prefix = '[' + ts + '] [' + tag + '] ';
+
+    if (e.type === 'input')  return '> ' + (e.args[0] || '');
+    if (e.type === 'result') {
+      var a = e.args[0];
+      var s = (typeof a === 'object' && a !== null) ? (function(){ try{return JSON.stringify(a,null,2);}catch(_){return String(a);} }()) : String(a);
+      return '<- ' + s;
+    }
+    if (e.type === 'table') {
+      var d = e.args[0];
+      var s = (typeof d === 'object' && d !== null) ? (function(){ try{return JSON.stringify(d,null,2);}catch(_){return String(d);} }()) : String(d);
+      return prefix + '(table)\n' + s;
+    }
+
+    var msg = e.args.map(function(a) {
+      if (a === null) return 'null';
+      if (a === undefined) return 'undefined';
+      if (a instanceof Error) return a.name + ': ' + a.message + (a.stack ? '\n' + a.stack : '');
+      if (typeof a === 'object') { try { return JSON.stringify(a, null, 2); } catch(_) { return String(a); } }
+      return String(a);
+    }).join(' ');
+
+    var out = prefix + msg;
+    if (e.extra && e.extra.stack) out += '\n' + e.extra.stack;
+    return out;
+  }
+
+  function copyAllFiltered() {
+    var text = filtered.map(getEntryText).join('\n');
+    copyText(text || '(no entries)');
+  }
+
+  function copyEntry(e) {
+    copyText(getEntryText(e));
+  }
+
+  // ─── BUBBLE ──────────────────────────────────────────────────────────────────
+
+  var bubbleEl_ = null;
+  var bubbleBadgeEl_ = null;
+
+  function buildBubble() {
+    if (document.getElementById('pw-bubble')) return document.getElementById('pw-bubble');
+    var bbl = mkEl('div'); bbl.id = 'pw-bubble';
+
+    var icon = mkEl('div'); icon.id = 'pw-bubble-icon'; icon.textContent = '>_';
+    bbl.appendChild(icon);
+
+    var badge = mkEl('div'); badge.id = 'pw-bubble-badge';
+    bbl.appendChild(badge);
+    bubbleBadgeEl_ = badge;
+
+    // Drag logic
+    var dragged_ = false;
+    var startX_, startY_, origLeft_, origBottom_;
+
+    function getPos() {
+      var r = bbl.getBoundingClientRect();
+      return { l: r.left, t: r.top };
+    }
+    function applyPos(left, top) {
+      var maxL = g.innerWidth  - bbl.offsetWidth  - 4;
+      var maxT = g.innerHeight - bbl.offsetHeight - 4;
+      left = Math.max(4, Math.min(maxL, left));
+      top  = Math.max(4, Math.min(maxT, top));
+      bbl.style.left   = left + 'px';
+      bbl.style.top    = top  + 'px';
+      bbl.style.right  = 'auto';
+      bbl.style.bottom = 'auto';
+    }
+
+    function onStart(cx, cy) {
+      dragged_ = false;
+      var p = getPos();
+      startX_ = cx; startY_ = cy;
+      origLeft_ = p.l; origBottom_ = p.t;
+    }
+    function onMove(cx, cy) {
+      var dx = cx - startX_, dy = cy - startY_;
+      if (!dragged_ && Math.abs(dx) < 4 && Math.abs(dy) < 4) return;
+      dragged_ = true;
+      applyPos(origLeft_ + dx, origBottom_ + dy);
+    }
+    function onEnd() {
+      if (!dragged_) { expandFromBubble(); }
+    }
+
+    bbl.addEventListener('mousedown', function(e) {
+      e.preventDefault();
+      onStart(e.clientX, e.clientY);
+      var mm = function(e) { onMove(e.clientX, e.clientY); };
+      var mu = function() { document.removeEventListener('mousemove', mm); document.removeEventListener('mouseup', mu); onEnd(); };
+      document.addEventListener('mousemove', mm);
+      document.addEventListener('mouseup', mu);
+    });
+    bbl.addEventListener('touchstart', function(e) {
+      onStart(e.touches[0].clientX, e.touches[0].clientY);
+      e.preventDefault();
+    }, { passive: false });
+    bbl.addEventListener('touchmove', function(e) {
+      onMove(e.touches[0].clientX, e.touches[0].clientY);
+      e.preventDefault();
+    }, { passive: false });
+    bbl.addEventListener('touchend', function(e) {
+      e.preventDefault(); onEnd();
+    }, { passive: false });
+
+    document.body.appendChild(bbl);
+    bubbleEl_ = bbl;
+    return bbl;
+  }
+
+  function collapseToMini() {
+    if (!panelEl_) return;
+    panelEl_.classList.add('ph');
+    isVisible_ = false;
+    if (!bubbleEl_) buildBubble();
+    bubbleEl_.style.display = 'flex';
+    updateBubbleBadge();
+    try { if (g.AndroidConsole && g.AndroidConsole.onHide) g.AndroidConsole.onHide(); } catch(_) {}
+  }
+
+  function expandFromBubble() {
+    if (bubbleEl_) bubbleEl_.style.display = 'none';
+    if (!panelEl_) panelEl_ = buildUI();
+    panelEl_.classList.remove('ph');
+    isVisible_ = true;
+    refilterAll(); renderAll(); updateBadges();
+    setTimeout(function() { if (inputEl_) inputEl_.focus(); }, 60);
+    try { if (g.AndroidConsole && g.AndroidConsole.onShow) g.AndroidConsole.onShow(); } catch(_) {}
+  }
+
+  function updateBubbleBadge() {
+    if (!bubbleBadgeEl_) return;
+    var ec = entries.filter(function(e) { return e.type === 'error' || e.type === 'assert'; }).length;
+    if (ec > 0) {
+      bubbleBadgeEl_.textContent = ec > 99 ? '99+' : String(ec);
+      bubbleBadgeEl_.style.display = 'flex';
+    } else {
+      bubbleBadgeEl_.style.display = 'none';
+    }
+  }
 
   // ─── UI BUILD ────────────────────────────────────────────────────────────────
 
@@ -996,6 +1197,23 @@
       nodes.forEach(function(n,i){ if(i>0)ct.appendChild(document.createTextNode(' ')); ct.appendChild(n); });
     }
     row.appendChild(ct);
+
+    // Per-entry copy button (revealed on row hover)
+    var cpBtn = document.createElement('button');
+    cpBtn.className = 'pw-e-cp';
+    cpBtn.title = 'Copy entry';
+    cpBtn.textContent = '⎘';
+    (function(entry, btn) {
+      btn.addEventListener('click', function(ev) {
+        ev.stopPropagation();
+        copyEntry(entry);
+        btn.classList.add('pw-copied');
+        btn.textContent = '✓';
+        setTimeout(function() { btn.classList.remove('pw-copied'); btn.textContent = '⎘'; }, 1200);
+      });
+    }(e, cpBtn));
+    row.appendChild(cpBtn);
+
     return row;
   }
 
@@ -1017,6 +1235,8 @@
     if (be) { be.textContent=ec; be.style.display=ec?'inline':'none'; }
     // Sync to Android
     try { if(g.AndroidConsole&&g.AndroidConsole.updateBadge) g.AndroidConsole.updateBadge(entries.length,ec,wc); } catch(_) {}
+    // Sync bubble badge
+    updateBubbleBadge();
   }
 
   var acItems_ = [], acIdx_ = -1;
@@ -1033,7 +1253,47 @@
     // Resize handle
     var rzh = mkEl('div'); rzh.id='pw-rzh'; panel.appendChild(rzh);
 
-    // Toolbar
+    // ── Action bar (above filter chips) ──────────────────────────────────
+    var act = mkEl('div'); act.id='pw-act';
+
+    var actLabel = mkEl('span'); actLabel.id='pw-act-label'; actLabel.textContent='JS Console';
+    act.appendChild(actLabel);
+
+    // Copy All button
+    var copyAllBtn = document.createElement('button');
+    copyAllBtn.className='pw-ab pw-ab-copy';
+    copyAllBtn.title='Copy all visible entries';
+    copyAllBtn.innerHTML='<span style="font-size:14px">⎘</span><span class="pw-ab-lbl">Copy All</span>';
+    copyAllBtn.addEventListener('click', function() {
+      copyAllFiltered();
+      copyAllBtn.classList.add('flash');
+      copyAllBtn.innerHTML='<span style="font-size:14px">✓</span><span class="pw-ab-lbl">Copied!</span>';
+      setTimeout(function() {
+        copyAllBtn.classList.remove('flash');
+        copyAllBtn.innerHTML='<span style="font-size:14px">⎘</span><span class="pw-ab-lbl">Copy All</span>';
+      }, 1400);
+    });
+    act.appendChild(copyAllBtn);
+
+    // Collapse to bubble button
+    var collBtn = document.createElement('button');
+    collBtn.className='pw-ab pw-ab-coll';
+    collBtn.title='Minimise to floating bubble';
+    collBtn.innerHTML='<span style="font-size:15px">⊟</span>';
+    collBtn.addEventListener('click', function() { collapseToMini(); });
+    act.appendChild(collBtn);
+
+    // Back / Close button
+    var backBtn = document.createElement('button');
+    backBtn.className='pw-ab pw-ab-back';
+    backBtn.title='Close console (back to settings)';
+    backBtn.innerHTML='<span style="font-size:15px">✕</span>';
+    backBtn.addEventListener('click', function() { hide(); });
+    act.appendChild(backBtn);
+
+    panel.appendChild(act);
+
+    // Toolbar (filter chips)
     var tb = mkEl('div'); tb.id='pw-tb';
     var fDefs = [{id:'all',lbl:'All'},{id:'log',lbl:'Log'},{id:'info',lbl:'Info'},
                  {id:'warn',lbl:'Warn'},{id:'error',lbl:'Errors'},{id:'debug',lbl:'Debug'}];
@@ -1217,6 +1477,8 @@
     if (!panelEl_) { panelEl_=buildUI(); }
     panelEl_.classList.remove('ph');
     isVisible_=true;
+    // Hide bubble if it was showing
+    if (bubbleEl_) bubbleEl_.style.display='none';
     refilterAll(); renderAll(); updateBadges();
     setTimeout(function(){if(inputEl_)inputEl_.focus();},60);
     try{if(g.AndroidConsole&&g.AndroidConsole.onShow)g.AndroidConsole.onShow();}catch(_){}
@@ -1234,8 +1496,11 @@
 
   g.__pwConsole = {
     show:show, hide:hide, toggle:toggle,
+    collapse:collapseToMini, expand:expandFromBubble,
     eval:doEval,
     getEntries:function(){return entries;},
+    getFiltered:function(){return filtered;},
+    copyAll:copyAllFiltered,
     addEntry:function(type,args){createEntry(type,Array.isArray(args)?args:[args]);}
   };
 
