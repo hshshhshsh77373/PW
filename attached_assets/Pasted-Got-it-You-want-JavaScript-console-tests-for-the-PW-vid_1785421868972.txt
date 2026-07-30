@@ -1,0 +1,309 @@
+Got it. You want JavaScript console tests for the PW video player, not general console tests. Here is a complete set.
+
+
+---
+
+1. Detect Video
+
+console.log(document.querySelector("video"));
+
+
+---
+
+2. Video Details
+
+const v=document.querySelector("video");
+
+console.table({
+src:v.currentSrc,
+duration:v.duration,
+currentTime:v.currentTime,
+paused:v.paused,
+ended:v.ended,
+volume:v.volume,
+muted:v.muted,
+playbackRate:v.playbackRate,
+readyState:v.readyState,
+networkState:v.networkState
+});
+
+
+---
+
+3. Supported Playback Rates
+
+const v=document.querySelector("video");
+
+[
+0.25,
+0.5,
+0.75,
+1,
+1.25,
+1.5,
+1.75,
+2,
+2.5,
+3,
+4,
+5
+].forEach(rate=>{
+v.playbackRate=rate;
+console.log(rate,v.playbackRate);
+});
+
+
+---
+
+4. Extreme Speed Test
+
+const v=document.querySelector("video");
+
+[
+6,8,10,16
+].forEach(rate=>{
+try{
+v.playbackRate=rate;
+console.log(rate,v.playbackRate);
+}catch(e){
+console.error(rate,e);
+}
+});
+
+
+---
+
+5. Pause / Play
+
+const v=document.querySelector("video");
+
+v.pause();
+
+setTimeout(()=>{
+v.play();
+},2000);
+
+
+---
+
+6. Seek Test
+
+const v=document.querySelector("video");
+
+v.currentTime+=10;
+
+console.log(v.currentTime);
+
+
+---
+
+7. Rewind
+
+const v=document.querySelector("video");
+
+v.currentTime-=10;
+
+console.log(v.currentTime);
+
+
+---
+
+8. Jump Start
+
+const v=document.querySelector("video");
+
+v.currentTime=0;
+
+
+---
+
+9. Jump End
+
+const v=document.querySelector("video");
+
+v.currentTime=v.duration-5;
+
+
+---
+
+10. Volume Test
+
+const v=document.querySelector("video");
+
+[
+0,
+0.25,
+0.5,
+0.75,
+1
+].forEach(x=>{
+v.volume=x;
+console.log(v.volume);
+});
+
+
+---
+
+11. Mute
+
+const v=document.querySelector("video");
+
+v.muted=!v.muted;
+
+console.log(v.muted);
+
+
+---
+
+12. Fullscreen
+
+document.querySelector("video").requestFullscreen();
+
+
+---
+
+13. Exit Fullscreen
+
+document.exitFullscreen();
+
+
+---
+
+14. Picture-in-Picture
+
+await document.querySelector("video").requestPictureInPicture();
+
+
+---
+
+15. Buffered Ranges
+
+const v=document.querySelector("video");
+
+console.log(v.buffered);
+
+
+---
+
+16. Playback Events
+
+const v=document.querySelector("video");
+
+[
+"play",
+"pause",
+"seeking",
+"seeked",
+"waiting",
+"ended",
+"timeupdate",
+"ratechange"
+].forEach(ev=>{
+v.addEventListener(ev,e=>console.log(ev,e));
+});
+
+
+---
+
+17. All Video Properties
+
+console.log(Object.keys(document.querySelector("video")).sort());
+
+
+---
+
+18. Video Prototype
+
+console.dir(Object.getPrototypeOf(document.querySelector("video")));
+
+
+---
+
+19. VideoJS Detection
+
+console.log(window.videojs);
+
+
+---
+
+20. Player Detection
+
+console.log(window.player);
+
+
+---
+
+21. Lock Overlay Detection
+
+console.log(
+document.querySelectorAll(
+'[class*="lock"],[id*="lock"],[aria-label*="lock"]'
+)
+);
+
+
+---
+
+22. Controls Detection
+
+console.log(document.querySelector("video").controls);
+
+
+---
+
+23. Disable Controls
+
+document.querySelector("video").controls=false;
+
+
+---
+
+24. Enable Controls
+
+document.querySelector("video").controls=true;
+
+
+---
+
+25. Available Playback APIs
+
+console.log(
+Object.getOwnPropertyNames(
+HTMLMediaElement.prototype
+)
+);
+
+
+---
+
+Extra Advanced Features You Can Build Into Your Player
+
+🔒 Lock Mode (exactly like MX Player/VLC):
+
+Tap Lock → all gestures and controls are disabled.
+
+Tapping anywhere briefly shows a small 🔒 icon for 1 second.
+
+Tapping the 🔒 icon unlocks the player.
+
+
+🚀 Long-press anywhere → temporary 2×/3× speed until released.
+
+🎯 Double-tap left/right → configurable ±5/10/15/30 seconds.
+
+📚 Bookmark current lecture timestamp with one tap.
+
+📝 Add a note linked to the current playback time.
+
+🎛 Floating speed button (always visible).
+
+📊 Playback statistics overlay (bitrate, dropped frames, buffer, playback rate).
+
+🎚 Brightness and volume gestures.
+
+⏱ Resume playback from the last watched timestamp.
+
+🎨 Minimal "study mode" that hides all controls after a second of inactivity, leaving only the video until tapped.
+
+
+These features would make your custom lecture player feel closer to a premium media player while staying focused on studying.
