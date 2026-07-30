@@ -824,16 +824,14 @@
     }
 
     // ── Stage 2: statement / program mode ───────────────────────────────────
-    // Use direct eval() inside an async wrapper to:
-    //   (a) capture the "completion value" (last expression result) — eval() returns it
-    //   (b) support top-level await via the async function context
-    //   (c) handle const / let / var / function / class declarations
-    //   (d) handle for / while / do-while / if / switch / try-catch
-    //   (e) handle multiple statements, IIFEs, multi-line blocks
-    var innerCode = JSON.stringify(code);
+    // Inject code directly into an async function body.  This is the most
+    // reliable approach: it handles every JS statement form (const/let/var,
+    // function/class declarations, for/while/do-while, if/switch/try-catch,
+    // IIFEs, multi-statement blocks, top-level await) without any string
+    // serialisation that could mangle template literals, regex, Unicode, etc.
     var stmtP = null;
     try {
-      stmtP = (0, eval)('(async function __pw__(){return eval('+innerCode+')})()');
+      stmtP = (0, eval)('(async function __pw__(){'+code+'})()');
     } catch (e) {
       createEntry('error', [e]);
       return;
