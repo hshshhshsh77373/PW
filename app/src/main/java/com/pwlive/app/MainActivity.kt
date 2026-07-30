@@ -1851,11 +1851,6 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { topMargin = 9.dp(); leftMargin = 50.dp() }
                 visibility = View.GONE
-                setOnClickListener {
-                    binding.webView.evaluateJavascript(
-                        "(function(){const v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();", null)
-                    android.os.Handler(mainLooper).postDelayed({ refreshVideoStatus() }, 250)
-                }
             }
             statusCard.addView(playPauseBtn)
 
@@ -1901,6 +1896,11 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                 }
+            }
+            playPauseBtn.setOnClickListener {
+                binding.webView.evaluateJavascript(
+                    "(function(){const v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})();", null)
+                android.os.Handler(mainLooper).postDelayed({ refreshVideoStatus() }, 250)
             }
             refreshBtn.setOnClickListener { refreshVideoStatus() }
             refreshVideoStatus()
