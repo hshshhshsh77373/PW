@@ -43,6 +43,9 @@
   var promiseStore_ = {};
   var promiseId_    = 0;
 
+  // Our own hook references — used by reapplyHooks_() to restore overridden console methods
+  var myHooks_ = {};
+
   // DOM refs (set when UI is built)
   var panelEl_, logListEl_, logAreaEl_, inputEl_, acDropEl_, newMsgEl_;
 
@@ -747,6 +750,20 @@
     };
     console.dir = function(v) { createEntry('dir',[v]); _orig.dir.apply(console,arguments); };
     console.dirxml = function(v) { createEntry('dir',[v]); _orig.dirxml.apply(console,arguments); };
+
+    // ── Save references so reapplyHooks_() can restore overridden methods ────
+    var hookNames = ['log','info','warn','error','debug','trace','clear','table',
+      'group','groupCollapsed','groupEnd','count','countReset',
+      'assert','time','timeLog','timeEnd','dir','dirxml'];
+    hookNames.forEach(function(m) { myHooks_[m] = console[m]; });
+  }
+
+  // Re-apply any of our hooks that the page has overridden since injection.
+  // Called before every eval so that console.table/group/time/count always work.
+  function reapplyHooks_() {
+    Object.keys(myHooks_).forEach(function(m) {
+      try { if (console[m] !== myHooks_[m]) console[m] = myHooks_[m]; } catch(_) {}
+    });
   }
 
   function arga(a) { return Array.prototype.slice.call(a); }
@@ -775,27 +792,57 @@
   function doEval(code) {
     addHist(code);
     histIdx_ = -1;
-    createEntry('input',[code]);
+    createEntry('input', [code]);
 
-    // Try as expression first, fallback to statement block
-    var wrapped = '(async function __pw__(){try{return('+code+')}catch(__e){throw __e}})()';
-    var p;
-    try { p = (0, eval)(wrapped); } catch(e) { createEntry('error',[e]); return; }
+    // Re-apply our console hooks in case the page has overridden them since load.
+    // This makes console.table / group / time / count always work inside eval'd code.
+    reapplyHooks_();
 
-    p.then(function(res) {
-      $_ = res;
-      createEntry('result',[res]);
-    }).catch(function(err) {
-      // May be a syntax error from expression mode — try as statement
-      var wrapped2 = '(async function __pw__(){'+code+'})()';
-      var p2;
-      try { p2 = (0,eval)(wrapped2); } catch(e2) { createEntry('error',[err]); return; }
-      p2.then(function(res) {
+    // ── Stage 1: expression mode ─────────────────────────────────────────────
+    // Strip trailing semicolons/whitespace so "expr;" → "return(expr)" works.
+    // Wrap the result in {__pw_v__: r} to prevent the async wrapper from
+    // auto-awaiting a rejected Promise (so Promise.reject() shows as a Promise
+    // object, not an uncaught error — exactly like Chrome DevTools).
+    var trimCode = code.trim().replace(/;+\s*$/, '');
+    var p = null;
+    try {
+      p = (0, eval)('(async function __pw__(){var __r__=('+trimCode+');return{__pw_v__:__r__}})()');
+    } catch (_) {
+      p = null; // parse-time SyntaxError: not a single expression → fall to stage 2
+    }
+
+    if (p !== null) {
+      p.then(function(w) {
+        var res = w.__pw_v__;
         $_ = res;
-        if (res !== undefined) createEntry('result',[res]);
-      }).catch(function(err2) {
-        createEntry('error',[err2]);
+        createEntry('result', [res]);
+      }).catch(function(runtimeErr) {
+        // Expression was syntactically valid but threw at runtime
+        createEntry('error', [runtimeErr]);
       });
+      return;
+    }
+
+    // ── Stage 2: statement / program mode ───────────────────────────────────
+    // Use direct eval() inside an async wrapper to:
+    //   (a) capture the "completion value" (last expression result) — eval() returns it
+    //   (b) support top-level await via the async function context
+    //   (c) handle const / let / var / function / class declarations
+    //   (d) handle for / while / do-while / if / switch / try-catch
+    //   (e) handle multiple statements, IIFEs, multi-line blocks
+    var innerCode = JSON.stringify(code);
+    var stmtP = null;
+    try {
+      stmtP = (0, eval)('(async function __pw__(){return eval('+innerCode+')})()');
+    } catch (e) {
+      createEntry('error', [e]);
+      return;
+    }
+    stmtP.then(function(res) {
+      $_ = res;
+      if (res !== undefined) createEntry('result', [res]);
+    }).catch(function(err) {
+      createEntry('error', [err]);
     });
   }
 
@@ -1010,31 +1057,57 @@
     }
   }
 
+  // Type-aware text serializer for copy/export — never uses raw JSON.stringify on
+  // special objects that serialize as "{}" (Map, Set, Date, RegExp, Error, etc.)
+  function serializeForCopy(v, depth) {
+    depth = depth == null ? 0 : depth;
+    if (v === null)      return 'null';
+    if (v === undefined) return 'undefined';
+    var t = typeof v;
+    if (t === 'string')  return depth > 0 ? '"' + escStr(v) + '"' : v;
+    if (t === 'number' || t === 'boolean' || t === 'bigint') return String(v);
+    if (t === 'symbol')  return v.toString();
+    if (t === 'function') return 'ƒ ' + (v.name || 'anonymous') + '()';
+    if (v instanceof Error)  return v.name + ': ' + v.message + (v.stack ? '\n' + v.stack : '');
+    if (v instanceof Date)   return v.toISOString();
+    if (v instanceof RegExp) return v.toString();
+    if (depth > 2) return quickPreview(v, depth);
+    if (v instanceof Map) {
+      if (!v.size) return 'Map(0) {}';
+      var parts = []; v.forEach(function(val, key) { parts.push(serializeForCopy(key,depth+1)+' => '+serializeForCopy(val,depth+1)); });
+      return 'Map(' + v.size + ') {' + parts.join(', ') + '}';
+    }
+    if (v instanceof Set) {
+      if (!v.size) return 'Set(0) {}';
+      var parts = []; v.forEach(function(val) { parts.push(serializeForCopy(val,depth+1)); });
+      return 'Set(' + v.size + ') {' + parts.join(', ') + '}';
+    }
+    if (Array.isArray(v)) {
+      if (!v.length) return '[]';
+      var parts = v.slice(0, 20).map(function(x) { return serializeForCopy(x, depth+1); });
+      if (v.length > 20) parts.push('… '+(v.length-20)+' more');
+      return '[' + parts.join(', ') + ']';
+    }
+    try {
+      var str = JSON.stringify(v, null, 2);
+      // JSON.stringify returns "{}" for Map/Set/WeakMap/etc — already handled above.
+      // For plain objects it gives the right output.
+      return str || String(v);
+    } catch (_) { return String(v); }
+  }
+
   function getEntryText(e) {
     var ts = fmtTs(e.ts);
     var tag = e.type.toUpperCase();
     var prefix = '[' + ts + '] [' + tag + '] ';
 
     if (e.type === 'input')  return '> ' + (e.args[0] || '');
-    if (e.type === 'result') {
-      var a = e.args[0];
-      var s = (typeof a === 'object' && a !== null) ? (function(){ try{return JSON.stringify(a,null,2);}catch(_){return String(a);} }()) : String(a);
-      return '<- ' + s;
-    }
+    if (e.type === 'result') return '<- ' + serializeForCopy(e.args[0]);
     if (e.type === 'table') {
-      var d = e.args[0];
-      var s = (typeof d === 'object' && d !== null) ? (function(){ try{return JSON.stringify(d,null,2);}catch(_){return String(d);} }()) : String(d);
-      return prefix + '(table)\n' + s;
+      return prefix + '(table)\n' + serializeForCopy(e.args[0]);
     }
 
-    var msg = e.args.map(function(a) {
-      if (a === null) return 'null';
-      if (a === undefined) return 'undefined';
-      if (a instanceof Error) return a.name + ': ' + a.message + (a.stack ? '\n' + a.stack : '');
-      if (typeof a === 'object') { try { return JSON.stringify(a, null, 2); } catch(_) { return String(a); } }
-      return String(a);
-    }).join(' ');
-
+    var msg = e.args.map(function(a) { return serializeForCopy(a); }).join(' ');
     var out = prefix + msg;
     if (e.extra && e.extra.stack) out += '\n' + e.extra.stack;
     return out;
