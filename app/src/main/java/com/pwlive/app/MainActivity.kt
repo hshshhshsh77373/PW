@@ -2085,6 +2085,35 @@ class MainActivity : AppCompatActivity() {
         fun onHide() {
             runOnUiThread { closeConsoleMode() }
         }
+
+        /**
+         * Reads the primary clip from Android ClipboardManager and returns it as a String.
+         * Called synchronously from JavaScript (runs on JS background thread).
+         * Uses a CountDownLatch to hop to the UI thread and back safely — no deadlock risk
+         * because the JS thread is separate from the Android main thread.
+         */
+        @android.webkit.JavascriptInterface
+        fun getClipboard(): String {
+            var result = ""
+            val latch = java.util.concurrent.CountDownLatch(1)
+            runOnUiThread {
+                try {
+                    val cm = getSystemService(Context.CLIPBOARD_SERVICE)
+                            as android.content.ClipboardManager
+                    val clip = cm.primaryClip
+                    if (clip != null && clip.itemCount > 0) {
+                        result = clip.getItemAt(0)
+                                .coerceToText(this@MainActivity)
+                                .toString()
+                    }
+                } catch (_: Exception) {
+                } finally {
+                    latch.countDown()
+                }
+            }
+            latch.await(800, java.util.concurrent.TimeUnit.MILLISECONDS)
+            return result
+        }
     }
 
     // ── Blob download interface ───────────────────────────────────────────────

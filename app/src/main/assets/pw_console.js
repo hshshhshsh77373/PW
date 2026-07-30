@@ -915,13 +915,16 @@
   '.pw-tbl th:hover{background:#3c3f42;}.pw-tbl td{padding:2px 8px;border:1px solid #3c3c3c;color:#d4d4d4;}',
   '.pw-tbl tr:nth-child(even) td{background:rgba(255,255,255,.02);}',
   '.pw-idx{color:#858585;background:#252526;}',
-  // Input
-  '#pw-ib{display:flex;align-items:stretch;background:#252526;border-top:1px solid #3c3c3c;flex-shrink:0;}',
-  '#pw-prt{color:#569cd6;padding:5px 6px;flex-shrink:0;font-size:14px;line-height:1.4;user-select:none;}',
-  '#pw-inp{flex:1;background:transparent;border:none;color:#d4d4d4;',
-  "font-family:'Menlo','Monaco','Consolas','Courier New',monospace;font-size:12px;",
-  'padding:5px 4px;resize:none;outline:none;min-height:28px;max-height:120px;line-height:1.4;',
-  'overflow-y:auto;caret-color:#fff;spellcheck:false;}',
+  // Input bar — premium redesign
+  '#pw-ib{display:flex;align-items:stretch;',
+  'background:linear-gradient(180deg,#1a1a2e 0%,#20202e 100%);',
+  'border-top:2px solid #3a3a5a;flex-shrink:0;position:relative;}',
+  '#pw-prt{color:#569cd6;padding:11px 8px 11px 10px;flex-shrink:0;font-size:17px;',
+  'line-height:1.4;user-select:none;font-weight:700;letter-spacing:-0.5px;}',
+  '#pw-inp{flex:1;background:transparent;border:none;color:#e0e0f0;',
+  "font-family:'Menlo','Monaco','Consolas','Courier New',monospace;font-size:13px;",
+  'padding:11px 6px;resize:none;outline:none;min-height:46px;max-height:140px;line-height:1.5;',
+  'overflow-y:auto;caret-color:#569cd6;letter-spacing:0.2px;}',
   // Autocomplete
   '#pw-ac{position:absolute;bottom:100%;left:0;background:#2d2d30;border:1px solid #3c3c3c;',
   'max-height:160px;overflow-y:auto;z-index:100;min-width:200px;',
@@ -956,13 +959,14 @@
   '.pw-ab-clr:hover{color:#f44747;background:rgba(244,71,71,.12);}',
   '.pw-ab-clr.flash{color:#4ec9b0;background:rgba(78,201,176,.12);}',
   '.pw-ab-lbl{font-size:10px;font-weight:600;letter-spacing:.3px;}',
-  // ── Paste-and-run button ──────────────────────────────────────────────────
-  '#pw-paste-run{background:none;border:none;cursor:pointer;padding:0 9px;',
-  'color:#6e7a8a;display:flex;align-items:center;justify-content:center;',
-  'border-left:1px solid #3c3c3c;flex-shrink:0;align-self:stretch;',
-  'transition:color .15s,background .15s;}',
-  '#pw-paste-run:hover{color:#4ec9b0;background:rgba(78,201,176,.1);}',
-  '#pw-paste-run:active{background:rgba(78,201,176,.2);}',
+  // ── Paste-and-run button (premium) ───────────────────────────────────────
+  '#pw-paste-run{background:none;border:none;cursor:pointer;padding:0 16px;',
+  'color:#569cd6;display:flex;align-items:center;justify-content:center;',
+  'border-left:1px solid #3a3a5a;flex-shrink:0;align-self:stretch;',
+  'transition:color .15s,background .15s,transform .1s;}',
+  '#pw-paste-run:hover{color:#4ec9b0;background:rgba(78,201,176,.12);}',
+  '#pw-paste-run:active{background:rgba(78,201,176,.22);transform:scale(.9);}',
+  '#pw-paste-run.flash{color:#4ec9b0;background:rgba(78,201,176,.18);}',
   // ── Per-entry copy button ─────────────────────────────────────────────────
   '.pw-e-cp{flex-shrink:0;background:none;border:none;cursor:pointer;',
   'width:20px;height:20px;border-radius:3px;color:transparent;font-size:12px;',
@@ -1411,20 +1415,45 @@
     };
     ib.appendChild(inp);
 
-    // Paste + Run button
+    // Paste + Run button (premium — larger icon, Android-native clipboard bridge)
     var pasteRunBtn = document.createElement('button');
     pasteRunBtn.id='pw-paste-run';
     pasteRunBtn.title='Paste from clipboard & run instantly';
-    pasteRunBtn.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><polyline points="9 14 11 16 15 12"/></svg>';
+    // Larger clipboard SVG with a ▶ play badge overlay
+    pasteRunBtn.innerHTML=
+      '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="22" height="22" fill="none" stroke="currentColor" stroke-width="1.8" stroke-linecap="round" stroke-linejoin="round">'
+      +'<path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/>'
+      +'<rect x="8" y="2" width="8" height="4" rx="1.5" ry="1.5"/>'
+      +'<polyline points="9.5 13.5 11.5 15.5 15.5 11.5" stroke-width="2"/>'
+      +'</svg>';
+
+    function runPasted(code) {
+      code = (code||'').trim();
+      if (!code) return;
+      hideAC();
+      // Flash the button teal
+      pasteRunBtn.classList.add('flash');
+      setTimeout(function(){ pasteRunBtn.classList.remove('flash'); }, 600);
+      doEval(code);
+      if (inputEl_) { inputEl_.value=''; inputEl_.style.height=''; }
+    }
+
     pasteRunBtn.addEventListener('click', function() {
+      // 1️⃣ Android native bridge — most reliable inside WebView (any URL scheme)
       try {
-        navigator.clipboard.readText().then(function(text) {
-          var code = (text||'').trim();
-          if (!code) return;
-          hideAC();
-          doEval(code);
-          if (inputEl_) { inputEl_.value=''; inputEl_.style.height=''; }
+        if (g.AndroidConsole && typeof g.AndroidConsole.getClipboard === 'function') {
+          var txt = g.AndroidConsole.getClipboard();
+          if (txt && txt.trim()) { runPasted(txt); return; }
+        }
+      } catch(_) {}
+
+      // 2️⃣ Clipboard API (works on HTTPS / localhost)
+      try {
+        navigator.clipboard.readText().then(function(txt) {
+          if (txt && txt.trim()) { runPasted(txt); }
+          else if (inputEl_) inputEl_.focus();
         }).catch(function() {
+          // 3️⃣ Last resort: focus input so user can long-press paste manually
           if (inputEl_) inputEl_.focus();
         });
       } catch(_) {
