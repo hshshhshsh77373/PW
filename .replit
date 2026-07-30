@@ -1,9 +1,5 @@
 modules = ["nodejs-20"]
 
-[[ports]]
-localPort = 8080
-externalPort = 80
-
 [workflows]
 runButton = "Project"
 
@@ -27,3 +23,7 @@ waitForPort = 8080
 
 [workflows.workflow.metadata]
 outputType = "webview"
+
+[[ports]]
+localPort = 8080
+externalPort = 80
