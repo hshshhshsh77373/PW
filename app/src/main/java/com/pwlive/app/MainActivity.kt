@@ -12,6 +12,7 @@ import android.content.pm.PackageManager
 import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.Typeface
+import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -21,6 +22,7 @@ import android.os.Environment
 import android.os.Message
 import android.util.Base64
 import android.view.Gravity
+import android.view.KeyEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -29,12 +31,14 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
+import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.pwlive.app.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -52,8 +56,17 @@ class MainActivity : AppCompatActivity() {
     private var cameraImageUri: Uri? = null
     private var insetsController: WindowInsetsControllerCompat? = null
 
+    // Vol Up + Vol Down combo → settings panel
+    private var volUpMs  = 0L
+    private var volDownMs = 0L
+    // Reference to folder label in the currently open settings sheet
+    private var settingsFolderLabel: TextView? = null
+
     companion object {
-        private const val HOME_URL = "https://www.pw.live/"
+        private const val HOME_URL   = "https://www.pw.live/"
+        const val PREFS_NAME         = "pw_settings"
+        const val PREF_PTR           = "pull_to_refresh_enabled"
+        const val PREF_DOWNLOAD_URI  = "download_folder_uri"
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
                 Manifest.permission.CAMERA,
@@ -93,6 +106,21 @@ class MainActivity : AppCompatActivity() {
                 fileChooserCallback?.onReceiveValue(null)
             }
             fileChooserCallback = null
+        }
+
+    // SAF folder picker — called from settings panel
+    private val folderPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
+            if (uri != null) {
+                contentResolver.takePersistableUriPermission(
+                    uri,
+                    Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION
+                )
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit().putString(PREF_DOWNLOAD_URI, uri.toString()).apply()
+                settingsFolderLabel?.text = friendlyFolderName(uri)
+                Toast.makeText(this, "Download folder updated ✓", Toast.LENGTH_SHORT).show()
+            }
         }
 
     @SuppressLint("SetJavaScriptEnabled")
@@ -428,8 +456,11 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSwipeRefresh() {
-        // Pull-to-refresh disabled — conflicts with normal upward page scrolling.
-        binding.swipeRefresh.isEnabled = false
+        val enabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(PREF_PTR, false)
+        binding.swipeRefresh.isEnabled = enabled
+        binding.swipeRefresh.setOnRefreshListener { binding.webView.reload() }
+        binding.swipeRefresh.setColorSchemeResources(android.R.color.holo_blue_bright)
     }
 
     private fun showNoInternetPage(view: WebView) {
@@ -559,6 +590,177 @@ class MainActivity : AppCompatActivity() {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
+    }
+
+    // ── Vol Up + Vol Down combo ──────────────────────────────────────────────
+
+    override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+        val now = System.currentTimeMillis()
+        return when (keyCode) {
+            KeyEvent.KEYCODE_VOLUME_UP -> {
+                if (now - volDownMs < 600L) {
+                    volUpMs = 0L; volDownMs = 0L
+                    openSettingsPanel(); true
+                } else { volUpMs = now; super.onKeyDown(keyCode, event) }
+            }
+            KeyEvent.KEYCODE_VOLUME_DOWN -> {
+                if (now - volUpMs < 600L) {
+                    volUpMs = 0L; volDownMs = 0L
+                    openSettingsPanel(); true
+                } else { volDownMs = now; super.onKeyDown(keyCode, event) }
+            }
+            else -> super.onKeyDown(keyCode, event)
+        }
+    }
+
+    // ── Settings bottom sheet ────────────────────────────────────────────────
+
+    private fun openSettingsPanel() {
+        val prefs  = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val dp     = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+
+        val sheet = BottomSheetDialog(this)
+
+        /* ── Root layout ── */
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#F8F8FF"))
+        }
+
+        /* ── Purple header ── */
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#5B4FCF"))
+            setPadding(20.dp(), 22.dp(), 20.dp(), 18.dp())
+        }.also { hdr ->
+            hdr.addView(TextView(this).apply {
+                text = "⚙  App Settings"
+                setTextColor(Color.WHITE)
+                textSize = 18f
+                typeface = Typeface.DEFAULT_BOLD
+            })
+            hdr.addView(TextView(this).apply {
+                text = "Vol ↑ + Vol ↓ to open anytime"
+                setTextColor(Color.parseColor("#C5BBFF"))
+                textSize = 11f
+                setPadding(0, 4.dp(), 0, 0)
+            })
+        })
+
+        /* ── Helper: section divider ── */
+        fun divider() = View(this).apply {
+            setBackgroundColor(Color.parseColor("#E0E0E0"))
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+        }
+
+        /* ── Helper: build a row card ── */
+        fun rowCard(block: LinearLayout.() -> Unit) = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.WHITE)
+            setPadding(20.dp(), 16.dp(), 20.dp(), 16.dp())
+            gravity = Gravity.CENTER_VERTICAL
+            block()
+        }
+
+        /* ── Helper: label + sub-label column ── */
+        fun labelCol(title: String, sub: String, subRef: ((TextView) -> Unit)? = null): LinearLayout =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@MainActivity).apply {
+                    text = title
+                    textSize = 15f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.parseColor("#212121"))
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = sub
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#757575"))
+                    subRef?.invoke(this)
+                })
+            }
+
+        /* ── 1. Pull-to-refresh toggle ── */
+        root.addView(divider())
+        val ptrOn = prefs.getBoolean(PREF_PTR, false)
+        root.addView(rowCard {
+            addView(labelCol("Pull to Refresh", "Swipe down on page to reload"))
+            addView(SwitchCompat(this@MainActivity).apply {
+                isChecked = ptrOn
+                setOnCheckedChangeListener { _, checked ->
+                    prefs.edit().putBoolean(PREF_PTR, checked).apply()
+                    binding.swipeRefresh.isEnabled = checked
+                }
+            })
+        })
+
+        /* ── 2. Download folder ── */
+        root.addView(divider())
+        val savedUri = prefs.getString(PREF_DOWNLOAD_URI, null)
+        val folderSub = if (savedUri != null) friendlyFolderName(Uri.parse(savedUri))
+                        else "Downloads folder (default)"
+        var folderSubTv: TextView? = null
+        root.addView(rowCard {
+            addView(labelCol("Download Location", folderSub) { tv ->
+                folderSubTv = tv
+                tv.setTextColor(Color.parseColor("#5B4FCF"))
+            })
+            addView(Button(this@MainActivity).apply {
+                text = "Change"
+                textSize = 12f
+                setTextColor(Color.WHITE)
+                setPadding(14.dp(), 0, 14.dp(), 0)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#5B4FCF"))
+                    cornerRadius = 20f
+                }
+                setOnClickListener {
+                    settingsFolderLabel = folderSubTv
+                    folderPickerLauncher.launch(null)
+                    sheet.dismiss()
+                }
+            })
+        })
+
+        /* ── 3. Reset download folder ── */
+        if (savedUri != null) {
+            root.addView(divider())
+            root.addView(rowCard {
+                addView(labelCol("Reset Download Location", "Go back to Downloads folder"))
+                addView(Button(this@MainActivity).apply {
+                    text = "Reset"
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#E53935"))
+                    setPadding(14.dp(), 0, 14.dp(), 0)
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#FFF5F5"))
+                        cornerRadius = 20f
+                    }
+                    setOnClickListener {
+                        prefs.edit().remove(PREF_DOWNLOAD_URI).apply()
+                        Toast.makeText(this@MainActivity, "Reset to default Downloads folder", Toast.LENGTH_SHORT).show()
+                        sheet.dismiss()
+                    }
+                })
+            })
+        }
+
+        root.addView(divider())
+        /* ── Bottom padding for nav bar ── */
+        root.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 24.dp())
+        })
+
+        sheet.setContentView(root)
+        sheet.setOnDismissListener { settingsFolderLabel = null }
+        sheet.show()
+    }
+
+    private fun friendlyFolderName(uri: Uri): String {
+        val seg = uri.lastPathSegment ?: return "Custom folder"
+        return seg.substringAfter(':').ifBlank { "Custom folder" }
     }
 
     private fun createTempImageFile(): java.io.File? = try {

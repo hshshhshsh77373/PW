@@ -8,6 +8,7 @@ import android.net.Uri
 import android.os.*
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
+import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.*
 import java.io.*
 import java.net.HttpURLConnection
@@ -185,10 +186,39 @@ class DownloadService : Service() {
         finish(id)
     }
 
+    // ── Download target (local file vs SAF) ─────────────────────────────────
+
+    private sealed class DownloadTarget {
+        data class LocalFile(val file: File) : DownloadTarget()
+        data class Saf(val uri: Uri, val displayName: String) : DownloadTarget()
+    }
+
+    private fun resolveTarget(fileName: String, mimeType: String): DownloadTarget {
+        val uriStr = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+            .getString(MainActivity.PREF_DOWNLOAD_URI, null)
+        if (uriStr != null) {
+            try {
+                val treeUri = Uri.parse(uriStr)
+                val dir = DocumentFile.fromTreeUri(this, treeUri)
+                if (dir != null && dir.canWrite()) {
+                    dir.findFile(fileName)?.delete()        // overwrite if exists
+                    val doc = dir.createFile(
+                        mimeType.ifEmpty { "application/octet-stream" }, fileName)
+                    if (doc != null) return DownloadTarget.Saf(doc.uri, fileName)
+                }
+            } catch (_: Exception) { /* fall through to default */ }
+        }
+        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+        dir.mkdirs()
+        return DownloadTarget.LocalFile(File(dir, fileName))
+    }
+
     // ── Download runners ─────────────────────────────────────────────────────
 
     private suspend fun runHttp(state: DLState) {
-        val resumeFrom = state.downloaded.get()
+        val target     = resolveTarget(state.fileName, state.mimeType)
+        // Resume is only supported for local-file targets
+        val resumeFrom = if (target is DownloadTarget.LocalFile) state.downloaded.get() else 0L
 
         val conn = (URL(state.url).openConnection() as HttpURLConnection).apply {
             setRequestProperty("User-Agent",  state.userAgent)
@@ -201,7 +231,6 @@ class DownloadService : Service() {
             connect()
         }
 
-        // Check HTTP response code — surface it clearly in the error report
         val httpCode = conn.responseCode
         if (httpCode >= 400) {
             conn.disconnect()
@@ -212,25 +241,27 @@ class DownloadService : Service() {
             conn.contentLengthLong else conn.contentLength.toLong()
         if (state.total <= 0 && reported > 0) state.total = reported + resumeFrom
 
-        val dir  = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-        dir.mkdirs()
-        val file = File(dir, state.fileName)
-
         var lastNotifyMs = 0L
-        val ctx = currentCoroutineContext()   // capture before entering inline lambdas
+        val ctx = currentCoroutineContext()
 
         conn.inputStream.use { input ->
-            val out = if (resumeFrom > 0) FileOutputStream(file, true) else FileOutputStream(file)
-            out.use { output ->
+            val output: OutputStream = when (target) {
+                is DownloadTarget.LocalFile ->
+                    if (resumeFrom > 0) FileOutputStream(target.file, true)
+                    else FileOutputStream(target.file)
+                is DownloadTarget.Saf ->
+                    contentResolver.openOutputStream(target.uri)
+                        ?: throw IOException("Cannot open SAF output stream")
+            }
+            output.use { out ->
                 val buf = ByteArray(16_384)
                 var n: Int
                 while (input.read(buf).also { n = it } != -1) {
-                    ctx.ensureActive()  // throws CancellationException if paused/cancelled
-                    output.write(buf, 0, n)
+                    ctx.ensureActive()
+                    out.write(buf, 0, n)
                     state.downloaded.addAndGet(n.toLong())
-
                     val now = SystemClock.elapsedRealtime()
-                    if (now - lastNotifyMs >= 400) {   // throttle: max ~2.5 updates/sec
+                    if (now - lastNotifyMs >= 400) {
                         lastNotifyMs = now
                         val p = pct(state)
                         nm.notify(state.id, progressNotif(state, p, p < 0))
@@ -240,29 +271,50 @@ class DownloadService : Service() {
         }
         conn.disconnect()
 
-        withContext(Dispatchers.Main) {
-            MediaScannerConnection.scanFile(this@DownloadService,
-                arrayOf(file.absolutePath), null, null)
+        when (target) {
+            is DownloadTarget.LocalFile -> {
+                withContext(Dispatchers.Main) {
+                    MediaScannerConnection.scanFile(
+                        this@DownloadService, arrayOf(target.file.absolutePath), null, null)
+                }
+                nm.notify(state.id, completeNotif(state, target.file))
+            }
+            is DownloadTarget.Saf ->
+                nm.notify(state.id, completeNotifUri(state, target.uri))
         }
-        nm.notify(state.id, completeNotif(state, file))
         finish(state.id)
     }
 
     private suspend fun runBlob(state: DLState) {
-        // Blob data is already in a cache file — just copy it to Downloads
         nm.notify(state.id, progressNotif(state, -1, true))
-        val dest = File(
-            Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            state.fileName)
+        val target = resolveTarget(state.fileName, state.mimeType)
         withContext(Dispatchers.IO) {
-            File(state.url).copyTo(dest, overwrite = true)
-            File(state.url).delete()
+            val src = File(state.url)
+            when (target) {
+                is DownloadTarget.LocalFile -> {
+                    src.copyTo(target.file, overwrite = true)
+                }
+                is DownloadTarget.Saf -> {
+                    src.inputStream().use { input ->
+                        (contentResolver.openOutputStream(target.uri)
+                            ?: throw IOException("Cannot open SAF output stream"))
+                            .use { output -> input.copyTo(output) }
+                    }
+                }
+            }
+            src.delete()
         }
-        withContext(Dispatchers.Main) {
-            MediaScannerConnection.scanFile(this@DownloadService,
-                arrayOf(dest.absolutePath), null, null)
+        when (target) {
+            is DownloadTarget.LocalFile -> {
+                withContext(Dispatchers.Main) {
+                    MediaScannerConnection.scanFile(
+                        this@DownloadService, arrayOf(target.file.absolutePath), null, null)
+                }
+                nm.notify(state.id, completeNotif(state, target.file))
+            }
+            is DownloadTarget.Saf ->
+                nm.notify(state.id, completeNotifUri(state, target.uri))
         }
-        nm.notify(state.id, completeNotif(state, dest))
         finish(state.id)
     }
 
@@ -367,6 +419,25 @@ class DownloadService : Service() {
             .setContentTitle("✅  Download complete")
             .setContentText(s.fileName)
             .setSubText("Saved to Downloads  ·  ${fmtBytes(file.length())}")
+            .setContentIntent(openPi)
+            .addAction(0, "📂  Open", openPi)
+            .setAutoCancel(true)
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .build()
+    }
+
+    private fun completeNotifUri(s: DLState, uri: Uri): Notification {
+        val intent = Intent(Intent.ACTION_VIEW).apply {
+            setDataAndType(uri, s.mimeType.ifEmpty { "application/octet-stream" })
+            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_ACTIVITY_NEW_TASK)
+        }
+        val openPi = PendingIntent.getActivity(this, s.id * 10 + 9, intent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE)
+        return NotificationCompat.Builder(this, CHANNEL_ID)
+            .setSmallIcon(android.R.drawable.stat_sys_download_done)
+            .setContentTitle("✅  Download complete")
+            .setContentText(s.fileName)
+            .setSubText("Saved to custom folder")
             .setContentIntent(openPi)
             .addAction(0, "📂  Open", openPi)
             .setAutoCancel(true)
