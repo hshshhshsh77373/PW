@@ -23,6 +23,7 @@ import android.os.Message
 import android.util.Base64
 import android.view.Gravity
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.View
 import android.view.ViewGroup
 import android.view.WindowManager
@@ -31,14 +32,12 @@ import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
-import androidx.appcompat.widget.SwitchCompat
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
-import com.google.android.material.bottomsheet.BottomSheetDialog
 import com.pwlive.app.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -59,14 +58,34 @@ class MainActivity : AppCompatActivity() {
     // Vol Up + Vol Down combo → settings panel
     private var volUpMs  = 0L
     private var volDownMs = 0L
-    // Reference to folder label in the currently open settings sheet
-    private var settingsFolderLabel: TextView? = null
+
+    // ── Floating panel ────────────────────────────────────────────────────────
+    private var floatingPanel: FrameLayout? = null          // outer container in root
+    private var panelCard: LinearLayout? = null             // the actual card
+    private var panelContentArea: LinearLayout? = null      // rebuilt on each open
+    private var panelScrollView: ScrollView? = null
+    private var panelResizeHandle: View? = null
+    private var miniPillView: View? = null
+    private var isMinimized = false
+
+    // Saved position/size across opens
+    private var panelTransX = Float.MIN_VALUE
+    private var panelTransY = Float.MIN_VALUE
+    private var panelWidth  = 0      // 0 = use default
+
+    // ── Live feature flags ────────────────────────────────────────────────────
+    private var volumeLocked         = false
+    private var keepScreenOnEnabled  = true
 
     companion object {
-        private const val HOME_URL   = "https://www.pw.live/"
-        const val PREFS_NAME         = "pw_settings"
-        const val PREF_PTR           = "pull_to_refresh_enabled"
-        const val PREF_DOWNLOAD_URI  = "download_folder_uri"
+        private const val HOME_URL          = "https://www.pw.live/"
+        const val PREFS_NAME                = "pw_settings"
+        const val PREF_PTR                  = "pull_to_refresh_enabled"
+        const val PREF_DOWNLOAD_URI         = "download_folder_uri"
+        const val PREF_VOL_LOCK             = "volume_locked"
+        const val PREF_KEEP_SCREEN          = "keep_screen_on"
+        const val PREF_TEXT_ZOOM            = "text_zoom"
+
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
                 Manifest.permission.CAMERA,
@@ -87,7 +106,7 @@ class MainActivity : AppCompatActivity() {
         private const val PERMISSION_REQUEST_CODE = 100
     }
 
-    // File chooser launcher
+    // ── File chooser launcher ─────────────────────────────────────────────────
     private val fileChooserLauncher =
         registerForActivityResult(ActivityResultContracts.StartActivityForResult()) { result ->
             if (result.resultCode == Activity.RESULT_OK) {
@@ -108,7 +127,7 @@ class MainActivity : AppCompatActivity() {
             fileChooserCallback = null
         }
 
-    // SAF folder picker — called from settings panel
+    // ── SAF folder picker ─────────────────────────────────────────────────────
     private val folderPickerLauncher =
         registerForActivityResult(ActivityResultContracts.OpenDocumentTree()) { uri: Uri? ->
             if (uri != null) {
@@ -118,29 +137,34 @@ class MainActivity : AppCompatActivity() {
                 )
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                     .edit().putString(PREF_DOWNLOAD_URI, uri.toString()).apply()
-                settingsFolderLabel?.text = friendlyFolderName(uri)
                 Toast.makeText(this, "Download folder updated ✓", Toast.LENGTH_SHORT).show()
+                // Refresh panel content so the new folder name shows
+                refreshPanelContent()
             }
         }
 
+    // ── onCreate ──────────────────────────────────────────────────────────────
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Keep screen on
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        volumeLocked        = prefs.getBoolean(PREF_VOL_LOCK, false)
+        keepScreenOnEnabled = prefs.getBoolean(PREF_KEEP_SCREEN, true)
 
-        // Force transparent bars BEFORE layout so there is no black-bar flash on launch
-        window.statusBarColor = android.graphics.Color.TRANSPARENT
-        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+        // Keep screen on — honour saved preference
+        if (keepScreenOnEnabled) {
+            window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        }
 
-        // Inflate layout FIRST — then apply insets controller (requires attached DecorView)
+        // Transparent bars BEFORE layout to avoid black-bar flash
+        window.statusBarColor     = Color.TRANSPARENT
+        window.navigationBarColor = Color.TRANSPARENT
+
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
-        // Full screen AFTER setContentView so window is fully attached
         makeFullScreen()
-
         requestAllPermissions()
         setupWebView()
         setupSwipeRefresh()
@@ -154,16 +178,13 @@ class MainActivity : AppCompatActivity() {
 
     private fun makeFullScreen() {
         try {
-            // Use AndroidX WindowCompat — safe on all API levels
             WindowCompat.setDecorFitsSystemWindows(window, false)
-
             insetsController = WindowInsetsControllerCompat(window, binding.root).also { ctrl ->
                 ctrl.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
                 ctrl.systemBarsBehavior =
                     WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
         } catch (e: Exception) {
-            // Fallback for very old devices
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = (
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -179,25 +200,26 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         val webView = binding.webView
+        val prefs   = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
 
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
-            databaseEnabled = true
-            allowFileAccess = true
+            databaseEnabled   = true
+            allowFileAccess   = true
             allowContentAccess = true
             loadWithOverviewMode = true
-            useWideViewPort = true
-            builtInZoomControls = true
-            displayZoomControls = false
+            useWideViewPort   = true
+            builtInZoomControls  = true
+            displayZoomControls  = false
             setSupportZoom(true)
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
-            cacheMode = WebSettings.LOAD_DEFAULT
-            // Strip WebView identifier so site treats it as mobile Chrome
-            userAgentString = userAgentString.replace("wv", "").replace("Version/4.0 ", "")
+            cacheMode        = WebSettings.LOAD_DEFAULT
+            textZoom         = prefs.getInt(PREF_TEXT_ZOOM, 100)
+            userAgentString  = userAgentString.replace("wv", "").replace("Version/4.0 ", "")
         }
 
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -212,14 +234,12 @@ class MainActivity : AppCompatActivity() {
 
             private fun shouldHandleUrl(view: WebView, url: String): Boolean {
                 return when {
-                    // Keep PW domains inside the WebView
                     url.startsWith("https://www.pw.live") ||
                     url.startsWith("https://pw.live") ||
                     url.startsWith("https://api.pw.live") ||
                     url.startsWith("https://cdn.pw.live") ||
                     url.startsWith("https://learn.pw.live") -> false
 
-                    // System intents
                     url.startsWith("mailto:") || url.startsWith("tel:") ||
                     url.startsWith("whatsapp:") || url.startsWith("intent:") -> {
                         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -227,7 +247,6 @@ class MainActivity : AppCompatActivity() {
                         true
                     }
 
-                    // Everything else → default browser
                     else -> {
                         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
                         catch (e: Exception) { view.loadUrl(url) }
@@ -244,7 +263,6 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
-                // Dismiss "Get PW App" / "Open in App" overlay
                 view.evaluateJavascript(
                     """(function(){
                         document.querySelectorAll('[class*="modal"],[class*="popup"],[class*="bottomsheet"],[class*="app-banner"],[class*="AppBanner"],[class*="appBanner"]')
@@ -278,10 +296,8 @@ class MainActivity : AppCompatActivity() {
 
                 val intent = fileChooserParams.createIntent()
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
-
                 val chooserIntent = Intent.createChooser(intent, "Choose File")
 
-                // Also offer camera
                 val cameraIntent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
                 createTempImageFile()?.let { f ->
                     cameraImageUri = androidx.core.content.FileProvider.getUriForFile(
@@ -336,7 +352,6 @@ class MainActivity : AppCompatActivity() {
                 result.confirm(); return true
             }
 
-            // Fullscreen video
             private var customView: View? = null
             private var customViewCallback: CustomViewCallback? = null
 
@@ -360,19 +375,13 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // JavaScript interface — receives blob data from WebView JS and hands it to DownloadService
         webView.addJavascriptInterface(BlobDownloadInterface(), "AndroidDownload")
 
-        // Download listener — delegates everything to DownloadService (foreground, with progress notification)
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             val fileName   = URLUtil.guessFileName(url, contentDisposition, mimetype)
             val downloadId = DownloadService.nextId()
 
             if (url.startsWith("blob:")) {
-                // blob: URLs live only in the WebView JS sandbox and may be revoked
-                // immediately after the download is triggered.
-                // Strategy: check __blobStore (populated by our createObjectURL patch +
-                // click interceptor) with a short poll so the async FileReader can finish.
                 val safeFile = fileName.replace("'", "\\'")
                 val safeMime = mimetype.replace("'", "\\'")
                 val js = """
@@ -416,8 +425,6 @@ class MainActivity : AppCompatActivity() {
                                 });
                         }
 
-                        // Poll __blobStore up to 2 s (click interceptor / createObjectURL patch
-                        // reads the blob async; it's usually ready within a few ms)
                         var tries = 0;
                         function poll(){
                             var entry = window.__blobStore && window.__blobStore[blobUrl];
@@ -425,8 +432,8 @@ class MainActivity : AppCompatActivity() {
                                 var b64 = entry.data ? entry.data.split(',')[1] : '';
                                 if(b64){ AndroidDownload.receiveBlob(b64, entry.type||mhint, fname, dlId); return; }
                             }
-                            if(++tries < 40){ setTimeout(poll, 50); }   // 40 × 50 ms = 2 s max
-                            else { tryFetchXhr(); }                      // last resort
+                            if(++tries < 40){ setTimeout(poll, 50); }
+                            else { tryFetchXhr(); }
                         }
                         poll();
                     })();
@@ -435,7 +442,6 @@ class MainActivity : AppCompatActivity() {
                 return@setDownloadListener
             }
 
-            // Normal http/https — start service immediately
             ContextCompat.startForegroundService(this,
                 Intent(this, DownloadService::class.java).apply {
                     action = DownloadService.ACTION_START
@@ -475,11 +481,6 @@ class MainActivity : AppCompatActivity() {
         """.trimIndent(), "text/html", "UTF-8")
     }
 
-    /**
-     * Shows an interactive full-error dialog instantly when any download fails.
-     * Called on the main thread via DownloadService.errorCallback (while in foreground)
-     * or directly from BlobDownloadInterface (blob JS errors).
-     */
     private fun showDownloadErrorDialog(report: ErrorReport) {
         if (isFinishing || isDestroyed) return
         val dp = resources.displayMetrics.density
@@ -502,13 +503,10 @@ class MainActivity : AppCompatActivity() {
             append("╚════════════════════════════════════════╝")
         }
 
-        // ── Root container ───────────────────────────────────────────────────
         val root = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             background = null
         }
-
-        // ── Red header ───────────────────────────────────────────────────────
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             setBackgroundColor(Color.parseColor("#B71C1C"))
@@ -528,11 +526,8 @@ class MainActivity : AppCompatActivity() {
         })
         root.addView(header)
 
-        // ── Scrollable monospace log ─────────────────────────────────────────
         val scroll = ScrollView(this).apply {
-            layoutParams = LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 230.dp()
-            )
+            layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 230.dp())
         }
         scroll.addView(TextView(this).apply {
             text = fullLog
@@ -541,19 +536,16 @@ class MainActivity : AppCompatActivity() {
             setTextColor(Color.parseColor("#B71C1C"))
             setBackgroundColor(Color.parseColor("#FFF5F5"))
             setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
-            setTextIsSelectable(true)   // user can long-press to select too
+            setTextIsSelectable(true)
         })
         root.addView(scroll)
 
-        // ── Button row ───────────────────────────────────────────────────────
         val btnRow = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             setBackgroundColor(Color.parseColor("#F8F8F8"))
             setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
         }
-
-        // "Copy Log" button
         btnRow.addView(Button(this).apply {
             text = "📋  Copy Log"
             setTextColor(Color.parseColor("#5B4FCF"))
@@ -565,25 +557,18 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this@MainActivity, "Error log copied!", Toast.LENGTH_SHORT).show()
             }
         })
-
-        // Spacer
         btnRow.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(8.dp(), 1)
         })
-
         root.addView(btnRow)
 
-        // Build dialog — "Close" is the positive button
         val dialog = AlertDialog.Builder(this)
             .setView(root)
             .setPositiveButton("✕  Close", null)
             .setCancelable(true)
             .create()
-
         dialog.show()
-        // Style the positive button after show so it's accessible
-        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
-            ?.setTextColor(Color.parseColor("#757575"))
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)?.setTextColor(Color.parseColor("#757575"))
     }
 
     private fun isNetworkAvailable(): Boolean {
@@ -592,171 +577,673 @@ class MainActivity : AppCompatActivity() {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    // ── Vol Up + Vol Down combo ──────────────────────────────────────────────
+    // ── Volume key handling ───────────────────────────────────────────────────
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
         val now = System.currentTimeMillis()
         return when (keyCode) {
             KeyEvent.KEYCODE_VOLUME_UP -> {
                 if (now - volDownMs < 600L) {
+                    // Vol Up + Vol Down combo → open settings regardless of lock
                     volUpMs = 0L; volDownMs = 0L
                     openSettingsPanel(); true
-                } else { volUpMs = now; super.onKeyDown(keyCode, event) }
+                } else {
+                    volUpMs = now
+                    if (volumeLocked) true   // consume → volume stays constant
+                    else super.onKeyDown(keyCode, event)
+                }
             }
             KeyEvent.KEYCODE_VOLUME_DOWN -> {
                 if (now - volUpMs < 600L) {
                     volUpMs = 0L; volDownMs = 0L
                     openSettingsPanel(); true
-                } else { volDownMs = now; super.onKeyDown(keyCode, event) }
+                } else {
+                    volDownMs = now
+                    if (volumeLocked) true   // consume → volume stays constant
+                    else super.onKeyDown(keyCode, event)
+                }
             }
             else -> super.onKeyDown(keyCode, event)
         }
     }
 
-    // ── Settings bottom sheet ────────────────────────────────────────────────
+    // ── Floating Settings Panel ───────────────────────────────────────────────
 
+    @SuppressLint("ClickableViewAccessibility")
     private fun openSettingsPanel() {
-        val prefs  = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val dp     = resources.displayMetrics.density
+        val rootView = binding.root as FrameLayout
+        val dm = resources.displayMetrics
+        val dp = dm.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
+        fun Float.dp() = (this * dp + 0.5f).toInt()
 
-        val sheet = BottomSheetDialog(this)
+        val screenW = dm.widthPixels
 
-        /* ── Root layout ── */
-        val root = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#F8F8FF"))
+        // ── If panel already exists, just show it and refresh content ──────────
+        if (floatingPanel != null) {
+            floatingPanel!!.visibility = View.VISIBLE
+            isMinimized = false
+            panelCard?.visibility = View.VISIBLE
+            panelScrollView?.visibility = View.VISIBLE
+            panelResizeHandle?.visibility = View.VISIBLE
+            miniPillView?.visibility = View.GONE
+            refreshPanelContent()
+            floatingPanel!!.bringToFront()
+            return
         }
 
-        /* ── Purple header ── */
-        root.addView(LinearLayout(this).apply {
+        // ── Color palette ─────────────────────────────────────────────────────
+        val C_BG       = Color.parseColor("#1A1836")   // deep dark navy-purple
+        val C_HEADER   = Color.parseColor("#23204A")   // slightly lighter header
+        val C_CARD_ROW = Color.parseColor("#211E45")   // row bg
+        val C_ACCENT   = Color.parseColor("#7C6FF7")   // vivid purple
+        val C_ACCENT2  = Color.parseColor("#A89CF8")   // lighter accent
+        val C_TEXT     = Color.parseColor("#EDE9FF")   // near-white text
+        val C_SUB      = Color.parseColor("#9892C8")   // muted subtitle
+        val C_DIV      = Color.parseColor("#302D60")   // divider
+        val C_DANGER   = Color.parseColor("#FF6B6B")
+        val C_SUCCESS  = Color.parseColor("#4ADE80")
+        val C_WARN     = Color.parseColor("#FBBF24")
+
+        // ── Outer panel wrapper (transparent, full screen intercept disabled) ──
+        val panelWrap = FrameLayout(this)
+
+        val defaultW = minOf(320.dp(), screenW - 32.dp())
+        val currentW = if (panelWidth > 0) panelWidth else defaultW
+
+        val wrapParams = FrameLayout.LayoutParams(currentW, FrameLayout.LayoutParams.WRAP_CONTENT)
+        rootView.addView(panelWrap, wrapParams)
+
+        // Default position: horizontally centered, 90dp from top
+        val startX = if (panelTransX != Float.MIN_VALUE) panelTransX
+                     else ((screenW - currentW) / 2f)
+        val startY = if (panelTransY != Float.MIN_VALUE) panelTransY
+                     else 90.dp().toFloat()
+        panelWrap.translationX = startX
+        panelWrap.translationY = startY
+
+        floatingPanel = panelWrap
+
+        // ── Card ──────────────────────────────────────────────────────────────
+        val card = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            setBackgroundColor(Color.parseColor("#5B4FCF"))
-            setPadding(20.dp(), 22.dp(), 20.dp(), 18.dp())
-        }.also { hdr ->
-            hdr.addView(TextView(this).apply {
-                text = "⚙  App Settings"
-                setTextColor(Color.WHITE)
-                textSize = 18f
+            background = GradientDrawable().apply {
+                setColor(C_BG)
+                cornerRadius = 22.dp().toFloat()
+                setStroke(1.dp(), Color.parseColor("#4A4490"))
+            }
+            elevation = 28.dp().toFloat()
+            clipToOutline = true
+        }
+        panelWrap.addView(card, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT, FrameLayout.LayoutParams.WRAP_CONTENT))
+        panelCard = card
+
+        // ── Header (drag handle) ──────────────────────────────────────────────
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(C_HEADER)
+            setPadding(16.dp(), 14.dp(), 12.dp(), 14.dp())
+            gravity = Gravity.CENTER_VERTICAL
+        }
+
+        // Drag icon + title
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        titleRow.addView(TextView(this).apply {
+            text = "⚙"
+            textSize = 18f
+            setTextColor(C_ACCENT2)
+            setPadding(0, 0, 8.dp(), 0)
+        })
+        titleRow.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = "App Settings"
+                textSize = 15f
                 typeface = Typeface.DEFAULT_BOLD
+                setTextColor(C_TEXT)
             })
-            hdr.addView(TextView(this).apply {
-                text = "Vol ↑ + Vol ↓ to open anytime"
-                setTextColor(Color.parseColor("#C5BBFF"))
-                textSize = 11f
-                setPadding(0, 4.dp(), 0, 0)
+            addView(TextView(this@MainActivity).apply {
+                text = "Vol ↑ + Vol ↓  to open"
+                textSize = 10f
+                setTextColor(C_SUB)
+                setPadding(0, 1.dp(), 0, 0)
             })
         })
+        header.addView(titleRow)
 
-        /* ── Helper: section divider ── */
-        fun divider() = View(this).apply {
-            setBackgroundColor(Color.parseColor("#E0E0E0"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+        // Control buttons: minimize, close
+        fun headerBtn(icon: String, color: Int = C_SUB, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = icon
+                textSize = 17f
+                setTextColor(color)
+                gravity = Gravity.CENTER
+                val size = 36.dp()
+                layoutParams = LinearLayout.LayoutParams(size, size).apply { leftMargin = 4.dp() }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.parseColor("#30FFFFFF"))
+                    cornerRadius = 18.dp().toFloat()
+                }
+                setOnClickListener { action() }
+            }
+
+        val minimizeBtn = headerBtn("⊟", C_ACCENT2) {
+            isMinimized = true
+            panelScrollView?.visibility = View.GONE
+            panelResizeHandle?.visibility = View.GONE
+            // Show mini pill, hide card
+            panelCard?.visibility = View.GONE
+            miniPillView?.visibility = View.VISIBLE
+        }
+        val closeBtn = headerBtn("✕", C_DANGER) {
+            floatingPanel?.let { rootView.removeView(it) }
+            floatingPanel = null
+            panelCard = null
+            panelContentArea = null
+            panelScrollView = null
+            panelResizeHandle = null
+            miniPillView = null
+            isMinimized = false
         }
 
-        /* ── Helper: build a row card ── */
-        fun rowCard(block: LinearLayout.() -> Unit) = LinearLayout(this).apply {
+        header.addView(minimizeBtn)
+        header.addView(closeBtn)
+        card.addView(header)
+
+        // ── Drag logic on header ──────────────────────────────────────────────
+        var dX = 0f; var dY = 0f
+        header.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    dX = panelWrap.translationX - ev.rawX
+                    dY = panelWrap.translationY - ev.rawY
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    panelWrap.translationX = ev.rawX + dX
+                    panelWrap.translationY = ev.rawY + dY
+                    panelTransX = panelWrap.translationX
+                    panelTransY = panelWrap.translationY
+                }
+            }
+            true
+        }
+
+        // ── Scrollable content area ───────────────────────────────────────────
+        val contentList = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C_BG)
+        }
+        panelContentArea = contentList
+
+        val scroll = ScrollView(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            isVerticalScrollBarEnabled = false
+            val maxH = (dm.heightPixels * 0.55f).toInt()
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, maxH)
+        }
+        scroll.addView(contentList)
+        card.addView(scroll)
+        panelScrollView = scroll
+
+        // ── Mini pill (shown when minimized) ─────────────────────────────────
+        val pill = TextView(this).apply {
+            text = "⚙"
+            textSize = 22f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(C_ACCENT)
+                setStroke(2.dp(), Color.parseColor("#A89CF8"))
+            }
+            val sz = 54.dp()
+            layoutParams = FrameLayout.LayoutParams(sz, sz).apply { gravity = Gravity.CENTER }
+            elevation = 28.dp().toFloat()
+            visibility = View.GONE
+            setOnClickListener {
+                isMinimized = false
+                visibility = View.GONE
+                panelCard?.visibility = View.VISIBLE
+                panelScrollView?.visibility = View.VISIBLE
+                panelResizeHandle?.visibility = View.VISIBLE
+                refreshPanelContent()
+            }
+        }
+        panelWrap.addView(pill)
+        miniPillView = pill
+
+        // ── Resize handle ─────────────────────────────────────────────────────
+        val resizeContainer = FrameLayout(this)
+        val resizeHandle = TextView(this).apply {
+            text = "⤡"
+            textSize = 18f
+            setTextColor(Color.parseColor("#55A89CF8"))
+            gravity = Gravity.END or Gravity.BOTTOM
+            setPadding(0, 0, 10.dp(), 4.dp())
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT, 28.dp())
+        }
+        resizeContainer.addView(resizeHandle)
+        card.addView(resizeContainer)
+        panelResizeHandle = resizeContainer
+
+        var rStartX = 0f; var rStartY = 0f; var rStartW = 0; var rStartH = 0
+        resizeHandle.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    rStartX = ev.rawX; rStartY = ev.rawY
+                    rStartW = panelWrap.width; rStartH = panelWrap.height
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val newW = (rStartW + (ev.rawX - rStartX)).toInt()
+                        .coerceIn(220.dp(), screenW - 16.dp())
+                    (panelWrap.layoutParams as FrameLayout.LayoutParams).width = newW
+                    panelWrap.requestLayout()
+                    panelWidth = newW
+                }
+            }
+            true
+        }
+
+        // ── Populate content ──────────────────────────────────────────────────
+        buildPanelContent(contentList, C_BG, C_CARD_ROW, C_ACCENT, C_ACCENT2,
+            C_TEXT, C_SUB, C_DIV, C_DANGER, C_SUCCESS, C_WARN)
+
+        panelWrap.bringToFront()
+    }
+
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildPanelContent(
+        container: LinearLayout,
+        cBg: Int, cRow: Int, cAccent: Int, cAccent2: Int,
+        cText: Int, cSub: Int, cDiv: Int, cDanger: Int, cSuccess: Int, cWarn: Int
+    ) {
+        container.removeAllViews()
+
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val dp    = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+
+        // ── Helpers ───────────────────────────────────────────────────────────
+        fun div() = View(this).apply {
+            setBackgroundColor(cDiv)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1)
+        }
+
+        @SuppressLint("ClickableViewAccessibility")
+        fun toggleRow(
+            icon: String, title: String, sub: String,
+            iconColor: Int = cAccent2, checked: Boolean,
+            onChange: (Boolean) -> Unit
+        ): LinearLayout = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(Color.WHITE)
-            setPadding(20.dp(), 16.dp(), 20.dp(), 16.dp())
+            setBackgroundColor(cRow)
+            setPadding(16.dp(), 13.dp(), 16.dp(), 13.dp())
             gravity = Gravity.CENTER_VERTICAL
-            block()
-        }
 
-        /* ── Helper: label + sub-label column ── */
-        fun labelCol(title: String, sub: String, subRef: ((TextView) -> Unit)? = null): LinearLayout =
-            LinearLayout(this).apply {
+            // Icon circle
+            addView(TextView(this@MainActivity).apply {
+                text = icon
+                textSize = 17f
+                setTextColor(iconColor)
+                gravity = Gravity.CENTER
+                val sz = 38.dp()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(40, Color.red(iconColor), Color.green(iconColor), Color.blue(iconColor)))
+                    cornerRadius = 19.dp().toFloat()
+                }
+            })
+
+            // Labels
+            addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 addView(TextView(this@MainActivity).apply {
                     text = title
-                    textSize = 15f
+                    textSize = 13.5f
                     typeface = Typeface.DEFAULT_BOLD
-                    setTextColor(Color.parseColor("#212121"))
+                    setTextColor(cText)
                 })
                 addView(TextView(this@MainActivity).apply {
                     text = sub
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#757575"))
-                    subRef?.invoke(this)
+                    textSize = 11f
+                    setTextColor(cSub)
+                    setPadding(0, 2.dp(), 0, 0)
                 })
+            })
+
+            // Toggle switch
+            val switch = android.widget.Switch(this@MainActivity).apply {
+                isChecked = checked
+                thumbTintList = android.content.res.ColorStateList.valueOf(
+                    if (checked) cAccent else Color.parseColor("#6B6B8F"))
+                trackTintList = android.content.res.ColorStateList.valueOf(
+                    if (checked) Color.argb(100, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))
+                    else Color.parseColor("#30FFFFFF"))
+                setOnCheckedChangeListener { _, isOn ->
+                    thumbTintList = android.content.res.ColorStateList.valueOf(
+                        if (isOn) cAccent else Color.parseColor("#6B6B8F"))
+                    trackTintList = android.content.res.ColorStateList.valueOf(
+                        if (isOn) Color.argb(100, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent))
+                        else Color.parseColor("#30FFFFFF"))
+                    onChange(isOn)
+                }
             }
+            addView(switch)
+        }
 
-        /* ── 1. Pull-to-refresh toggle ── */
-        root.addView(divider())
-        val ptrOn = prefs.getBoolean(PREF_PTR, false)
-        root.addView(rowCard {
-            addView(labelCol("Pull to Refresh", "Swipe down on page to reload"))
-            addView(SwitchCompat(this@MainActivity).apply {
-                isChecked = ptrOn
-                setOnCheckedChangeListener { _, checked ->
-                    prefs.edit().putBoolean(PREF_PTR, checked).apply()
-                    binding.swipeRefresh.isEnabled = checked
-                }
-            })
-        })
+        fun actionRow(
+            icon: String, title: String, sub: String,
+            iconColor: Int = cAccent2, btnLabel: String, btnColor: Int = cAccent,
+            btnTextColor: Int = Color.WHITE, action: () -> Unit
+        ): LinearLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(cRow)
+            setPadding(16.dp(), 13.dp(), 16.dp(), 13.dp())
+            gravity = Gravity.CENTER_VERTICAL
 
-        /* ── 2. Download folder ── */
-        root.addView(divider())
-        val savedUri = prefs.getString(PREF_DOWNLOAD_URI, null)
-        val folderSub = if (savedUri != null) friendlyFolderName(Uri.parse(savedUri))
-                        else "Downloads folder (default)"
-        var folderSubTv: TextView? = null
-        root.addView(rowCard {
-            addView(labelCol("Download Location", folderSub) { tv ->
-                folderSubTv = tv
-                tv.setTextColor(Color.parseColor("#5B4FCF"))
-            })
-            addView(Button(this@MainActivity).apply {
-                text = "Change"
-                textSize = 12f
-                setTextColor(Color.WHITE)
-                setPadding(14.dp(), 0, 14.dp(), 0)
+            addView(TextView(this@MainActivity).apply {
+                text = icon
+                textSize = 17f
+                setTextColor(iconColor)
+                gravity = Gravity.CENTER
+                val sz = 38.dp()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
                 background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#5B4FCF"))
-                    cornerRadius = 20f
-                }
-                setOnClickListener {
-                    settingsFolderLabel = folderSubTv
-                    folderPickerLauncher.launch(null)
-                    sheet.dismiss()
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(40, Color.red(iconColor), Color.green(iconColor), Color.blue(iconColor)))
+                    cornerRadius = 19.dp().toFloat()
                 }
             })
-        })
 
-        /* ── 3. Reset download folder ── */
-        if (savedUri != null) {
-            root.addView(divider())
-            root.addView(rowCard {
-                addView(labelCol("Reset Download Location", "Go back to Downloads folder"))
-                addView(Button(this@MainActivity).apply {
-                    text = "Reset"
-                    textSize = 12f
-                    setTextColor(Color.parseColor("#E53935"))
-                    setPadding(14.dp(), 0, 14.dp(), 0)
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#FFF5F5"))
-                        cornerRadius = 20f
-                    }
-                    setOnClickListener {
-                        prefs.edit().remove(PREF_DOWNLOAD_URI).apply()
-                        Toast.makeText(this@MainActivity, "Reset to default Downloads folder", Toast.LENGTH_SHORT).show()
-                        sheet.dismiss()
-                    }
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@MainActivity).apply {
+                    text = title; textSize = 13.5f
+                    typeface = Typeface.DEFAULT_BOLD; setTextColor(cText)
                 })
+                addView(TextView(this@MainActivity).apply {
+                    text = sub; textSize = 11f; setTextColor(cSub)
+                    setPadding(0, 2.dp(), 0, 0)
+                })
+            })
+
+            addView(TextView(this@MainActivity).apply {
+                text = btnLabel
+                textSize = 11.5f
+                setTextColor(btnTextColor)
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setPadding(12.dp(), 7.dp(), 12.dp(), 7.dp())
+                background = GradientDrawable().apply {
+                    setColor(btnColor)
+                    cornerRadius = 20.dp().toFloat()
+                }
+                setOnClickListener { action() }
             })
         }
 
-        root.addView(divider())
-        /* ── Bottom padding for nav bar ── */
-        root.addView(View(this).apply {
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 24.dp())
+        // ── Section label ─────────────────────────────────────────────────────
+        fun sectionLabel(text: String) = TextView(this).apply {
+            this.text = text
+            textSize = 10f
+            setTextColor(cSub)
+            typeface = Typeface.DEFAULT_BOLD
+            setPadding(16.dp(), 14.dp(), 16.dp(), 6.dp())
+            setBackgroundColor(cBg)
+            letterSpacing = 0.08f
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: Controls
+        // ═══════════════════════════════════════════════════════════════════════
+        container.addView(sectionLabel("CONTROLS"))
+
+        // 1. Volume Lock
+        container.addView(toggleRow(
+            icon = "🔒", title = "Volume Lock",
+            sub  = if (volumeLocked) "Volume is locked — keys disabled" else "Vol keys change volume freely",
+            iconColor = cWarn,
+            checked = volumeLocked
+        ) { isOn ->
+            volumeLocked = isOn
+            prefs.edit().putBoolean(PREF_VOL_LOCK, isOn).apply()
+            Toast.makeText(this,
+                if (isOn) "🔒 Volume locked" else "🔓 Volume unlocked",
+                Toast.LENGTH_SHORT).show()
+        })
+        container.addView(div())
+
+        // 2. Keep Screen On
+        container.addView(toggleRow(
+            icon = "💡", title = "Keep Screen On",
+            sub  = if (keepScreenOnEnabled) "Screen stays awake" else "Screen dims normally",
+            iconColor = cAccent2,
+            checked = keepScreenOnEnabled
+        ) { isOn ->
+            keepScreenOnEnabled = isOn
+            prefs.edit().putBoolean(PREF_KEEP_SCREEN, isOn).apply()
+            if (isOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            else       window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        })
+        container.addView(div())
+
+        // 3. Pull to Refresh
+        val ptrOn = prefs.getBoolean(PREF_PTR, false)
+        container.addView(toggleRow(
+            icon = "🔄", title = "Pull to Refresh",
+            sub  = "Swipe down to reload page",
+            iconColor = cAccent2, checked = ptrOn
+        ) { isOn ->
+            prefs.edit().putBoolean(PREF_PTR, isOn).apply()
+            binding.swipeRefresh.isEnabled = isOn
         })
 
-        sheet.setContentView(root)
-        sheet.setOnDismissListener { settingsFolderLabel = null }
-        sheet.show()
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: Display
+        // ═══════════════════════════════════════════════════════════════════════
+        container.addView(sectionLabel("DISPLAY"))
+
+        // 4. Text Zoom
+        val savedZoom = prefs.getInt(PREF_TEXT_ZOOM, 100)
+        val zoomRow = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(cRow)
+            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+        }
+        val zoomTopRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        zoomTopRow.addView(TextView(this).apply {
+            text = "🔤"
+            textSize = 17f
+            setTextColor(cAccent2)
+            gravity = Gravity.CENTER
+            val sz = 38.dp()
+            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(40, Color.red(cAccent2), Color.green(cAccent2), Color.blue(cAccent2)))
+                cornerRadius = 19.dp().toFloat()
+            }
+        })
+        val zoomLabel = TextView(this).apply {
+            text = "Text Zoom  $savedZoom%"
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cText)
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        zoomTopRow.addView(zoomLabel)
+        zoomTopRow.addView(TextView(this).apply {
+            text = "Reset"
+            textSize = 11f
+            setTextColor(cAccent2)
+            setPadding(10.dp(), 5.dp(), 10.dp(), 5.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.argb(40, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent)))
+                cornerRadius = 14.dp().toFloat()
+            }
+            setOnClickListener {
+                binding.webView.settings.textZoom = 100
+                prefs.edit().putInt(PREF_TEXT_ZOOM, 100).apply()
+                zoomLabel.text = "Text Zoom  100%"
+            }
+        })
+        zoomRow.addView(zoomTopRow)
+
+        // Progress 0..75 maps to zoom 75..150 (works on all API levels without .min)
+        val seekBar = SeekBar(this).apply {
+            max = 75
+            progress = (savedZoom - 75).coerceIn(0, 75)
+            progressTintList = android.content.res.ColorStateList.valueOf(cAccent)
+            thumbTintList    = android.content.res.ColorStateList.valueOf(cAccent)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = 8.dp() }
+            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                    val zoom = progress + 75
+                    zoomLabel.text = "Text Zoom  $zoom%"
+                    binding.webView.settings.textZoom = zoom
+                    prefs.edit().putInt(PREF_TEXT_ZOOM, zoom).apply()
+                }
+                override fun onStartTrackingTouch(sb: SeekBar) {}
+                override fun onStopTrackingTouch(sb: SeekBar) {}
+            })
+        }
+        zoomRow.addView(seekBar)
+        container.addView(zoomRow)
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: Downloads
+        // ═══════════════════════════════════════════════════════════════════════
+        container.addView(sectionLabel("DOWNLOADS"))
+
+        // 5. Download Location
+        val savedUri = prefs.getString(PREF_DOWNLOAD_URI, null)
+        val folderName = if (savedUri != null) friendlyFolderName(Uri.parse(savedUri))
+                         else "Downloads (default)"
+        container.addView(actionRow(
+            icon = "📁", title = "Download Folder",
+            sub  = folderName,
+            iconColor = cAccent2,
+            btnLabel = "Change", btnColor = cAccent
+        ) {
+            folderPickerLauncher.launch(null)
+            // Panel stays open — content refreshed after pick via refreshPanelContent()
+        })
+        container.addView(div())
+
+        // 6. Reset download folder (only if custom folder is set)
+        if (savedUri != null) {
+            container.addView(actionRow(
+                icon = "↩", title = "Reset Download Folder",
+                sub  = "Back to default Downloads",
+                iconColor = cDanger,
+                btnLabel = "Reset", btnColor = Color.argb(40, 255, 107, 107),
+                btnTextColor = cDanger
+            ) {
+                prefs.edit().remove(PREF_DOWNLOAD_URI).apply()
+                Toast.makeText(this, "Reset to default Downloads", Toast.LENGTH_SHORT).show()
+                refreshPanelContent()
+            })
+            container.addView(div())
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: Tools
+        // ═══════════════════════════════════════════════════════════════════════
+        container.addView(sectionLabel("TOOLS"))
+
+        // 7. Go Home
+        container.addView(actionRow(
+            icon = "🏠", title = "Go Home",
+            sub  = "Navigate to pw.live homepage",
+            iconColor = cSuccess,
+            btnLabel = "→ Go", btnColor = Color.argb(60, 74, 222, 128),
+            btnTextColor = cSuccess
+        ) {
+            binding.webView.loadUrl(HOME_URL)
+            // Keep panel open
+        })
+        container.addView(div())
+
+        // 8. Clear Cache
+        container.addView(actionRow(
+            icon = "🗑", title = "Clear Cache",
+            sub  = "Free up storage, reload fresh",
+            iconColor = cWarn,
+            btnLabel = "Clear", btnColor = Color.argb(50, 251, 191, 36),
+            btnTextColor = cWarn
+        ) {
+            AlertDialog.Builder(this)
+                .setTitle("Clear Cache?")
+                .setMessage("This will clear the WebView cache. The page will reload fresh.")
+                .setPositiveButton("Clear") { _, _ ->
+                    binding.webView.clearCache(true)
+                    WebStorage.getInstance().deleteAllData()
+                    CookieManager.getInstance().removeAllCookies(null)
+                    Toast.makeText(this, "Cache cleared ✓", Toast.LENGTH_SHORT).show()
+                }
+                .setNegativeButton("Cancel", null)
+                .show()
+        })
+        container.addView(div())
+
+        // 9. Reload Page
+        container.addView(actionRow(
+            icon = "⟳", title = "Reload Page",
+            sub  = "Hard refresh current page",
+            iconColor = cAccent2,
+            btnLabel = "Reload", btnColor = Color.argb(50, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent)),
+            btnTextColor = cAccent2
+        ) {
+            binding.webView.reload()
+        })
+
+        // Bottom padding
+        container.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 12.dp())
+        })
     }
+
+    /** Called when content needs to reflect fresh state (e.g. after folder picked). */
+    private fun refreshPanelContent() {
+        val ca = panelContentArea ?: return
+        val dm = resources.displayMetrics
+        val dp = dm.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+
+        val C_BG       = Color.parseColor("#1A1836")
+        val C_CARD_ROW = Color.parseColor("#211E45")
+        val C_ACCENT   = Color.parseColor("#7C6FF7")
+        val C_ACCENT2  = Color.parseColor("#A89CF8")
+        val C_TEXT     = Color.parseColor("#EDE9FF")
+        val C_SUB      = Color.parseColor("#9892C8")
+        val C_DIV      = Color.parseColor("#302D60")
+        val C_DANGER   = Color.parseColor("#FF6B6B")
+        val C_SUCCESS  = Color.parseColor("#4ADE80")
+        val C_WARN     = Color.parseColor("#FBBF24")
+
+        buildPanelContent(ca, C_BG, C_CARD_ROW, C_ACCENT, C_ACCENT2,
+            C_TEXT, C_SUB, C_DIV, C_DANGER, C_SUCCESS, C_WARN)
+    }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private fun friendlyFolderName(uri: Uri): String {
         val seg = uri.lastPathSegment ?: return "Custom folder"
@@ -775,22 +1262,12 @@ class MainActivity : AppCompatActivity() {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), PERMISSION_REQUEST_CODE)
     }
 
-    /**
-     * Injected on every page load. Two mechanisms to capture blob data before
-     * the page can revoke the URL:
-     *
-     * 1. createObjectURL patch — stores base64 data as soon as a Blob URL is created.
-     * 2. Click interceptor (capture phase) — fires synchronously on the user's tap,
-     *    before the page's own handler can call revokeObjectURL. Reads the blob
-     *    immediately and sends it to Android, bypassing setDownloadListener entirely.
-     */
     private fun injectBlobHooks(view: WebView) {
         view.evaluateJavascript("""
             (function(){
                 if(window.__pwBlobHookInstalled) return;
                 window.__pwBlobHookInstalled = true;
 
-                /* ── 1. Patch createObjectURL ─────────────────────── */
                 var _create = URL.createObjectURL.bind(URL);
                 var store   = {};
                 window.__blobStore = store;
@@ -811,9 +1288,7 @@ class MainActivity : AppCompatActivity() {
                     return url;
                 };
 
-                /* ── 2. Click interceptor (capture phase) ────────── */
                 document.addEventListener('click', function(e){
-                    /* Walk up the DOM to find an <a download> element */
                     var a = e.target;
                     while(a && a.nodeName !== 'A') a = a.parentElement;
                     if(!a) return;
@@ -844,19 +1319,16 @@ class MainActivity : AppCompatActivity() {
                         fr.readAsDataURL(blob);
                     }
 
-                    /* Check store first (data may already be ready from patch above) */
                     var entry = store[href];
                     if(entry && entry.ready && entry.data){
                         var b64 = entry.data.split(',')[1];
                         if(b64){ send(b64, entry.type); return; }
                     }
 
-                    /* Fetch directly — we're in the same tick as the user gesture */
                     fetch(href)
                         .then(function(r){ return r.blob(); })
                         .then(readBlob)
                         .catch(function(){
-                            /* If fetch failed but store entry has data now, use it */
                             entry = store[href];
                             if(entry && entry.ready && entry.data){
                                 var b64 = entry.data.split(',')[1];
@@ -864,16 +1336,16 @@ class MainActivity : AppCompatActivity() {
                             }
                             sendErr('fetch failed and blob store empty');
                         });
-                }, true);   /* true = capture phase, runs before page handlers */
+                }, true);
             })();
         """.trimIndent(), null)
     }
 
+    // ── Lifecycle ─────────────────────────────────────────────────────────────
+
     override fun onBackPressed() {
         when {
-            binding.fullscreenContainer.visibility == View.VISIBLE -> {
-                binding.webView.webChromeClient // no-op; onHideCustomView handles it
-            }
+            binding.fullscreenContainer.visibility == View.VISIBLE -> { /* onHideCustomView handles it */ }
             binding.webView.canGoBack() -> binding.webView.goBack()
             else -> super.onBackPressed()
         }
@@ -888,7 +1360,6 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         binding.webView.onResume()
         makeFullScreen()
-        // Receive download errors directly when activity is visible
         DownloadService.errorCallback = { report -> showDownloadErrorDialog(report) }
     }
 
@@ -896,19 +1367,19 @@ class MainActivity : AppCompatActivity() {
         super.onPause()
         binding.webView.onPause()
         CookieManager.getInstance().flush()
-        // Let errors fall back to the notification while we're in background
         DownloadService.errorCallback = null
     }
 
     override fun onDestroy() {
+        // Remove floating panel before destroying
+        floatingPanel?.let { (binding.root as? FrameLayout)?.removeView(it) }
+        floatingPanel = null
         binding.webView.apply { clearHistory(); removeAllViews(); destroy() }
         super.onDestroy()
     }
 
-    /**
-     * Receives blob bytes from injected JS and hands them to DownloadService.
-     * Writing the base64 to a cache file first avoids Intent size limits for large PDFs.
-     */
+    // ── Blob download interface ───────────────────────────────────────────────
+
     inner class BlobDownloadInterface {
         @android.webkit.JavascriptInterface
         fun receiveBlob(base64Data: String, mimeType: String, fileName: String, downloadId: Int) {
@@ -928,18 +1399,15 @@ class MainActivity : AppCompatActivity() {
 
             lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    // Decode and write to a temp cache file (avoids Binder/Intent size limits)
                     val bytes     = Base64.decode(base64Data, Base64.DEFAULT)
                     val cacheFile = File(cacheDir, "blob_$downloadId")
                     FileOutputStream(cacheFile).use { it.write(bytes) }
 
-                    // Give the file a proper extension if the name lacks one
                     val safeName = if (fileName.contains('.')) fileName else {
                         val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
                         "$fileName.$ext"
                     }
 
-                    // Delegate saving + notification to DownloadService
                     ContextCompat.startForegroundService(this@MainActivity,
                         Intent(this@MainActivity, DownloadService::class.java).apply {
                             action = DownloadService.ACTION_START
