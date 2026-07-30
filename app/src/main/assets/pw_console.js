@@ -953,7 +953,16 @@
   '.pw-ab-copy.flash{color:#4ec9b0;background:rgba(78,201,176,.18);}',
   '.pw-ab-back:hover{color:#f44747;background:rgba(244,71,71,.12);}',
   '.pw-ab-coll:hover{color:#dca700;background:rgba(220,167,0,.12);}',
+  '.pw-ab-clr:hover{color:#f44747;background:rgba(244,71,71,.12);}',
+  '.pw-ab-clr.flash{color:#4ec9b0;background:rgba(78,201,176,.12);}',
   '.pw-ab-lbl{font-size:10px;font-weight:600;letter-spacing:.3px;}',
+  // ── Paste-and-run button ──────────────────────────────────────────────────
+  '#pw-paste-run{background:none;border:none;cursor:pointer;padding:0 9px;',
+  'color:#6e7a8a;display:flex;align-items:center;justify-content:center;',
+  'border-left:1px solid #3c3c3c;flex-shrink:0;align-self:stretch;',
+  'transition:color .15s,background .15s;}',
+  '#pw-paste-run:hover{color:#4ec9b0;background:rgba(78,201,176,.1);}',
+  '#pw-paste-run:active{background:rgba(78,201,176,.2);}',
   // ── Per-entry copy button ─────────────────────────────────────────────────
   '.pw-e-cp{flex-shrink:0;background:none;border:none;cursor:pointer;',
   'width:20px;height:20px;border-radius:3px;color:transparent;font-size:12px;',
@@ -1281,6 +1290,24 @@
     });
     act.appendChild(copyAllBtn);
 
+    // Clear All button
+    var clearAllBtn = document.createElement('button');
+    clearAllBtn.className='pw-ab pw-ab-clr';
+    clearAllBtn.title='Clear all log entries';
+    clearAllBtn.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg><span class="pw-ab-lbl">Clear</span>';
+    clearAllBtn.addEventListener('click', function() {
+      entries.length=0; filtered.length=0; pendingEntries_.length=0;
+      if(logListEl_) logListEl_.innerHTML='';
+      updateBadges();
+      clearAllBtn.classList.add('flash');
+      clearAllBtn.innerHTML='<span style="font-size:13px">✓</span><span class="pw-ab-lbl">Cleared!</span>';
+      setTimeout(function() {
+        clearAllBtn.classList.remove('flash');
+        clearAllBtn.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg><span class="pw-ab-lbl">Clear</span>';
+      }, 1400);
+    });
+    act.appendChild(clearAllBtn);
+
     // Collapse to bubble button
     var collBtn = document.createElement('button');
     collBtn.className='pw-ab pw-ab-coll';
@@ -1383,6 +1410,28 @@
       if (ev.key==='Escape') { hideAC(); }
     };
     ib.appendChild(inp);
+
+    // Paste + Run button
+    var pasteRunBtn = document.createElement('button');
+    pasteRunBtn.id='pw-paste-run';
+    pasteRunBtn.title='Paste from clipboard & run instantly';
+    pasteRunBtn.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="17" height="17" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round"><path d="M16 4h2a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H6a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2h2"/><rect x="8" y="2" width="8" height="4" rx="1" ry="1"/><polyline points="9 14 11 16 15 12"/></svg>';
+    pasteRunBtn.addEventListener('click', function() {
+      try {
+        navigator.clipboard.readText().then(function(text) {
+          var code = (text||'').trim();
+          if (!code) return;
+          hideAC();
+          doEval(code);
+          if (inputEl_) { inputEl_.value=''; inputEl_.style.height=''; }
+        }).catch(function() {
+          if (inputEl_) inputEl_.focus();
+        });
+      } catch(_) {
+        if (inputEl_) inputEl_.focus();
+      }
+    });
+    ib.appendChild(pasteRunBtn);
 
     // Autocomplete dropdown
     var ac = mkEl('div'); ac.id='pw-ac'; ac.style.display='none'; acDropEl_=ac;

@@ -1860,6 +1860,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun closeConsoleMode() {
+        if (!isConsoleMode) return   // guard against re-entrant calls from the JS bridge
         isConsoleMode = false
         binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.hide()", null)
         panelScrollView?.visibility = View.VISIBLE
@@ -2073,6 +2074,16 @@ class MainActivity : AppCompatActivity() {
                 // We only update the badge label shown in the floating panel entry.
                 refreshConsoleBadge(total, errors, warns)
             }
+        }
+
+        /**
+         * Called by pw_console.js hide() — triggered when the user taps ✕ inside the
+         * overlay. Syncs the Android floating-panel state so it exits console mode exactly
+         * as if the user had tapped "Close console" in the settings panel.
+         */
+        @android.webkit.JavascriptInterface
+        fun onHide() {
+            runOnUiThread { closeConsoleMode() }
         }
     }
 
