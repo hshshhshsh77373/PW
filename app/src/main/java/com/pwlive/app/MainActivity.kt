@@ -316,27 +316,48 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Download listener
+        // Download listener — cookies MUST be forwarded or authenticated URLs will fail
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+            // Ensure storage permission on older Android
+            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
+                ContextCompat.checkSelfPermission(this@MainActivity,
+                    Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
+                ActivityCompat.requestPermissions(this@MainActivity,
+                    arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), PERMISSION_REQUEST_CODE)
+                Toast.makeText(this@MainActivity,
+                    "Storage permission needed — please try again", Toast.LENGTH_SHORT).show()
+                return@setDownloadListener
+            }
             try {
                 val request = DownloadManager.Request(Uri.parse(url)).apply {
                     setMimeType(mimetype)
+                    // 1. Forward the same User-Agent so server doesn't reject
                     addRequestHeader("User-Agent", userAgent)
-                    val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                    // 2. Forward session cookies — THIS is the key fix for authenticated downloads
+                    val cookies = CookieManager.getInstance().getCookie(url)
+                    if (!cookies.isNullOrEmpty()) {
+                        addRequestHeader("Cookie", cookies)
+                    }
+                    // 3. Referer header — some CDNs require it
+                    addRequestHeader("Referer", "https://www.pw.live/")
+                    addRequestHeader("Accept", "*/*")
                     setTitle(fileName)
-                    setDescription("Downloading…")
+                    setDescription("Downloading $fileName…")
                     allowScanningByMediaScanner()
                     setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
                     setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
                 }
                 (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
                 Toast.makeText(this@MainActivity,
-                    "Downloading: ${URLUtil.guessFileName(url, contentDisposition, mimetype)}",
-                    Toast.LENGTH_SHORT).show()
+                    "⬇️ Downloading: $fileName", Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                catch (ex: Exception) {
-                    Toast.makeText(this@MainActivity, "Cannot download file", Toast.LENGTH_SHORT).show()
+                // Fallback: open URL in the default browser so the user can download from there
+                try {
+                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                } catch (ex: Exception) {
+                    Toast.makeText(this@MainActivity,
+                        "Download failed — try opening in browser", Toast.LENGTH_LONG).show()
                 }
             }
         }
