@@ -1008,14 +1008,20 @@ class MainActivity : AppCompatActivity() {
                     downChipIdx     = chipIdxAtRawX(ev.rawX)
                     isDragging      = false
 
+                    // *** KEY FIX: prevent HorizontalScrollView (and any ancestor)
+                    // from ever intercepting this touch sequence — otherwise HSV
+                    // steals the sequence before our 300 ms long-press fires. ***
+                    hsv.requestDisallowInterceptTouchEvent(true)
+
                     longPressJob?.let { handler.removeCallbacks(it) }
                     if (downChipIdx >= 0) {
                         longPressJob = Runnable {
                             isDragging  = true
                             dragFromIdx = downChipIdx
+                            // lift the chip visually
                             chipRow.getChildAt(dragFromIdx)
-                                ?.animate()?.scaleX(1.17f)?.scaleY(1.17f)
-                                ?.alpha(0.82f)?.setDuration(130)?.start()
+                                ?.animate()?.scaleX(1.20f)?.scaleY(1.20f)
+                                ?.alpha(0.80f)?.setDuration(130)?.start()
                             stopEdge()
                         }
                         handler.postDelayed(longPressJob!!, 300)
@@ -1027,9 +1033,15 @@ class MainActivity : AppCompatActivity() {
                     val dyRaw = ev.rawY - touchStartRawY
 
                     if (!isDragging) {
-                        if (Math.abs(dxRaw) > touchSlop || Math.abs(dyRaw) > touchSlop)
-                            longPressJob?.let { handler.removeCallbacks(it) }
-                        // manual HSV scroll
+                        // Only cancel long-press for a clear intentional scroll:
+                        // horizontal movement must be > 2× slop AND dominate vertical.
+                        // Tiny drift while holding should NOT cancel the long press.
+                        val absDx = Math.abs(dxRaw)
+                        val absDy = Math.abs(dyRaw)
+                        val clearScroll = absDx > touchSlop * 2 && absDx > absDy * 1.5f
+                        if (clearScroll) longPressJob?.let { handler.removeCallbacks(it) }
+
+                        // Manual HSV scroll (works because we own the touch sequence)
                         val maxSc = (chipRow.width - hsv.width).coerceAtLeast(0)
                         hsv.scrollTo((hsvScrollAtDown - dxRaw.toInt()).coerceIn(0, maxSc), 0)
                     } else {
@@ -1040,46 +1052,51 @@ class MainActivity : AppCompatActivity() {
                             val hi = maxOf(dragFromIdx, overIdx)
                             val loV = chipRow.getChildAt(lo)
                             val hiV = chipRow.getChildAt(hi)
+                            // Remove higher index first so lower index stays valid
                             chipRow.removeViewAt(hi)
                             chipRow.removeViewAt(lo)
                             chipRow.addView(hiV, lo)
                             chipRow.addView(loV, hi)
-                            // keep lift on dragged chip (now at overIdx)
+                            // Re-apply lift to dragged chip (now at overIdx)
                             chipRow.getChildAt(overIdx)
-                                ?.apply { scaleX = 1.17f; scaleY = 1.17f; alpha = 0.82f }
+                                ?.apply { scaleX = 1.20f; scaleY = 1.20f; alpha = 0.80f }
+                            // Reset the displaced chip
                             chipRow.getChildAt(dragFromIdx)
                                 ?.apply { scaleX = 1f; scaleY = 1f; alpha = 1f }
                             dragFromIdx = overIdx
-                            // sync chipOrder
+                            // Sync instance-level chipOrder from current view order
                             val newOrd = mutableListOf<String>()
                             for (i in 0 until chipRow.childCount)
                                 (chipRow.getChildAt(i).tag as? String)?.let { newOrd.add(it) }
                             chipOrder = newOrd
                         }
 
-                        // ── edge scroll ───────────────────────────────────────
+                        // ── edge scroll while dragging ────────────────────────
                         stopEdge()
                         val loc = IntArray(2); hsv.getLocationOnScreen(loc)
-                        val lx      = ev.rawX - loc[0]
-                        val edge    = 52.dp()
-                        val maxSc2  = (chipRow.width - hsv.width).coerceAtLeast(0)
+                        val lx     = ev.rawX - loc[0]
+                        val edge   = 52.dp()
+                        val maxSc2 = (chipRow.width - hsv.width).coerceAtLeast(0)
                         when {
                             lx < edge && hsv.scrollX > 0 -> {
                                 val spd = (((edge - lx) / edge) * 10).toInt().coerceAtLeast(2)
                                 edgeScrollJob = object : Runnable {
                                     override fun run() {
                                         hsv.scrollBy(-spd, 0)
-                                        if (isDragging && hsv.scrollX > 0) handler.postDelayed(this, 16)
+                                        if (isDragging && hsv.scrollX > 0)
+                                            handler.postDelayed(this, 16)
                                     }
                                 }
                                 handler.post(edgeScrollJob!!)
                             }
                             lx > hsv.width - edge && hsv.scrollX < maxSc2 -> {
-                                val spd = (((lx - (hsv.width - edge)) / edge) * 10).toInt().coerceAtLeast(2)
+                                val spd = (((lx - (hsv.width - edge)) / edge) * 10)
+                                    .toInt().coerceAtLeast(2)
                                 edgeScrollJob = object : Runnable {
                                     override fun run() {
                                         hsv.scrollBy(spd, 0)
-                                        if (isDragging && hsv.scrollX < maxSc2) handler.postDelayed(this, 16)
+                                        if (isDragging && hsv.scrollX < maxSc2)
+                                            handler.postDelayed(this, 16)
                                     }
                                 }
                                 handler.post(edgeScrollJob!!)
@@ -1091,19 +1108,25 @@ class MainActivity : AppCompatActivity() {
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                     longPressJob?.let { handler.removeCallbacks(it) }
                     stopEdge()
+                    // Restore intercept permission
+                    hsv.requestDisallowInterceptTouchEvent(false)
 
                     if (isDragging) {
-                        // settle animation
+                        // Drop: settle animation
                         chipRow.getChildAt(dragFromIdx)
                             ?.animate()?.scaleX(1f)?.scaleY(1f)?.alpha(1f)
                             ?.setDuration(110)?.start()
                         isDragging  = false
                         dragFromIdx = -1
-                        // persist new order
+                        // Persist new chip order
                         prefs.edit().putString(PREF_CHIP_ORDER, chipOrder.joinToString(",")).apply()
+                        // Also reflect new order in section content (only if "All" is active,
+                        // sections always show in chip-bar order when All is selected)
+                        if (activeFilterChip == "all") refreshPanelContent()
                     } else if (ev.action == MotionEvent.ACTION_UP) {
+                        // Treat as tap if finger barely moved
                         val dx = Math.abs(ev.rawX - touchStartRawX)
-                        if (dx < touchSlop && downChipIdx >= 0) {
+                        if (dx < touchSlop * 2 && downChipIdx >= 0) {
                             val id = (chipRow.getChildAt(downChipIdx) as? TextView)
                                 ?.tag as? String
                             if (id != null) {
@@ -1116,7 +1139,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
             }
-            true   // chipRow always consumes — manual scroll handles HSV movement
+            true   // chipRow always consumes; we implement scrolling manually above
         }
     }
 
