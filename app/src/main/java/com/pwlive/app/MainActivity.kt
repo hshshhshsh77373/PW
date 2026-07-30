@@ -295,6 +295,30 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
+
+                // ── Desktop viewport override ──────────────────────────────
+                // Changing the UA alone is not enough; the site's own viewport
+                // meta tag keeps the render width at phone-width and triggers
+                // mobile CSS breakpoints.  Force a 1280 px desktop viewport
+                // whenever desktop mode is active.
+                if (desktopSiteEnabled) {
+                    view.evaluateJavascript("""
+                        (function(){
+                            var meta = document.querySelector('meta[name="viewport"]');
+                            if (meta) {
+                                meta.setAttribute('content',
+                                    'width=1280, initial-scale=' + (window.screen.width / 1280));
+                            } else {
+                                var m = document.createElement('meta');
+                                m.name    = 'viewport';
+                                m.content = 'width=1280, initial-scale=' + (window.screen.width / 1280);
+                                (document.head || document.documentElement).appendChild(m);
+                            }
+                        })();
+                    """.trimIndent(), null)
+                }
+
+                // ── App-banner suppression ─────────────────────────────────
                 view.evaluateJavascript(
                     """(function(){
                         document.querySelectorAll('[class*="modal"],[class*="popup"],[class*="bottomsheet"],[class*="app-banner"],[class*="AppBanner"],[class*="appBanner"]')
