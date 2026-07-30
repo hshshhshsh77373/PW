@@ -863,14 +863,16 @@ class MainActivity : AppCompatActivity() {
 
         // ── Mini pill (shown when minimized, freely draggable) ───────────────
         val pill = TextView(this).apply {
-            text = "⚙"
-            textSize = 22f
-            setTextColor(Color.WHITE)
+            // ⚙️ variation-selector makes Android render the full-color emoji gear
+            text = "\u2699\uFE0F"
+            textSize = 26f
             gravity = Gravity.CENTER
+            // No explicit text color — let the emoji render its own color
             background = GradientDrawable().apply {
                 shape = GradientDrawable.OVAL
-                setColor(C_ACCENT)
-                setStroke(2.dp(), Color.parseColor("#A89CF8"))
+                // Deep indigo fill so the gear pops
+                setColor(Color.parseColor("#1E1B3A"))
+                setStroke(2.dp(), Color.parseColor("#7C6FF7"))
             }
             val sz = 54.dp()
             layoutParams = FrameLayout.LayoutParams(sz, sz)

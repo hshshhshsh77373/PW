@@ -974,8 +974,8 @@
   '#pw-bubble:hover{box-shadow:0 8px 28px rgba(0,0,0,.9),0 0 0 2px rgba(86,156,214,.4);',
   'transform:scale(1.06);}',
   '#pw-bubble:active{transform:scale(.94);}',
-  '#pw-bubble-icon{color:#569cd6;font-size:14px;font-weight:900;font-family:monospace;',
-  'pointer-events:none;line-height:1;}',
+  '#pw-bubble-icon{display:flex;align-items:center;justify-content:center;',
+  'pointer-events:none;width:32px;height:32px;}',
   '#pw-bubble-badge{position:absolute;top:-3px;right:-3px;',
   'background:linear-gradient(135deg,#f44747,#c0392b);color:#fff;',
   'font-size:9px;font-weight:700;min-width:16px;height:16px;border-radius:8px;',
@@ -1045,7 +1045,13 @@
     if (document.getElementById('pw-bubble')) return document.getElementById('pw-bubble');
     var bbl = mkEl('div'); bbl.id = 'pw-bubble';
 
-    var icon = mkEl('div'); icon.id = 'pw-bubble-icon'; icon.textContent = '>_';
+    var icon = mkEl('div'); icon.id = 'pw-bubble-icon';
+    // Terminal / console SVG icon — fills the bubble cleanly
+    icon.innerHTML = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 24 24" width="30" height="30" fill="none" stroke-linecap="round" stroke-linejoin="round">'
+      + '<rect x="2" y="3" width="20" height="18" rx="3" fill="#0d1117" stroke="#569cd6" stroke-width="1.6"/>'
+      + '<polyline points="6 8.5 11 13 6 17.5" fill="none" stroke="#4ec9b0" stroke-width="2"/>'
+      + '<line x1="13" y1="17.5" x2="19" y2="17.5" stroke="#4ec9b0" stroke-width="2"/>'
+      + '</svg>';
     bbl.appendChild(icon);
 
     var badge = mkEl('div'); badge.id = 'pw-bubble-badge';
