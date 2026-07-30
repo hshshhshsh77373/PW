@@ -82,9 +82,11 @@ class MainActivity : AppCompatActivity() {
     private var volumeLocked         = false
     private var keepScreenOnEnabled  = true
     private var desktopSiteEnabled   = false
-    private var showStatusBarEnabled = false
-    private var darkModeEnabled      = false
-    private var mobileUserAgent      = ""
+    private var showStatusBarEnabled    = false
+    private var darkModeEnabled         = false
+    private var webViewBelowStatusBar   = false  // WebView top-padded below status bar area
+    private var statusBarHeight         = 0       // real px height captured from window insets
+    private var mobileUserAgent         = ""
 
     // ── JS Console ────────────────────────────────────────────────────────────
     data class ConsoleEntry(val type: String, val msg: String, val timeMs: Long = System.currentTimeMillis())
@@ -114,8 +116,9 @@ class MainActivity : AppCompatActivity() {
         const val PREF_ACTIVE_CHIP          = "active_chip_filter"
         const val PREF_DESKTOP_SITE         = "desktop_site"
         const val PREF_DEFAULT_PAGE_URL     = "default_page_url"
-        const val PREF_SHOW_STATUS_BAR      = "show_status_bar"
-        const val PREF_DARK_MODE            = "dark_mode_enabled"
+        const val PREF_SHOW_STATUS_BAR        = "show_status_bar"
+        const val PREF_DARK_MODE              = "dark_mode_enabled"
+        const val PREF_WEBVIEW_BELOW_STATUS   = "webview_below_status_bar"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -183,8 +186,9 @@ class MainActivity : AppCompatActivity() {
         volumeLocked         = prefs.getBoolean(PREF_VOL_LOCK, false)
         keepScreenOnEnabled  = prefs.getBoolean(PREF_KEEP_SCREEN, true)
         desktopSiteEnabled   = prefs.getBoolean(PREF_DESKTOP_SITE, false)
-        showStatusBarEnabled = prefs.getBoolean(PREF_SHOW_STATUS_BAR, false)
-        darkModeEnabled      = prefs.getBoolean(PREF_DARK_MODE, false)
+        showStatusBarEnabled  = prefs.getBoolean(PREF_SHOW_STATUS_BAR, false)
+        darkModeEnabled       = prefs.getBoolean(PREF_DARK_MODE, false)
+        webViewBelowStatusBar = prefs.getBoolean(PREF_WEBVIEW_BELOW_STATUS, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -213,6 +217,8 @@ class MainActivity : AppCompatActivity() {
         requestAllPermissions()
         setupWebView()
         setupSwipeRefresh()
+        // Apply WebView below-status-bar padding after first layout pass
+        binding.root.post { applyWebViewBelowStatusBar(webViewBelowStatusBar) }
 
         if (savedInstanceState != null) {
             binding.webView.restoreState(savedInstanceState)
@@ -317,14 +323,68 @@ class MainActivity : AppCompatActivity() {
         } catch (e: Exception) { null }
     }
 
+    // ─────────────────────────────────────────────────────────────────────────
+    // WebView Below Status Bar
+    // ─────────────────────────────────────────────────────────────────────────
+
+    /** Apply (or remove) a top padding on the SwipeRefreshLayout equal to the
+     *  status-bar height so the WebView content starts below that area.
+     *  The strip that shows above the WebView is coloured to match the page. */
+    private fun applyWebViewBelowStatusBar(enable: Boolean) {
+        webViewBelowStatusBar = enable
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putBoolean(PREF_WEBVIEW_BELOW_STATUS, enable).apply()
+
+        val h = if (enable) {
+            when {
+                statusBarHeight > 0 -> statusBarHeight
+                else -> {
+                    // Resource fallback before insets arrive
+                    val rid = resources.getIdentifier("status_bar_height", "dimen", "android")
+                    if (rid > 0) resources.getDimensionPixelSize(rid)
+                    else (24 * resources.displayMetrics.density + 0.5f).toInt()
+                }
+            }
+        } else 0
+
+        binding.swipeRefresh.setPadding(0, h, 0, 0)
+
+        if (enable) syncWebViewStripColor()
+        else runOnUiThread { binding.root.setBackgroundColor(android.graphics.Color.TRANSPARENT) }
+    }
+
+    /** Read the top-of-page background colour via JS and apply it to the root
+     *  FrameLayout strip that shows above the WebView in below-status-bar mode. */
+    private fun syncWebViewStripColor() {
+        if (!webViewBelowStatusBar) return
+        if (darkModeEnabled) {
+            runOnUiThread { binding.root.setBackgroundColor(android.graphics.Color.BLACK) }
+            return
+        }
+        binding.webView.evaluateJavascript("""
+            (function() {
+                try {
+                    var el = document.elementFromPoint(window.innerWidth / 2, 1) || document.body;
+                    var bg = window.getComputedStyle(el).backgroundColor;
+                    return bg || 'rgb(255,255,255)';
+                } catch (e) { return 'rgb(255,255,255)'; }
+            })()
+        """.trimIndent()) { raw ->
+            val parsed = raw.trim().removeSurrounding("\"")
+            val color  = parseRgbString(parsed) ?: android.graphics.Color.WHITE
+            runOnUiThread { binding.root.setBackgroundColor(color) }
+        }
+    }
+
     /** Toggle dark-mode CSS inversion on the WebView. */
     private fun applyDarkMode(enable: Boolean) {
         darkModeEnabled = enable
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .edit().putBoolean(PREF_DARK_MODE, enable).apply()
         injectDarkModeCSS(binding.webView, enable)
-        // Keep status bar in sync
+        // Keep status bar and below-status strip in sync
         if (showStatusBarEnabled) syncStatusBarColor()
+        if (webViewBelowStatusBar) syncWebViewStripColor()
     }
 
     private fun injectDarkModeCSS(view: WebView, enable: Boolean) {
@@ -355,6 +415,17 @@ class MainActivity : AppCompatActivity() {
     private fun setupWebView() {
         val webView = binding.webView
         val prefs   = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+
+        // Capture real status-bar height from window insets so applyWebViewBelowStatusBar
+        // always has an accurate value, even before the first layout pass.
+        ViewCompat.setOnApplyWindowInsetsListener(binding.root) { _, insets ->
+            val top = insets.getInsets(WindowInsetsCompat.Type.statusBars()).top
+            if (top > 0) {
+                statusBarHeight = top
+                if (webViewBelowStatusBar) binding.swipeRefresh.setPadding(0, statusBarHeight, 0, 0)
+            }
+            insets
+        }
 
         webView.settings.apply {
             javaScriptEnabled = true
@@ -433,6 +504,10 @@ class MainActivity : AppCompatActivity() {
                 // ── Status bar colour sync after page paint ────────────────
                 if (showStatusBarEnabled) {
                     view.postDelayed({ syncStatusBarColor() }, 300)
+                }
+                // ── WebView strip colour sync (below-status-bar mode) ──────
+                if (webViewBelowStatusBar) {
+                    view.postDelayed({ syncWebViewStripColor() }, 350)
                 }
 
                 // ── Desktop viewport override ──────────────────────────────
@@ -1631,6 +1706,19 @@ class MainActivity : AppCompatActivity() {
                 getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                     .edit().putBoolean(PREF_SHOW_STATUS_BAR, isOn).apply()
                 if (isOn) applyShowStatusBar() else hideSystemUI()
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
+
+            // ── Start WebView Below Status Bar toggle ────────────────────
+            container.addView(toggleRow(
+                icon      = "📐",
+                title     = "Start Below Status Bar",
+                sub       = if (webViewBelowStatusBar) "WebView starts after the status bar area" else "WebView extends edge-to-edge (full screen)",
+                iconColor = cAccent,
+                checked   = webViewBelowStatusBar
+            ) { isOn ->
+                applyWebViewBelowStatusBar(isOn)
                 binding.root.post { refreshPanelContent() }
             })
             container.addView(div())
