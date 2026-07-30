@@ -90,7 +90,6 @@ class MainActivity : AppCompatActivity() {
     private var isConsoleMode        = false
     private var chipBarWrapper       : LinearLayout? = null
     private var consoleView          : LinearLayout? = null
-    private var consoleLogContainer  : LinearLayout? = null
 
     companion object {
         private const val HOME_URL          = "https://www.pw.live/"
@@ -1761,6 +1760,36 @@ class MainActivity : AppCompatActivity() {
             C_TEXT, C_SUB, C_DIV, C_DANGER, C_SUCCESS, C_WARN)
     }
 
+    // Badge refresh is throttled — at most once per second — to avoid
+    // hammering the UI thread on high-frequency log bursts.
+    private var lastBadgeRefreshMs = 0L
+
+    /**
+     * Called from [JsConsoleInterface.updateBadge] on the UI thread.
+     * Updates the floating-panel JS Console row subtitle with live counts
+     * reported by the in-page overlay (pw_console.js).
+     */
+    private fun refreshConsoleBadge(total: Int, errors: Int, warns: Int) {
+        val now = System.currentTimeMillis()
+        if (now - lastBadgeRefreshMs < 1000L) return   // throttle to 1 Hz
+        lastBadgeRefreshMs = now
+
+        // Keep the local list size in sync so the panel renders correct counts
+        // when it is rebuilt (we don't re-add duplicates — just ensure the size
+        // matches what the JS overlay actually has).
+        if (consoleLog.size < total) {
+            repeat(total - consoleLog.size) {
+                consoleLog.add(ConsoleEntry("log", ""))
+            }
+        }
+
+        // Refresh the panel content only when the panel is open and NOT in
+        // console mode (in console mode the panel just shows the indicator row).
+        if (floatingPanel?.isShown == true && !isConsoleMode) {
+            refreshPanelContent()
+        }
+    }
+
     // ── Helpers ───────────────────────────────────────────────────────────────
 
     /** Switches between mobile and desktop user-agent, then reloads. */
@@ -1780,320 +1809,62 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("ClickableViewAccessibility")
     private fun openConsoleMode() {
         isConsoleMode = true
+
+        // Show the JS overlay panel (pw_console.js must already be injected)
+        binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.show()", null)
+
+        // Swap panel content to a minimal "Console active" indicator
         chipBarWrapper?.visibility = View.GONE
         panelScrollView?.visibility = View.GONE
 
-        // Remove old console view if re-opened
         consoleView?.let { panelCard?.removeView(it) }
 
-        val dp  = resources.displayMetrics.density
+        val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
 
-        val scrollH = if (panelScrollHeight > 0) panelScrollHeight
-                      else (resources.displayMetrics.heightPixels * 0.55f).toInt()
-
-        // colour palette (dark GitHub-like terminal)
-        val C_BG      = Color.parseColor("#0D1117")
-        val C_HDR     = Color.parseColor("#161B22")
-        val C_BORDER  = Color.parseColor("#30363D")
-        val C_GREEN   = Color.parseColor("#3FB950")
-        val C_RED     = Color.parseColor("#FF4444")
-        val C_MUTED   = Color.parseColor("#8B949E")
-
-        val root = LinearLayout(this).apply {
+        val indicator = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, scrollH)
-            setBackgroundColor(C_BG)
-        }
-        consoleView = root
-
-        // ── Console header ────────────────────────────────────────────────
-        val hdr = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(C_HDR)
-            setPadding(10.dp(), 9.dp(), 10.dp(), 9.dp())
-            gravity = Gravity.CENTER_VERTICAL
-        }
-
-        // Back arrow
-        hdr.addView(TextView(this).apply {
-            text = "←"
-            textSize = 19f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#7C6FF7"))
-            setPadding(0, 0, 10.dp(), 0)
-            setOnClickListener { closeConsoleMode() }
-        })
-
-        // Status dot
-        val hasErr = consoleLog.any { it.type == "error" }
-        hdr.addView(View(this).apply {
-            val sz = 8.dp()
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 7.dp(); topMargin = 1.dp() }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(if (hasErr) C_RED else C_GREEN)
-            }
-        })
-
-        // Title + sub
-        val titleCol = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        titleCol.addView(TextView(this).apply {
-            text = "JS Console"
-            textSize = 13f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(C_GREEN)
-        })
-        titleCol.addView(TextView(this).apply {
-            text = "Advanced Debugger · ${consoleLog.size} messages"
-            textSize = 9.5f
-            setTextColor(C_MUTED)
-            setPadding(0, 1.dp(), 0, 0)
-        })
-        hdr.addView(titleCol)
-
-        // Error badge
-        val errCnt = consoleLog.count { it.type == "error" }
-        if (errCnt > 0) {
-            hdr.addView(TextView(this).apply {
-                text = "$errCnt error"
-                textSize = 9.5f
-                typeface = Typeface.DEFAULT_BOLD
-                setTextColor(Color.WHITE)
-                setPadding(7.dp(), 3.dp(), 7.dp(), 3.dp())
-                background = GradientDrawable().apply {
-                    setColor(Color.parseColor("#8B2020")); cornerRadius = 10.dp().toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = 5.dp() }
-            })
-        }
-
-        // Copy All
-        hdr.addView(TextView(this).apply {
-            text = "⎘ Copy All"
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(7.dp(), 3.dp(), 7.dp(), 3.dp())
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#1F3A5F")); cornerRadius = 10.dp().toFloat()
-            }
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { rightMargin = 5.dp() }
-            setOnClickListener {
-                val text = consoleLog.joinToString("\n") { "[${it.type.uppercase()}] ${it.msg}" }
-                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-                cm.setPrimaryClip(ClipData.newPlainText("JS Console", text))
-                Toast.makeText(this@MainActivity, "Copied ${consoleLog.size} entries", Toast.LENGTH_SHORT).show()
-            }
-        })
-
-        // Clear
-        hdr.addView(TextView(this).apply {
-            text = "🗑 Clear"
-            textSize = 9.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.WHITE)
-            setPadding(7.dp(), 3.dp(), 7.dp(), 3.dp())
-            background = GradientDrawable().apply {
-                setColor(Color.parseColor("#5F1F1F")); cornerRadius = 10.dp().toFloat()
-            }
-            setOnClickListener {
-                consoleLog.clear()
-                binding.root.post { openConsoleMode() }
-            }
-        })
-
-        root.addView(hdr)
-
-        // ── Log scroll area ───────────────────────────────────────────────
-        val logH = (scrollH - 50.dp() - 62.dp()).coerceAtLeast(120.dp())
-        val logScroll = ScrollView(this).apply {
-            setBackgroundColor(C_BG)
-            isVerticalScrollBarEnabled = true
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, logH)
-        }
-        val logList = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(C_BG)
-        }
-        consoleLogContainer = logList
-        logScroll.addView(logList)
-        root.addView(logScroll)
-
-        // Populate existing entries
-        consoleLog.forEach { e ->
-            logList.addView(buildLogEntryView(e))
-            logList.addView(View(this).apply {
-                setBackgroundColor(Color.parseColor("#21262D"))
-                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
-            })
-        }
-        logScroll.post { logScroll.fullScroll(View.FOCUS_DOWN) }
-
-        // ── JS input bar ──────────────────────────────────────────────────
-        val inputBar = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setBackgroundColor(C_HDR)
-            setPadding(8.dp(), 8.dp(), 8.dp(), 8.dp())
-            gravity = Gravity.BOTTOM
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT)
+            setBackgroundColor(Color.parseColor("#0D1117"))
+            setPadding(14.dp(), 14.dp(), 14.dp(), 14.dp())
+            gravity = Gravity.CENTER_HORIZONTAL
         }
 
-        val jsInput = android.widget.EditText(this).apply {
-            hint = "// Enter JS snippet…"
-            setHintTextColor(Color.parseColor("#4A5568"))
-            setTextColor(Color.parseColor("#C9D1D9"))
-            textSize = 12f
-            background = GradientDrawable().apply {
-                setColor(C_BG); cornerRadius = 8.dp().toFloat()
-                setStroke(1.dp(), C_BORDER)
-            }
-            setPadding(10.dp(), 8.dp(), 10.dp(), 8.dp())
-            minLines = 1; maxLines = 4
+        indicator.addView(TextView(this).apply {
+            text = "Console active — inspect the page overlay"
+            textSize = 11f
+            setTextColor(Color.parseColor("#3FB950"))
             typeface = Typeface.MONOSPACE
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
-                rightMargin = 8.dp()
-            }
-        }
-        inputBar.addView(jsInput)
-
-        inputBar.addView(TextView(this).apply {
-            text = "▶"
-            textSize = 20f
-            setTextColor(Color.WHITE)
             gravity = Gravity.CENTER
-            val sz = 44.dp()
-            layoutParams = LinearLayout.LayoutParams(sz, sz)
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.parseColor("#238636"))
-            }
-            setOnClickListener {
-                val raw = jsInput.text.toString().trim()
-                if (raw.isEmpty()) return@setOnClickListener
-                // Show what user typed
-                val sentEntry = ConsoleEntry("log", "▶ $raw")
-                consoleLog.add(sentEntry)
-                appendConsoleEntry(sentEntry)
-                // Escape for injection
-                val escaped = raw
-                    .replace("\\", "\\\\").replace("\"", "\\\"")
-                    .replace("\r\n", "\\n").replace("\n", "\\n").replace("\r", "\\n")
-                    .replace("\t", "\\t")
-                binding.webView.evaluateJavascript(
-                    "(function(){try{var r=eval(\"$escaped\");return typeof r!=='undefined'?JSON.stringify(r):null;}catch(e){try{AndroidConsole.log('error','Eval: '+e.message);}catch(ex){}return null;}})()"
-                ) { result ->
-                    if (!result.isNullOrBlank() && result != "null") {
-                        val clean = result.trim().removeSurrounding("\"")
-                        val re = ConsoleEntry("log", "◀ $clean")
-                        consoleLog.add(re)
-                        appendConsoleEntry(re)
-                    }
-                }
-                jsInput.setText("")
-            }
         })
 
-        root.addView(inputBar)
+        indicator.addView(TextView(this).apply {
+            text = "← Close console"
+            textSize = 10.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#7C6FF7"))
+            gravity = Gravity.CENTER
+            setPadding(0, 10.dp(), 0, 0)
+            setOnClickListener { closeConsoleMode() }
+        })
 
-        // Insert before resize handle in the card
+        consoleView = indicator
+
         val resizeIdx = panelCard?.indexOfChild(panelResizeHandle) ?: -1
-        panelCard?.addView(root, if (resizeIdx >= 0) resizeIdx else (panelCard?.childCount ?: 0))
+        panelCard?.addView(indicator, if (resizeIdx >= 0) resizeIdx else (panelCard?.childCount ?: 0))
         panelCard?.bringChildToFront(panelResizeHandle ?: return)
     }
 
     private fun closeConsoleMode() {
         isConsoleMode = false
+        binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.hide()", null)
         panelScrollView?.visibility = View.VISIBLE
         chipBarWrapper?.visibility = View.VISIBLE
         consoleView?.let { panelCard?.removeView(it) }
         consoleView = null
-        consoleLogContainer = null
         refreshPanelContent()
-    }
-
-    private fun buildLogEntryView(entry: ConsoleEntry): LinearLayout {
-        val dp = resources.displayMetrics.density
-        fun Int.dp() = (this * dp + 0.5f).toInt()
-
-        val badgeColor = when (entry.type) {
-            "error"  -> Color.parseColor("#FF4444")
-            "warn"   -> Color.parseColor("#F0A500")
-            "info"   -> Color.parseColor("#58A6FF")
-            "debug"  -> Color.parseColor("#8B949E")
-            else     -> Color.parseColor("#4ADE80")
-        }
-        val badgeBg = when (entry.type) {
-            "error"  -> Color.parseColor("#2D0000")
-            "warn"   -> Color.parseColor("#2D1A00")
-            "info"   -> Color.parseColor("#001428")
-            "debug"  -> Color.parseColor("#141414")
-            else     -> Color.parseColor("#001A0D")
-        }
-        val textColor = when (entry.type) {
-            "error"  -> Color.parseColor("#FF6B6B")
-            "warn"   -> Color.parseColor("#F0C040")
-            "info"   -> Color.parseColor("#79B8FF")
-            "debug"  -> Color.parseColor("#8B949E")
-            else     -> Color.parseColor("#C9D1D9")
-        }
-        val badge = "[${entry.type.take(3).uppercase()}]"
-
-        return LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            setPadding(10.dp(), 7.dp(), 10.dp(), 7.dp())
-            gravity = Gravity.TOP
-
-            addView(TextView(this@MainActivity).apply {
-                text = badge
-                textSize = 9.5f
-                typeface = Typeface.MONOSPACE
-                setTextColor(badgeColor)
-                gravity = Gravity.CENTER
-                setPadding(5.dp(), 3.dp(), 5.dp(), 3.dp())
-                background = GradientDrawable().apply {
-                    setColor(badgeBg); cornerRadius = 4.dp().toFloat()
-                }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.WRAP_CONTENT,
-                    LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { rightMargin = 8.dp(); topMargin = 1.dp() }
-            })
-
-            addView(TextView(this@MainActivity).apply {
-                text = entry.msg
-                textSize = 11.5f
-                typeface = Typeface.MONOSPACE
-                setTextColor(textColor)
-                setTextIsSelectable(true)
-                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-            })
-        }
-    }
-
-    private fun appendConsoleEntry(entry: ConsoleEntry) {
-        val logList = consoleLogContainer ?: return
-        logList.addView(buildLogEntryView(entry))
-        logList.addView(View(this).apply {
-            setBackgroundColor(Color.parseColor("#21262D"))
-            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
-        })
-        (logList.parent as? ScrollView)?.post {
-            (logList.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
-        }
     }
 
     private fun friendlyFolderName(uri: Uri): String {
@@ -2113,38 +1884,53 @@ class MainActivity : AppCompatActivity() {
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), PERMISSION_REQUEST_CODE)
     }
 
+    /** Load a text asset from app/src/main/assets/ */
+    private fun loadAsset(name: String): String? = try {
+        assets.open(name).bufferedReader().use { it.readText() }
+    } catch (e: Exception) {
+        android.util.Log.e("MainActivity", "loadAsset($name) failed: ${e.message}")
+        null
+    }
+
     private fun injectConsoleHooks(view: WebView) {
-        view.evaluateJavascript("""
-            (function(){
-                if(window.__pwConsoleHooked) return;
-                window.__pwConsoleHooked = true;
-                var _orig = {};
-                ['log','warn','error','info','debug'].forEach(function(m){
-                    _orig[m] = console[m] ? console[m].bind(console) : function(){};
-                    console[m] = function(){
-                        var args = Array.prototype.slice.call(arguments);
-                        var msg = args.map(function(a){
-                            try {
-                                if(a instanceof Error) return a.toString();
-                                if(typeof a==='object'&&a!==null){ try{return JSON.stringify(a,null,2);}catch(e){return String(a);} }
-                                return String(a);
-                            } catch(e){ return '[Unserializable]'; }
-                        }).join(' ');
-                        try{ AndroidConsole.log(m, msg); }catch(ex){}
-                        _orig[m].apply(console, arguments);
-                    };
-                });
-                window.addEventListener('error', function(e){
-                    try{ AndroidConsole.log('error', (e.message||'Script error')+(e.filename?' @ '+e.filename+(e.lineno?':'+e.lineno:''):'')); }catch(ex){}
-                });
-                window.addEventListener('unhandledrejection', function(e){
-                    try{
-                        var msg = e.reason instanceof Error ? e.reason.toString() : 'Unhandled Promise: '+String(e.reason||'Unknown');
-                        AndroidConsole.log('error', msg);
-                    }catch(ex){}
-                });
-            })();
-        """.trimIndent(), null)
+        val js = loadAsset("pw_console.js")
+        if (js != null) {
+            // Inject the full production console overlay
+            view.evaluateJavascript(js, null)
+        } else {
+            // Fallback: lightweight bridge-only hooks if asset is missing
+            view.evaluateJavascript("""
+                (function(){
+                    if(window.__pwConsoleHooked) return;
+                    window.__pwConsoleHooked = true;
+                    var _orig = {};
+                    ['log','warn','error','info','debug'].forEach(function(m){
+                        _orig[m] = console[m] ? console[m].bind(console) : function(){};
+                        console[m] = function(){
+                            var args = Array.prototype.slice.call(arguments);
+                            var msg = args.map(function(a){
+                                try {
+                                    if(a instanceof Error) return a.toString();
+                                    if(typeof a==='object'&&a!==null){ try{return JSON.stringify(a,null,2);}catch(e){return String(a);} }
+                                    return String(a);
+                                } catch(e){ return '[Unserializable]'; }
+                            }).join(' ');
+                            try{ AndroidConsole.log(m, msg); }catch(ex){}
+                            _orig[m].apply(console, arguments);
+                        };
+                    });
+                    window.addEventListener('error', function(e){
+                        try{ AndroidConsole.log('error', (e.message||'Script error')+(e.filename?' @ '+e.filename+(e.lineno?':'+e.lineno:''):'')); }catch(ex){}
+                    });
+                    window.addEventListener('unhandledrejection', function(e){
+                        try{
+                            var msg = e.reason instanceof Error ? e.reason.toString() : 'Unhandled Promise: '+String(e.reason||'Unknown');
+                            AndroidConsole.log('error', msg);
+                        }catch(ex){}
+                    });
+                })();
+            """.trimIndent(), null)
+        }
     }
 
     private fun injectBlobHooks(view: WebView) {
@@ -2266,12 +2052,24 @@ class MainActivity : AppCompatActivity() {
     // ── JS Console interface ──────────────────────────────────────────────────
 
     inner class JsConsoleInterface {
+        /** Called by pw_console.js for every console.* call — drives the badge counter. */
         @android.webkit.JavascriptInterface
         fun log(type: String, message: String) {
             val entry = ConsoleEntry(type, message)
             runOnUiThread {
                 consoleLog.add(entry)
-                if (isConsoleMode) appendConsoleEntry(entry)
+                // Badge is refreshed via updateBadge; no native view to append to any more.
+            }
+        }
+
+        /** Called by pw_console.js with running totals so the floating-panel badge stays current. */
+        @android.webkit.JavascriptInterface
+        fun updateBadge(total: Int, errors: Int, warns: Int) {
+            runOnUiThread {
+                // Sync local log size to what the JS overlay reports
+                // (avoids double-counting — JS already tracked everything)
+                // We only update the badge label shown in the floating panel entry.
+                refreshConsoleBadge(total, errors, warns)
             }
         }
     }
