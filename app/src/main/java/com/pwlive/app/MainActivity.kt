@@ -210,6 +210,28 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 binding.progressBar.visibility = View.VISIBLE
+                // Patch URL.createObjectURL early so blob data is captured *before*
+                // the page can revoke the URL — fixes "Failed to fetch" on Android 16+
+                view.evaluateJavascript("""
+                    (function(){
+                        if(window.__blobStoreInstalled) return;
+                        window.__blobStoreInstalled = true;
+                        var _create = URL.createObjectURL.bind(URL);
+                        var store = {};
+                        window.__blobStore = store;
+                        URL.createObjectURL = function(obj){
+                            var url = _create(obj);
+                            if(obj instanceof Blob){
+                                try {
+                                    var r = new FileReader();
+                                    r.onloadend = function(){ store[url] = { data: r.result, type: obj.type }; };
+                                    r.readAsDataURL(obj);
+                                } catch(e){}
+                            }
+                            return url;
+                        };
+                    })();
+                """.trimIndent(), null)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -364,6 +386,13 @@ class MainActivity : AppCompatActivity() {
                                 reader.onerror = function(e){ err('FileReader error: '+e); };
                                 reader.readAsDataURL(blob);
                             } catch(e){ err('FileReader exception: '+e.message); }
+                        }
+
+                        // Fast path: use pre-captured blob store (survives URL revocation)
+                        if(window.__blobStore && window.__blobStore[blobUrl]){
+                            var stored = window.__blobStore[blobUrl];
+                            var b64 = stored.data ? stored.data.split(',')[1] : '';
+                            if(b64){ AndroidDownload.receiveBlob(b64, stored.type||mhint, fname, dlId); return; }
                         }
 
                         // Primary: fetch()
