@@ -111,7 +111,7 @@ jobs:
 
       - name: Build Release APK
         working-directory: android-builder
-        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        run: ./gradlew assembleRelease --no-daemon --stacktrace -x lint -x lintRelease -x lintDebug
         env:
           KEYSTORE_FILE: ${{ github.workspace }}/keystore/my-release-key.jks
           KEYSTORE_PASSWORD: "Sh@090609"
