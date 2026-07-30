@@ -24,6 +24,9 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
+import androidx.core.view.WindowCompat
+import androidx.core.view.WindowInsetsCompat
+import androidx.core.view.WindowInsetsControllerCompat
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.pwlive.app.databinding.ActivityMainBinding
 
@@ -32,6 +35,7 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
+    private var insetsController: WindowInsetsControllerCompat? = null
 
     companion object {
         private const val HOME_URL = "https://www.pw.live/"
@@ -80,11 +84,15 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
 
-        // Full screen - hide status bar and navigation
-        makeFullScreen()
+        // Keep screen on
+        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
+        // Inflate layout FIRST — then apply window insets
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+
+        // Full screen AFTER setContentView so window is fully attached
+        makeFullScreen()
 
         requestAllPermissions()
         setupWebView()
@@ -98,19 +106,17 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun makeFullScreen() {
-        window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+        try {
+            // Use AndroidX WindowCompat — safe on all API levels
+            WindowCompat.setDecorFitsSystemWindows(window, false)
 
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.R) {
-            window.setDecorFitsSystemWindows(false)
-            window.insetsController?.let { controller ->
-                controller.hide(
-                    android.view.WindowInsets.Type.statusBars() or
-                    android.view.WindowInsets.Type.navigationBars()
-                )
-                controller.systemBarsBehavior =
-                    android.view.WindowInsetsController.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            insetsController = WindowInsetsControllerCompat(window, binding.root).also { ctrl ->
+                ctrl.hide(WindowInsetsCompat.Type.statusBars() or WindowInsetsCompat.Type.navigationBars())
+                ctrl.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
             }
-        } else {
+        } catch (e: Exception) {
+            // Fallback for very old devices
             @Suppress("DEPRECATION")
             window.decorView.systemUiVisibility = (
                 View.SYSTEM_UI_FLAG_FULLSCREEN
@@ -127,7 +133,6 @@ class MainActivity : AppCompatActivity() {
     private fun setupWebView() {
         val webView = binding.webView
 
-        // WebSettings - enable everything Chrome does
         webView.settings.apply {
             javaScriptEnabled = true
             domStorageEnabled = true
@@ -144,54 +149,41 @@ class MainActivity : AppCompatActivity() {
             mediaPlaybackRequiresUserGesture = false
             mixedContentMode = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
             cacheMode = WebSettings.LOAD_DEFAULT
-            userAgentString = userAgentString.replace("wv", "")
-                .replace("Version/4.0 ", "")
+            // Strip WebView identifier so site treats it as mobile Chrome
+            userAgentString = userAgentString.replace("wv", "").replace("Version/4.0 ", "")
         }
 
-        // Enable hardware acceleration
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
 
-        // WebViewClient - handle navigation
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                val url = request.url.toString()
-                return shouldHandleUrl(view, url)
-            }
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
+                shouldHandleUrl(view, request.url.toString())
 
             @Suppress("DEPRECATION")
-            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
-                return shouldHandleUrl(view, url)
-            }
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                shouldHandleUrl(view, url)
 
             private fun shouldHandleUrl(view: WebView, url: String): Boolean {
                 return when {
-                    // Keep PW.live links inside WebView
+                    // Keep PW domains inside the WebView
                     url.startsWith("https://www.pw.live") ||
                     url.startsWith("https://pw.live") ||
                     url.startsWith("https://api.pw.live") ||
-                    url.startsWith("https://cdn.pw.live") -> {
-                        view.loadUrl(url)
-                        false
-                    }
-                    // mailto / tel / whatsapp / intent links
-                    url.startsWith("mailto:") ||
-                    url.startsWith("tel:") ||
-                    url.startsWith("whatsapp:") ||
-                    url.startsWith("intent:") -> {
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        } catch (e: ActivityNotFoundException) {
-                            Toast.makeText(this@MainActivity, "No app found to open this link", Toast.LENGTH_SHORT).show()
-                        }
+                    url.startsWith("https://cdn.pw.live") ||
+                    url.startsWith("https://learn.pw.live") -> false
+
+                    // System intents
+                    url.startsWith("mailto:") || url.startsWith("tel:") ||
+                    url.startsWith("whatsapp:") || url.startsWith("intent:") -> {
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        catch (e: ActivityNotFoundException) { /* ignore */ }
                         true
                     }
-                    // All other URLs → open in default browser
+
+                    // Everything else → default browser
                     else -> {
-                        try {
-                            startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                        } catch (e: Exception) {
-                            view.loadUrl(url)
-                        }
+                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                        catch (e: Exception) { view.loadUrl(url) }
                         true
                     }
                 }
@@ -199,26 +191,21 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 binding.progressBar.visibility = View.VISIBLE
-                super.onPageStarted(view, url, favicon)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
-                super.onPageFinished(view, url)
-                // Hide the "Get PW App" popup if it shows
+                // Dismiss "Get PW App" / "Open in App" overlay
                 view.evaluateJavascript(
-                    """
-                    (function() {
-                        var overlays = document.querySelectorAll('[class*="modal"], [class*="popup"], [class*="bottomsheet"], [class*="app-banner"]');
-                        overlays.forEach(function(el) {
-                            var text = el.innerText || '';
-                            if (text.includes('Get PW App') || text.includes('Open in App')) {
-                                el.style.display = 'none';
-                            }
-                        });
-                    })();
-                    """.trimIndent(), null
+                    """(function(){
+                        document.querySelectorAll('[class*="modal"],[class*="popup"],[class*="bottomsheet"],[class*="app-banner"],[class*="AppBanner"],[class*="appBanner"]')
+                          .forEach(function(el){
+                            var t=el.innerText||'';
+                            if(t.includes('Get PW App')||t.includes('Open in App')||t.includes('Continue in Web'))
+                              el.style.display='none';
+                          });
+                    })();""", null
                 )
             }
 
@@ -226,17 +213,13 @@ class MainActivity : AppCompatActivity() {
                 if (request.isForMainFrame) {
                     binding.progressBar.visibility = View.GONE
                     binding.swipeRefresh.isRefreshing = false
-                    if (!isNetworkAvailable()) {
-                        showNoInternetPage(view)
-                    }
+                    if (!isNetworkAvailable()) showNoInternetPage(view)
                 }
             }
         }
 
-        // WebChromeClient - handle file chooser, camera, geolocation, alerts
         webView.webChromeClient = object : WebChromeClient() {
 
-            // File chooser for uploads
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
@@ -248,89 +231,64 @@ class MainActivity : AppCompatActivity() {
                 val intent = fileChooserParams.createIntent()
                 intent.putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
 
-                // Also include camera option for images
+                val chooserIntent = Intent.createChooser(intent, "Choose File")
+
+                // Also offer camera
                 val cameraIntent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE)
-                val cameraFile = createTempImageFile()
-                if (cameraFile != null) {
+                createTempImageFile()?.let { f ->
                     cameraImageUri = androidx.core.content.FileProvider.getUriForFile(
-                        this@MainActivity,
-                        "${packageName}.fileprovider",
-                        cameraFile
+                        this@MainActivity, "${packageName}.fileprovider", f
                     )
                     cameraIntent.putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraImageUri)
+                    chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
                 }
 
-                val chooserIntent = Intent.createChooser(intent, "Choose File")
-                chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
-
-                try {
+                return try {
                     fileChooserLauncher.launch(chooserIntent)
+                    true
                 } catch (e: ActivityNotFoundException) {
                     fileChooserCallback = null
-                    return false
+                    false
                 }
-                return true
             }
 
-            // Geolocation permission
             override fun onGeolocationPermissionsShowPrompt(
-                origin: String,
-                callback: GeolocationPermissions.Callback
+                origin: String, callback: GeolocationPermissions.Callback
             ) {
-                if (ContextCompat.checkSelfPermission(
-                        this@MainActivity, Manifest.permission.ACCESS_FINE_LOCATION
-                    ) == PackageManager.PERMISSION_GRANTED) {
-                    callback.invoke(origin, true, false)
-                } else {
-                    ActivityCompat.requestPermissions(
-                        this@MainActivity,
-                        arrayOf(Manifest.permission.ACCESS_FINE_LOCATION),
-                        PERMISSION_REQUEST_CODE
-                    )
-                    callback.invoke(origin, false, false)
-                }
+                callback.invoke(origin,
+                    ContextCompat.checkSelfPermission(this@MainActivity,
+                        Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
+                    false)
             }
 
-            // Handle new windows (popups)
             override fun onCreateWindow(
                 view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message
             ): Boolean {
                 val newWebView = WebView(this@MainActivity)
                 newWebView.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        val url = request.url.toString()
-                        startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                        startActivity(Intent(Intent.ACTION_VIEW, request.url))
                         return true
                     }
                 }
-                val transport = resultMsg.obj as WebView.WebViewTransport
-                transport.webView = newWebView
+                (resultMsg.obj as WebView.WebViewTransport).webView = newWebView
                 resultMsg.sendToTarget()
                 return true
             }
 
-            // Progress bar
             override fun onProgressChanged(view: WebView, newProgress: Int) {
                 binding.progressBar.progress = newProgress
-                if (newProgress == 100) {
-                    binding.progressBar.visibility = View.GONE
-                } else {
-                    binding.progressBar.visibility = View.VISIBLE
-                }
+                binding.progressBar.visibility = if (newProgress == 100) View.GONE else View.VISIBLE
             }
 
-            // JS dialogs
             override fun onJsAlert(view: WebView, url: String, message: String, result: JsResult): Boolean {
-                result.confirm()
-                return true
+                result.confirm(); return true
             }
-
             override fun onJsConfirm(view: WebView, url: String, message: String, result: JsResult): Boolean {
-                result.confirm()
-                return true
+                result.confirm(); return true
             }
 
-            // Full screen video support
+            // Fullscreen video
             private var customView: View? = null
             private var customViewCallback: CustomViewCallback? = null
 
@@ -350,51 +308,43 @@ class MainActivity : AppCompatActivity() {
                 customView = null
                 customViewCallback?.onCustomViewHidden()
                 customViewCallback = null
+                makeFullScreen()
             }
         }
 
-        // Download listener - handles all file downloads
-        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, contentLength ->
+        // Download listener
+        webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             try {
-                // Try DownloadManager first
-                val request = DownloadManager.Request(Uri.parse(url))
-                request.setMimeType(mimetype)
-                request.addRequestHeader("User-Agent", userAgent)
-                request.setDescription("Downloading file...")
-                request.setTitle(URLUtil.guessFileName(url, contentDisposition, mimetype))
-                request.allowScanningByMediaScanner()
-                request.setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                request.setDestinationInExternalPublicDir(
-                    Environment.DIRECTORY_DOWNLOADS,
-                    URLUtil.guessFileName(url, contentDisposition, mimetype)
-                )
-                val dm = getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager
-                dm.enqueue(request)
-                Toast.makeText(
-                    this@MainActivity,
+                val request = DownloadManager.Request(Uri.parse(url)).apply {
+                    setMimeType(mimetype)
+                    addRequestHeader("User-Agent", userAgent)
+                    val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+                    setTitle(fileName)
+                    setDescription("Downloading…")
+                    allowScanningByMediaScanner()
+                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
+                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
+                }
+                (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
+                Toast.makeText(this@MainActivity,
                     "Downloading: ${URLUtil.guessFileName(url, contentDisposition, mimetype)}",
-                    Toast.LENGTH_SHORT
-                ).show()
+                    Toast.LENGTH_SHORT).show()
             } catch (e: Exception) {
-                // Fallback: open in browser
-                try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (ex: Exception) {
+                try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                catch (ex: Exception) {
                     Toast.makeText(this@MainActivity, "Cannot download file", Toast.LENGTH_SHORT).show()
                 }
             }
         }
 
-        // CookieManager
-        val cookieManager = CookieManager.getInstance()
-        cookieManager.setAcceptCookie(true)
-        cookieManager.setAcceptThirdPartyCookies(webView, true)
+        CookieManager.getInstance().apply {
+            setAcceptCookie(true)
+            setAcceptThirdPartyCookies(webView, true)
+        }
     }
 
     private fun setupSwipeRefresh() {
-        binding.swipeRefresh.setOnRefreshListener {
-            binding.webView.reload()
-        }
+        binding.swipeRefresh.setOnRefreshListener { binding.webView.reload() }
         binding.swipeRefresh.setColorSchemeResources(
             android.R.color.holo_blue_bright,
             android.R.color.holo_orange_light
@@ -402,68 +352,39 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun showNoInternetPage(view: WebView) {
-        val html = """
-            <!DOCTYPE html>
-            <html>
-            <head>
-                <meta name="viewport" content="width=device-width, initial-scale=1">
-                <style>
-                    body { font-family: sans-serif; text-align: center; padding: 60px 20px;
-                           background: #f5f5f5; color: #333; }
-                    h2 { color: #e53935; margin-bottom: 12px; }
-                    button { background: #5B4FCF; color: white; border: none;
-                             padding: 14px 32px; border-radius: 8px; font-size: 16px;
-                             cursor: pointer; margin-top: 24px; }
-                </style>
-            </head>
-            <body>
-                <h2>📡 No Internet Connection</h2>
-                <p>Please check your network and try again.</p>
-                <button onclick="window.location.href='${HOME_URL}'">Retry</button>
-            </body>
-            </html>
-        """.trimIndent()
-        view.loadData(html, "text/html", "UTF-8")
+        view.loadData("""
+            <!DOCTYPE html><html><head>
+            <meta name="viewport" content="width=device-width,initial-scale=1">
+            <style>body{font-family:sans-serif;text-align:center;padding:60px 20px;background:#f5f5f5;color:#333}
+            h2{color:#e53935}button{background:#5B4FCF;color:#fff;border:none;padding:14px 32px;
+            border-radius:8px;font-size:16px;cursor:pointer;margin-top:24px}</style></head>
+            <body><h2>No Internet</h2><p>Please check your connection and try again.</p>
+            <button onclick="window.location.href='$HOME_URL'">Retry</button></body></html>
+        """.trimIndent(), "text/html", "UTF-8")
     }
 
     private fun isNetworkAvailable(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
-        val network = cm.activeNetwork ?: return false
-        val caps = cm.getNetworkCapabilities(network) ?: return false
+        val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
-    private fun createTempImageFile(): java.io.File? {
-        return try {
-            val storageDir = getExternalFilesDir(Environment.DIRECTORY_PICTURES)
-            java.io.File.createTempFile("camera_", ".jpg", storageDir)
-        } catch (e: Exception) { null }
-    }
+    private fun createTempImageFile(): java.io.File? = try {
+        java.io.File.createTempFile("camera_", ".jpg", getExternalFilesDir(Environment.DIRECTORY_PICTURES))
+    } catch (e: Exception) { null }
 
     private fun requestAllPermissions() {
         val missing = RUNTIME_PERMISSIONS.filter {
             ContextCompat.checkSelfPermission(this, it) != PackageManager.PERMISSION_GRANTED
         }
-        if (missing.isNotEmpty()) {
+        if (missing.isNotEmpty())
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), PERMISSION_REQUEST_CODE)
-        }
-    }
-
-    override fun onRequestPermissionsResult(
-        requestCode: Int,
-        permissions: Array<out String>,
-        grantResults: IntArray
-    ) {
-        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
-        // Permissions handled; WebView will re-request if needed
     }
 
     override fun onBackPressed() {
         when {
             binding.fullscreenContainer.visibility == View.VISIBLE -> {
-                binding.webView.webChromeClient?.let {
-                    // Exit custom view
-                }
+                binding.webView.webChromeClient // no-op; onHideCustomView handles it
             }
             binding.webView.canGoBack() -> binding.webView.goBack()
             else -> super.onBackPressed()
@@ -488,11 +409,7 @@ class MainActivity : AppCompatActivity() {
     }
 
     override fun onDestroy() {
-        binding.webView.apply {
-            clearHistory()
-            removeAllViews()
-            destroy()
-        }
+        binding.webView.apply { clearHistory(); removeAllViews(); destroy() }
         super.onDestroy()
     }
 }
