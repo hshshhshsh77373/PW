@@ -123,14 +123,14 @@ object PatchUtils {
 
         // 0. Add branch to push trigger: branches: [ main ] → branches: [ main, '<branch>' ]
         result = result.replace(
-            Regex("""(on:\s*\n\s*push:\s*\n\s*branches:\s*\[)([^\]]*?)(\])""") { mr ->
-                val existing = mr.groupValues[2]
-                    .split(",").map { it.trim().trim('\'', '"') }.filter { it.isNotEmpty() }
-                val merged = if (branch in existing) existing else existing + branch
-                val branchList = merged.joinToString(", ") { " $it" }
-                "${mr.groupValues[1]}$branchList ${mr.groupValues[3]}"
-            }
-        )
+            Regex("""(on:\s*\n\s*push:\s*\n\s*branches:\s*\[)([^\]]*?)(\])""")
+        ) { mr ->
+            val existing = mr.groupValues[2]
+                .split(",").map { it.trim().trim('\'', '"') }.filter { it.isNotEmpty() }
+            val merged = if (branch in existing) existing else existing + branch
+            val branchList = merged.joinToString(", ") { b -> " $b" }
+            "${mr.groupValues[1]}$branchList ${mr.groupValues[3]}"
+        }
 
         // 1. Update release-step condition to also fire on new branch
         result = result.replace(
