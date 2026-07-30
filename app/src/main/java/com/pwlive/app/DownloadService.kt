@@ -6,6 +6,7 @@ import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.*
+import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -123,6 +124,14 @@ class DownloadService : Service() {
         super.onDestroy()
     }
 
+    // ── Toast helper (safe from any thread) ─────────────────────────────────
+
+    private fun showToast(msg: String) {
+        Handler(Looper.getMainLooper()).post {
+            Toast.makeText(applicationContext, msg, Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // ── Action handlers ──────────────────────────────────────────────────────
 
     private fun handleStart(intent: Intent, id: Int) {
@@ -136,6 +145,7 @@ class DownloadService : Service() {
             userAgent  = intent.getStringExtra(EXTRA_USER_AGENT) ?: ""
         )
         active[id] = state
+        showToast("Downloading: ${state.fileName}")
 
         ensureForeground(state)
 
@@ -156,12 +166,14 @@ class DownloadService : Service() {
         s.paused = true
         s.job?.cancel()
         nm.notify(id, pausedNotif(s))
+        showToast("Download paused")
     }
 
     private fun handleResume(id: Int) {
         val s = active[id] ?: return
         s.paused    = false
         s.cancelled = false
+        showToast("Download resumed")
         ensureForeground(s)
         nm.notify(s.id, progressNotif(s, pct(s), s.total < 0))
         s.job = scope.launch {
@@ -183,6 +195,7 @@ class DownloadService : Service() {
             s.fileName).delete()
         if (s.isBlob) File(s.url).delete() // blob cache file
         nm.cancel(id)
+        showToast("Download cancelled")
         finish(id)
     }
 
@@ -276,11 +289,14 @@ class DownloadService : Service() {
                 withContext(Dispatchers.Main) {
                     MediaScannerConnection.scanFile(
                         this@DownloadService, arrayOf(target.file.absolutePath), null, null)
+                    Toast.makeText(applicationContext, "Downloaded: ${state.fileName}", Toast.LENGTH_SHORT).show()
                 }
                 nm.notify(state.id, completeNotif(state, target.file))
             }
-            is DownloadTarget.Saf ->
+            is DownloadTarget.Saf -> {
+                showToast("Downloaded: ${state.fileName}")
                 nm.notify(state.id, completeNotifUri(state, target.uri))
+            }
         }
         finish(state.id)
     }
@@ -309,11 +325,14 @@ class DownloadService : Service() {
                 withContext(Dispatchers.Main) {
                     MediaScannerConnection.scanFile(
                         this@DownloadService, arrayOf(target.file.absolutePath), null, null)
+                    Toast.makeText(applicationContext, "Downloaded: ${state.fileName}", Toast.LENGTH_SHORT).show()
                 }
                 nm.notify(state.id, completeNotif(state, target.file))
             }
-            is DownloadTarget.Saf ->
+            is DownloadTarget.Saf -> {
+                showToast("Downloaded: ${state.fileName}")
                 nm.notify(state.id, completeNotifUri(state, target.uri))
+            }
         }
         finish(state.id)
     }
