@@ -88,6 +88,7 @@ class MainActivity : AppCompatActivity() {
     private var webViewBelowStatusBar   = false  // WebView top-padded below status bar area
     private var statusBarHeight         = 0       // real px height captured from window insets
     private var mobileUserAgent         = ""
+    private var forceInAppEnabled       = false   // Forces ALL http/https links to open inside WebView
 
     // ── JS Console ────────────────────────────────────────────────────────────
     data class ConsoleEntry(val type: String, val msg: String, val timeMs: Long = System.currentTimeMillis())
@@ -120,6 +121,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_SHOW_STATUS_BAR        = "show_status_bar"
         const val PREF_DARK_MODE              = "dark_mode_enabled"
         const val PREF_WEBVIEW_BELOW_STATUS   = "webview_below_status_bar"
+        const val PREF_FORCE_IN_APP           = "force_in_app"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -190,6 +192,7 @@ class MainActivity : AppCompatActivity() {
         showStatusBarEnabled  = prefs.getBoolean(PREF_SHOW_STATUS_BAR, false)
         darkModeEnabled       = prefs.getBoolean(PREF_DARK_MODE, false)
         webViewBelowStatusBar = prefs.getBoolean(PREF_WEBVIEW_BELOW_STATUS, false)
+        forceInAppEnabled     = prefs.getBoolean(PREF_FORCE_IN_APP, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -474,6 +477,10 @@ class MainActivity : AppCompatActivity() {
                     url.startsWith("https://cdn.pw.live") ||
                     url.startsWith("https://learn.pw.live") -> false
 
+                    // Force-in-app: all http/https URLs load inside the WebView, no dialog, no browser
+                    forceInAppEnabled &&
+                    (url.startsWith("http://") || url.startsWith("https://")) -> false
+
                     // System-level schemes — open directly, no dialog needed
                     url.startsWith("mailto:") || url.startsWith("tel:") ||
                     url.startsWith("whatsapp:") || url.startsWith("intent:") -> {
@@ -756,7 +763,14 @@ class MainActivity : AppCompatActivity() {
                 val newWebView = WebView(this@MainActivity)
                 newWebView.webViewClient = object : WebViewClient() {
                     override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
-                        startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                        val url = request.url.toString()
+                        if (forceInAppEnabled &&
+                            (url.startsWith("http://") || url.startsWith("https://"))) {
+                            // Force-in-app: load in the main WebView instead of external browser
+                            binding.webView.loadUrl(url)
+                        } else {
+                            startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                        }
                         return true
                     }
                 }
@@ -2156,6 +2170,23 @@ class MainActivity : AppCompatActivity() {
                 btnTextColor = cAccent2
             ) {
                 binding.webView.reload()
+            })
+            container.addView(div())
+
+            // Force Open In-App
+            container.addView(toggleRow(
+                icon = "🔗", title = "Force Open In-App",
+                sub  = if (forceInAppEnabled) "All links open inside this app · nothing leaves"
+                       else "External links may open in browser or show dialog",
+                iconColor = if (forceInAppEnabled) cSuccess else cAccent2,
+                checked = forceInAppEnabled
+            ) { isOn ->
+                forceInAppEnabled = isOn
+                prefs.edit().putBoolean(PREF_FORCE_IN_APP, isOn).apply()
+                Toast.makeText(this,
+                    if (isOn) "🔗 All links will open in-app" else "🔗 In-app lock off",
+                    Toast.LENGTH_SHORT).show()
+                binding.root.post { refreshPanelContent() }
             })
             container.addView(div())
 
