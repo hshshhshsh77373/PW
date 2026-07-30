@@ -73,6 +73,10 @@ class MainActivity : AppCompatActivity() {
     private var panelTransY = Float.MIN_VALUE
     private var panelWidth  = 0      // 0 = use default
 
+    // ── Filter chip state ─────────────────────────────────────────────────────
+    private var activeFilterChip = "all"
+    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools")
+
     // ── Live feature flags ────────────────────────────────────────────────────
     private var volumeLocked         = false
     private var keepScreenOnEnabled  = true
@@ -85,6 +89,8 @@ class MainActivity : AppCompatActivity() {
         const val PREF_VOL_LOCK             = "volume_locked"
         const val PREF_KEEP_SCREEN          = "keep_screen_on"
         const val PREF_TEXT_ZOOM            = "text_zoom"
+        const val PREF_CHIP_ORDER           = "chip_order"
+        const val PREF_ACTIVE_CHIP          = "active_chip_filter"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -151,6 +157,17 @@ class MainActivity : AppCompatActivity() {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         volumeLocked        = prefs.getBoolean(PREF_VOL_LOCK, false)
         keepScreenOnEnabled = prefs.getBoolean(PREF_KEEP_SCREEN, true)
+
+        // Load chip order (merge with defaults so new sections always appear)
+        val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
+        if (savedOrder != null) {
+            val defaults = listOf("all", "controls", "display", "downloads", "tools")
+            val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
+            val ordered  = parsed.filter { it in defaults }.toMutableList()
+            defaults.filter { it !in ordered }.forEach { ordered.add(it) }
+            chipOrder = ordered
+        }
+        activeFilterChip = prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all"
 
         // Keep screen on — honour saved preference
         if (keepScreenOnEnabled) {
@@ -756,6 +773,9 @@ class MainActivity : AppCompatActivity() {
         header.addView(closeBtn)
         card.addView(header)
 
+        // ── Filter chip bar (below header) ────────────────────────────────────
+        buildChipBar(card, C_BG, C_ACCENT, C_ACCENT2, C_TEXT, C_SUB, C_DIV)
+
         // ── Drag logic on header ──────────────────────────────────────────────
         var dX = 0f; var dY = 0f
         header.setOnTouchListener { _, ev ->
@@ -857,6 +877,247 @@ class MainActivity : AppCompatActivity() {
             C_TEXT, C_SUB, C_DIV, C_DANGER, C_SUCCESS, C_WARN)
 
         panelWrap.bringToFront()
+    }
+
+    // ── Filter chip bar ───────────────────────────────────────────────────────
+    @SuppressLint("ClickableViewAccessibility")
+    private fun buildChipBar(
+        card: LinearLayout,
+        cBg: Int, cAccent: Int, cAccent2: Int, cText: Int, cSub: Int, cDiv: Int
+    ) {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val dp = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+
+        // thin divider above bar
+        card.addView(View(this).apply {
+            setBackgroundColor(cDiv)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1)
+        })
+
+        val hsv = HorizontalScrollView(this).apply {
+            isHorizontalScrollBarEnabled = false
+            overScrollMode = View.OVER_SCROLL_NEVER
+            setBackgroundColor(Color.parseColor("#1E1B3E"))
+        }
+        val chipRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(10.dp(), 8.dp(), 10.dp(), 8.dp())
+        }
+        hsv.addView(chipRow)
+        card.addView(hsv, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT))
+
+        // thin divider below bar
+        card.addView(View(this).apply {
+            setBackgroundColor(cDiv)
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, 1)
+        })
+
+        val chipLabels = mapOf(
+            "all"       to "All",
+            "controls"  to "Controls",
+            "display"   to "Display",
+            "downloads" to "Downloads",
+            "tools"     to "Tools"
+        )
+
+        fun chipBg(active: Boolean): android.graphics.drawable.Drawable =
+            GradientDrawable().apply {
+                cornerRadius = 20.dp().toFloat()
+                if (active) setColor(cAccent)
+                else {
+                    setColor(Color.argb(25, 255, 255, 255))
+                    setStroke(1, Color.argb(80, 168, 156, 248))
+                }
+            }
+
+        fun buildChipViews() {
+            chipRow.removeAllViews()
+            chipOrder.forEach { id ->
+                val label = chipLabels[id] ?: id
+                val isActive = id == activeFilterChip
+                chipRow.addView(TextView(this).apply {
+                    text = label
+                    textSize = 12f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(if (isActive) Color.WHITE else cSub)
+                    gravity = Gravity.CENTER
+                    background = chipBg(isActive)
+                    val pH = 14.dp(); val pV = 5.dp()
+                    setPadding(pH, pV, pH, pV)
+                    tag = id
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { rightMargin = 8.dp() }
+                })
+            }
+        }
+        buildChipViews()
+
+        fun refreshActiveStates() {
+            for (i in 0 until chipRow.childCount) {
+                val c = chipRow.getChildAt(i) as? TextView ?: continue
+                val id = c.tag as? String ?: continue
+                val active = id == activeFilterChip
+                c.setTextColor(if (active) Color.WHITE else cSub)
+                c.background = chipBg(active)
+            }
+        }
+
+        // ── Touch: click + manual scroll + long-press drag ────────────────────
+        var isDragging      = false
+        var dragFromIdx     = -1
+        var downChipIdx     = -1
+        var touchStartRawX  = 0f
+        var touchStartRawY  = 0f
+        var hsvScrollAtDown = 0
+        val handler         = android.os.Handler(mainLooper)
+        var longPressJob: Runnable? = null
+        var edgeScrollJob: Runnable? = null
+        val touchSlop = android.view.ViewConfiguration.get(this).scaledTouchSlop
+
+        fun stopEdge() { edgeScrollJob?.let { handler.removeCallbacks(it) }; edgeScrollJob = null }
+
+        fun chipIdxAtRawX(rawX: Float): Int {
+            val loc = IntArray(2); chipRow.getLocationOnScreen(loc)
+            val lx = rawX - loc[0] + hsv.scrollX
+            for (i in 0 until chipRow.childCount) {
+                val c = chipRow.getChildAt(i)
+                if (lx >= c.left && lx < c.right) return i
+            }
+            val n = chipRow.childCount
+            return when {
+                n == 0   -> -1
+                lx < chipRow.getChildAt(0).left -> 0
+                lx >= chipRow.getChildAt(n - 1).right -> n - 1
+                else     -> -1
+            }
+        }
+
+        chipRow.setOnTouchListener { _, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    touchStartRawX  = ev.rawX
+                    touchStartRawY  = ev.rawY
+                    hsvScrollAtDown = hsv.scrollX
+                    downChipIdx     = chipIdxAtRawX(ev.rawX)
+                    isDragging      = false
+
+                    longPressJob?.let { handler.removeCallbacks(it) }
+                    if (downChipIdx >= 0) {
+                        longPressJob = Runnable {
+                            isDragging  = true
+                            dragFromIdx = downChipIdx
+                            chipRow.getChildAt(dragFromIdx)
+                                ?.animate()?.scaleX(1.17f)?.scaleY(1.17f)
+                                ?.alpha(0.82f)?.setDuration(130)?.start()
+                            stopEdge()
+                        }
+                        handler.postDelayed(longPressJob!!, 300)
+                    }
+                }
+
+                MotionEvent.ACTION_MOVE -> {
+                    val dxRaw = ev.rawX - touchStartRawX
+                    val dyRaw = ev.rawY - touchStartRawY
+
+                    if (!isDragging) {
+                        if (Math.abs(dxRaw) > touchSlop || Math.abs(dyRaw) > touchSlop)
+                            longPressJob?.let { handler.removeCallbacks(it) }
+                        // manual HSV scroll
+                        val maxSc = (chipRow.width - hsv.width).coerceAtLeast(0)
+                        hsv.scrollTo((hsvScrollAtDown - dxRaw.toInt()).coerceIn(0, maxSc), 0)
+                    } else {
+                        // ── swap chips ────────────────────────────────────────
+                        val overIdx = chipIdxAtRawX(ev.rawX)
+                        if (overIdx >= 0 && overIdx != dragFromIdx) {
+                            val lo = minOf(dragFromIdx, overIdx)
+                            val hi = maxOf(dragFromIdx, overIdx)
+                            val loV = chipRow.getChildAt(lo)
+                            val hiV = chipRow.getChildAt(hi)
+                            chipRow.removeViewAt(hi)
+                            chipRow.removeViewAt(lo)
+                            chipRow.addView(hiV, lo)
+                            chipRow.addView(loV, hi)
+                            // keep lift on dragged chip (now at overIdx)
+                            chipRow.getChildAt(overIdx)
+                                ?.apply { scaleX = 1.17f; scaleY = 1.17f; alpha = 0.82f }
+                            chipRow.getChildAt(dragFromIdx)
+                                ?.apply { scaleX = 1f; scaleY = 1f; alpha = 1f }
+                            dragFromIdx = overIdx
+                            // sync chipOrder
+                            val newOrd = mutableListOf<String>()
+                            for (i in 0 until chipRow.childCount)
+                                (chipRow.getChildAt(i).tag as? String)?.let { newOrd.add(it) }
+                            chipOrder = newOrd
+                        }
+
+                        // ── edge scroll ───────────────────────────────────────
+                        stopEdge()
+                        val loc = IntArray(2); hsv.getLocationOnScreen(loc)
+                        val lx      = ev.rawX - loc[0]
+                        val edge    = 52.dp()
+                        val maxSc2  = (chipRow.width - hsv.width).coerceAtLeast(0)
+                        when {
+                            lx < edge && hsv.scrollX > 0 -> {
+                                val spd = (((edge - lx) / edge) * 10).toInt().coerceAtLeast(2)
+                                edgeScrollJob = object : Runnable {
+                                    override fun run() {
+                                        hsv.scrollBy(-spd, 0)
+                                        if (isDragging && hsv.scrollX > 0) handler.postDelayed(this, 16)
+                                    }
+                                }
+                                handler.post(edgeScrollJob!!)
+                            }
+                            lx > hsv.width - edge && hsv.scrollX < maxSc2 -> {
+                                val spd = (((lx - (hsv.width - edge)) / edge) * 10).toInt().coerceAtLeast(2)
+                                edgeScrollJob = object : Runnable {
+                                    override fun run() {
+                                        hsv.scrollBy(spd, 0)
+                                        if (isDragging && hsv.scrollX < maxSc2) handler.postDelayed(this, 16)
+                                    }
+                                }
+                                handler.post(edgeScrollJob!!)
+                            }
+                        }
+                    }
+                }
+
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    longPressJob?.let { handler.removeCallbacks(it) }
+                    stopEdge()
+
+                    if (isDragging) {
+                        // settle animation
+                        chipRow.getChildAt(dragFromIdx)
+                            ?.animate()?.scaleX(1f)?.scaleY(1f)?.alpha(1f)
+                            ?.setDuration(110)?.start()
+                        isDragging  = false
+                        dragFromIdx = -1
+                        // persist new order
+                        prefs.edit().putString(PREF_CHIP_ORDER, chipOrder.joinToString(",")).apply()
+                    } else if (ev.action == MotionEvent.ACTION_UP) {
+                        val dx = Math.abs(ev.rawX - touchStartRawX)
+                        if (dx < touchSlop && downChipIdx >= 0) {
+                            val id = (chipRow.getChildAt(downChipIdx) as? TextView)
+                                ?.tag as? String
+                            if (id != null) {
+                                activeFilterChip = id
+                                prefs.edit().putString(PREF_ACTIVE_CHIP, id).apply()
+                                refreshActiveStates()
+                                refreshPanelContent()
+                            }
+                        }
+                    }
+                }
+            }
+            true   // chipRow always consumes — manual scroll handles HSV movement
+        }
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -1005,214 +1266,223 @@ class MainActivity : AppCompatActivity() {
             letterSpacing = 0.08f
         }
 
+        val showAll = activeFilterChip == "all"
+        fun showSec(sec: String) = showAll || activeFilterChip == sec
+
         // ═══════════════════════════════════════════════════════════════════════
         // SECTION: Controls
         // ═══════════════════════════════════════════════════════════════════════
-        container.addView(sectionLabel("CONTROLS"))
+        if (showSec("controls")) {
+            container.addView(sectionLabel("CONTROLS"))
 
-        // 1. Volume Lock
-        container.addView(toggleRow(
-            icon = "🔒", title = "Volume Lock",
-            sub  = if (volumeLocked) "Volume is locked — keys disabled" else "Vol keys change volume freely",
-            iconColor = cWarn,
-            checked = volumeLocked
-        ) { isOn ->
-            volumeLocked = isOn
-            prefs.edit().putBoolean(PREF_VOL_LOCK, isOn).apply()
-            Toast.makeText(this,
-                if (isOn) "🔒 Volume locked" else "🔓 Volume unlocked",
-                Toast.LENGTH_SHORT).show()
-        })
-        container.addView(div())
+            // 1. Volume Lock
+            container.addView(toggleRow(
+                icon = "🔒", title = "Volume Lock",
+                sub  = if (volumeLocked) "Volume is locked — keys disabled" else "Vol keys change volume freely",
+                iconColor = cWarn,
+                checked = volumeLocked
+            ) { isOn ->
+                volumeLocked = isOn
+                prefs.edit().putBoolean(PREF_VOL_LOCK, isOn).apply()
+                Toast.makeText(this,
+                    if (isOn) "🔒 Volume locked" else "🔓 Volume unlocked",
+                    Toast.LENGTH_SHORT).show()
+            })
+            container.addView(div())
 
-        // 2. Keep Screen On
-        container.addView(toggleRow(
-            icon = "💡", title = "Keep Screen On",
-            sub  = if (keepScreenOnEnabled) "Screen stays awake" else "Screen dims normally",
-            iconColor = cAccent2,
-            checked = keepScreenOnEnabled
-        ) { isOn ->
-            keepScreenOnEnabled = isOn
-            prefs.edit().putBoolean(PREF_KEEP_SCREEN, isOn).apply()
-            if (isOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-            else       window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
-        })
-        container.addView(div())
+            // 2. Keep Screen On
+            container.addView(toggleRow(
+                icon = "💡", title = "Keep Screen On",
+                sub  = if (keepScreenOnEnabled) "Screen stays awake" else "Screen dims normally",
+                iconColor = cAccent2,
+                checked = keepScreenOnEnabled
+            ) { isOn ->
+                keepScreenOnEnabled = isOn
+                prefs.edit().putBoolean(PREF_KEEP_SCREEN, isOn).apply()
+                if (isOn) window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+                else       window.clearFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
+            })
+            container.addView(div())
 
-        // 3. Pull to Refresh
-        val ptrOn = prefs.getBoolean(PREF_PTR, false)
-        container.addView(toggleRow(
-            icon = "🔄", title = "Pull to Refresh",
-            sub  = "Swipe down to reload page",
-            iconColor = cAccent2, checked = ptrOn
-        ) { isOn ->
-            prefs.edit().putBoolean(PREF_PTR, isOn).apply()
-            binding.swipeRefresh.isEnabled = isOn
-        })
+            // 3. Pull to Refresh
+            val ptrOn = prefs.getBoolean(PREF_PTR, false)
+            container.addView(toggleRow(
+                icon = "🔄", title = "Pull to Refresh",
+                sub  = "Swipe down to reload page",
+                iconColor = cAccent2, checked = ptrOn
+            ) { isOn ->
+                prefs.edit().putBoolean(PREF_PTR, isOn).apply()
+                binding.swipeRefresh.isEnabled = isOn
+            })
+        }
 
         // ═══════════════════════════════════════════════════════════════════════
         // SECTION: Display
         // ═══════════════════════════════════════════════════════════════════════
-        container.addView(sectionLabel("DISPLAY"))
+        if (showSec("display")) {
+            container.addView(sectionLabel("DISPLAY"))
 
-        // 4. Text Zoom
-        val savedZoom = prefs.getInt(PREF_TEXT_ZOOM, 100)
-        val zoomRow = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            setBackgroundColor(cRow)
-            setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
-        }
-        val zoomTopRow = LinearLayout(this).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        zoomTopRow.addView(TextView(this).apply {
-            text = "🔤"
-            textSize = 17f
-            setTextColor(cAccent2)
-            gravity = Gravity.CENTER
-            val sz = 38.dp()
-            layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
-            background = GradientDrawable().apply {
-                shape = GradientDrawable.OVAL
-                setColor(Color.argb(40, Color.red(cAccent2), Color.green(cAccent2), Color.blue(cAccent2)))
-                cornerRadius = 19.dp().toFloat()
+            // 4. Text Zoom
+            val savedZoom = prefs.getInt(PREF_TEXT_ZOOM, 100)
+            val zoomRow = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
             }
-        })
-        val zoomLabel = TextView(this).apply {
-            text = "Text Zoom  $savedZoom%"
-            textSize = 13.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(cText)
-            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
-        }
-        zoomTopRow.addView(zoomLabel)
-        zoomTopRow.addView(TextView(this).apply {
-            text = "Reset"
-            textSize = 11f
-            setTextColor(cAccent2)
-            setPadding(10.dp(), 5.dp(), 10.dp(), 5.dp())
-            background = GradientDrawable().apply {
-                setColor(Color.argb(40, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent)))
-                cornerRadius = 14.dp().toFloat()
+            val zoomTopRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
             }
-            setOnClickListener {
-                binding.webView.settings.textZoom = 100
-                prefs.edit().putInt(PREF_TEXT_ZOOM, 100).apply()
-                zoomLabel.text = "Text Zoom  100%"
-            }
-        })
-        zoomRow.addView(zoomTopRow)
-
-        // Progress 0..75 maps to zoom 75..150 (works on all API levels without .min)
-        val seekBar = SeekBar(this).apply {
-            max = 75
-            progress = (savedZoom - 75).coerceIn(0, 75)
-            progressTintList = android.content.res.ColorStateList.valueOf(cAccent)
-            thumbTintList    = android.content.res.ColorStateList.valueOf(cAccent)
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { topMargin = 8.dp() }
-            setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
-                override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
-                    val zoom = progress + 75
-                    zoomLabel.text = "Text Zoom  $zoom%"
-                    binding.webView.settings.textZoom = zoom
-                    prefs.edit().putInt(PREF_TEXT_ZOOM, zoom).apply()
+            zoomTopRow.addView(TextView(this).apply {
+                text = "🔤"
+                textSize = 17f
+                setTextColor(cAccent2)
+                gravity = Gravity.CENTER
+                val sz = 38.dp()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(40, Color.red(cAccent2), Color.green(cAccent2), Color.blue(cAccent2)))
+                    cornerRadius = 19.dp().toFloat()
                 }
-                override fun onStartTrackingTouch(sb: SeekBar) {}
-                override fun onStopTrackingTouch(sb: SeekBar) {}
             })
+            val zoomLabel = TextView(this).apply {
+                text = "Text Zoom  $savedZoom%"
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            zoomTopRow.addView(zoomLabel)
+            zoomTopRow.addView(TextView(this).apply {
+                text = "Reset"
+                textSize = 11f
+                setTextColor(cAccent2)
+                setPadding(10.dp(), 5.dp(), 10.dp(), 5.dp())
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(40, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent)))
+                    cornerRadius = 14.dp().toFloat()
+                }
+                setOnClickListener {
+                    binding.webView.settings.textZoom = 100
+                    prefs.edit().putInt(PREF_TEXT_ZOOM, 100).apply()
+                    zoomLabel.text = "Text Zoom  100%"
+                }
+            })
+            zoomRow.addView(zoomTopRow)
+
+            // Progress 0..75 maps to zoom 75..150 (works on all API levels without .min)
+            val seekBar = SeekBar(this).apply {
+                max = 75
+                progress = (savedZoom - 75).coerceIn(0, 75)
+                progressTintList = android.content.res.ColorStateList.valueOf(cAccent)
+                thumbTintList    = android.content.res.ColorStateList.valueOf(cAccent)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 8.dp() }
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar, progress: Int, fromUser: Boolean) {
+                        val zoom = progress + 75
+                        zoomLabel.text = "Text Zoom  $zoom%"
+                        binding.webView.settings.textZoom = zoom
+                        prefs.edit().putInt(PREF_TEXT_ZOOM, zoom).apply()
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar) {}
+                    override fun onStopTrackingTouch(sb: SeekBar) {}
+                })
+            }
+            zoomRow.addView(seekBar)
+            container.addView(zoomRow)
         }
-        zoomRow.addView(seekBar)
-        container.addView(zoomRow)
 
         // ═══════════════════════════════════════════════════════════════════════
         // SECTION: Downloads
         // ═══════════════════════════════════════════════════════════════════════
-        container.addView(sectionLabel("DOWNLOADS"))
+        if (showSec("downloads")) {
+            container.addView(sectionLabel("DOWNLOADS"))
 
-        // 5. Download Location
-        val savedUri = prefs.getString(PREF_DOWNLOAD_URI, null)
-        val folderName = if (savedUri != null) friendlyFolderName(Uri.parse(savedUri))
-                         else "Downloads (default)"
-        container.addView(actionRow(
-            icon = "📁", title = "Download Folder",
-            sub  = folderName,
-            iconColor = cAccent2,
-            btnLabel = "Change", btnColor = cAccent
-        ) {
-            folderPickerLauncher.launch(null)
-            // Panel stays open — content refreshed after pick via refreshPanelContent()
-        })
-        container.addView(div())
-
-        // 6. Reset download folder (only if custom folder is set)
-        if (savedUri != null) {
+            // 5. Download Location
+            val savedUri = prefs.getString(PREF_DOWNLOAD_URI, null)
+            val folderName = if (savedUri != null) friendlyFolderName(Uri.parse(savedUri))
+                             else "Downloads (default)"
             container.addView(actionRow(
-                icon = "↩", title = "Reset Download Folder",
-                sub  = "Back to default Downloads",
-                iconColor = cDanger,
-                btnLabel = "Reset", btnColor = Color.argb(40, 255, 107, 107),
-                btnTextColor = cDanger
+                icon = "📁", title = "Download Folder",
+                sub  = folderName,
+                iconColor = cAccent2,
+                btnLabel = "Change", btnColor = cAccent
             ) {
-                prefs.edit().remove(PREF_DOWNLOAD_URI).apply()
-                Toast.makeText(this, "Reset to default Downloads", Toast.LENGTH_SHORT).show()
-                refreshPanelContent()
+                folderPickerLauncher.launch(null)
             })
             container.addView(div())
+
+            // 6. Reset download folder (only if custom folder is set)
+            if (savedUri != null) {
+                container.addView(actionRow(
+                    icon = "↩", title = "Reset Download Folder",
+                    sub  = "Back to default Downloads",
+                    iconColor = cDanger,
+                    btnLabel = "Reset", btnColor = Color.argb(40, 255, 107, 107),
+                    btnTextColor = cDanger
+                ) {
+                    prefs.edit().remove(PREF_DOWNLOAD_URI).apply()
+                    Toast.makeText(this, "Reset to default Downloads", Toast.LENGTH_SHORT).show()
+                    refreshPanelContent()
+                })
+                container.addView(div())
+            }
         }
 
         // ═══════════════════════════════════════════════════════════════════════
         // SECTION: Tools
         // ═══════════════════════════════════════════════════════════════════════
-        container.addView(sectionLabel("TOOLS"))
+        if (showSec("tools")) {
+            container.addView(sectionLabel("TOOLS"))
 
-        // 7. Go Home
-        container.addView(actionRow(
-            icon = "🏠", title = "Go Home",
-            sub  = "Navigate to pw.live homepage",
-            iconColor = cSuccess,
-            btnLabel = "→ Go", btnColor = Color.argb(60, 74, 222, 128),
-            btnTextColor = cSuccess
-        ) {
-            binding.webView.loadUrl(HOME_URL)
-            // Keep panel open
-        })
-        container.addView(div())
+            // 7. Go Home
+            container.addView(actionRow(
+                icon = "🏠", title = "Go Home",
+                sub  = "Navigate to pw.live homepage",
+                iconColor = cSuccess,
+                btnLabel = "→ Go", btnColor = Color.argb(60, 74, 222, 128),
+                btnTextColor = cSuccess
+            ) {
+                binding.webView.loadUrl(HOME_URL)
+            })
+            container.addView(div())
 
-        // 8. Clear Cache
-        container.addView(actionRow(
-            icon = "🗑", title = "Clear Cache",
-            sub  = "Free up storage, reload fresh",
-            iconColor = cWarn,
-            btnLabel = "Clear", btnColor = Color.argb(50, 251, 191, 36),
-            btnTextColor = cWarn
-        ) {
-            AlertDialog.Builder(this)
-                .setTitle("Clear Cache?")
-                .setMessage("This will clear the WebView cache. The page will reload fresh.")
-                .setPositiveButton("Clear") { _, _ ->
-                    binding.webView.clearCache(true)
-                    WebStorage.getInstance().deleteAllData()
-                    CookieManager.getInstance().removeAllCookies(null)
-                    Toast.makeText(this, "Cache cleared ✓", Toast.LENGTH_SHORT).show()
-                }
-                .setNegativeButton("Cancel", null)
-                .show()
-        })
-        container.addView(div())
+            // 8. Clear Cache
+            container.addView(actionRow(
+                icon = "🗑", title = "Clear Cache",
+                sub  = "Free up storage, reload fresh",
+                iconColor = cWarn,
+                btnLabel = "Clear", btnColor = Color.argb(50, 251, 191, 36),
+                btnTextColor = cWarn
+            ) {
+                AlertDialog.Builder(this)
+                    .setTitle("Clear Cache?")
+                    .setMessage("This will clear the WebView cache. The page will reload fresh.")
+                    .setPositiveButton("Clear") { _, _ ->
+                        binding.webView.clearCache(true)
+                        WebStorage.getInstance().deleteAllData()
+                        CookieManager.getInstance().removeAllCookies(null)
+                        Toast.makeText(this, "Cache cleared ✓", Toast.LENGTH_SHORT).show()
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            })
+            container.addView(div())
 
-        // 9. Reload Page
-        container.addView(actionRow(
-            icon = "⟳", title = "Reload Page",
-            sub  = "Hard refresh current page",
-            iconColor = cAccent2,
-            btnLabel = "Reload", btnColor = Color.argb(50, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent)),
-            btnTextColor = cAccent2
-        ) {
-            binding.webView.reload()
-        })
+            // 9. Reload Page
+            container.addView(actionRow(
+                icon = "⟳", title = "Reload Page",
+                sub  = "Hard refresh current page",
+                iconColor = cAccent2,
+                btnLabel = "Reload", btnColor = Color.argb(50, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent)),
+                btnTextColor = cAccent2
+            ) {
+                binding.webView.reload()
+            })
+        }
 
         // Bottom padding
         container.addView(View(this).apply {
