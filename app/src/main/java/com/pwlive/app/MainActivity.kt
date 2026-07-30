@@ -374,6 +374,11 @@ class MainActivity : AppCompatActivity() {
             android.R.color.holo_blue_bright,
             android.R.color.holo_orange_light
         )
+        // Only allow pull-to-refresh when WebView is scrolled all the way to the top.
+        // Without this, any downward swipe mid-page triggers a refresh instead of scrolling.
+        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
+            binding.webView.scrollY > 0
+        }
     }
 
     private fun showNoInternetPage(view: WebView) {
