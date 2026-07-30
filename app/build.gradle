@@ -13,31 +13,27 @@ android {
         targetSdk 34
         versionCode 1
         versionName "1.0.0"
-
         testInstrumentationRunner "androidx.test.runner.AndroidJUnitRunner"
-    }
-
-    buildTypes {
-        debug {
-            applicationIdSuffix ".debug"
-            debuggable true
-        }
-        release {
-            minifyEnabled false
-            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
-            // Signing config for release (uses environment variables set in GitHub Actions)
-            if (System.getenv("KEYSTORE_FILE") != null) {
-                signingConfig signingConfigs.release
-            }
-        }
     }
 
     signingConfigs {
         release {
-            storeFile file(System.getenv("KEYSTORE_FILE") ?: "keystore.jks")
-            storePassword System.getenv("KEYSTORE_PASSWORD") ?: ""
-            keyAlias System.getenv("KEY_ALIAS") ?: ""
-            keyPassword System.getenv("KEY_PASSWORD") ?: ""
+            // Keystore is decoded from base64 in CI and placed at this path
+            storeFile file(System.getenv("KEYSTORE_FILE") ?: "${rootDir}/keystore/my-release-key.jks")
+            storePassword System.getenv("KEYSTORE_PASSWORD") ?: "Sh@090609"
+            keyAlias System.getenv("KEY_ALIAS") ?: "my-key"
+            keyPassword System.getenv("KEY_PASSWORD") ?: "Sh@090609"
+        }
+    }
+
+    buildTypes {
+        release {
+            minifyEnabled false
+            signingConfig signingConfigs.release
+            proguardFiles getDefaultProguardFile('proguard-android-optimize.txt'), 'proguard-rules.pro'
+        }
+        debug {
+            signingConfig signingConfigs.release
         }
     }
 
@@ -52,6 +48,12 @@ android {
 
     buildFeatures {
         viewBinding true
+    }
+
+    packagingOptions {
+        resources {
+            excludes += ['/META-INF/{AL2.0,LGPL2.1}']
+        }
     }
 }
 

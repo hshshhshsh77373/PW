@@ -38,14 +38,15 @@ jobs:
         with:
           python-version: '3.11'
 
-      - name: Install Pillow
+      - name: Install Pillow + requests
         run: pip install Pillow requests
 
       - name: Fetch & generate app icons
         run: |
           python3 << 'PYEOF'
-          import os, io, struct, zlib
+          import os, io
           from PIL import Image, ImageDraw, ImageFont
+          import requests
 
           densities = {
               'mipmap-mdpi':    48,
@@ -56,16 +57,12 @@ jobs:
           }
 
           icon_img = None
-
-          # Try to fetch PW.live favicon
-          import requests
           urls = [
               'https://www.pw.live/favicon.ico',
               'https://www.pw.live/apple-touch-icon.png',
               'https://www.pw.live/favicon-192.png',
               'https://www.pw.live/logo192.png',
               'https://cdn.pw.live/favicon.ico',
-              'https://www.pw.live/favicon.png',
           ]
           for url in urls:
               try:
@@ -73,20 +70,17 @@ jobs:
                   if r.status_code == 200 and len(r.content) > 100:
                       img = Image.open(io.BytesIO(r.content)).convert('RGBA')
                       icon_img = img.resize((512, 512), Image.LANCZOS)
-                      print(f'✅ Got real icon from {url} ({img.size})')
+                      print(f'Got real icon from {url}')
                       break
               except Exception as e:
-                  print(f'  Skip {url}: {e}')
+                  print(f'Skip {url}: {e}')
 
           if icon_img is None:
-              print('⚠️  Generating PW fallback icon with Pillow')
-              # Create a 512x512 purple circle with "PW" text
+              print('Generating PW fallback icon')
               size = 512
               img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
               draw = ImageDraw.Draw(img)
-              # Purple background circle
               draw.ellipse([0, 0, size-1, size-1], fill=(91, 79, 207, 255))
-              # White "PW" text
               try:
                   font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 200)
               except:
@@ -97,39 +91,83 @@ jobs:
               y = (size - th) // 2 - bbox[1]
               draw.text((x, y), 'PW', font=font, fill=(255, 255, 255, 255))
               icon_img = img
-              print('✅ Fallback PW icon created')
 
           res_base = 'app/src/main/res'
           for density, px in densities.items():
               out_dir = os.path.join(res_base, density)
               os.makedirs(out_dir, exist_ok=True)
-
-              # Square icon
-              square = icon_img.resize((px, px), Image.LANCZOS)
-              bg = Image.new('RGBA', (px, px), (91, 79, 207, 255))
-              bg.paste(square, mask=square.split()[3] if square.mode == 'RGBA' else None)
-              bg.convert('RGB').save(os.path.join(out_dir, 'ic_launcher.png'), 'PNG', optimize=True)
-
-              # Round icon (circular crop)
+              sq = icon_img.resize((px, px), Image.LANCZOS)
+              bg = Image.new('RGB', (px, px), (91, 79, 207))
+              if sq.mode == 'RGBA':
+                  bg.paste(sq, mask=sq.split()[3])
+              else:
+                  bg.paste(sq)
+              bg.save(os.path.join(out_dir, 'ic_launcher.png'), 'PNG')
               mask = Image.new('L', (px, px), 0)
-              d = ImageDraw.Draw(mask)
-              d.ellipse([0, 0, px-1, px-1], fill=255)
-              rounded = Image.new('RGBA', (px, px), (0, 0, 0, 0))
-              sq_rgba = square.convert('RGBA')
-              rounded.paste(sq_rgba, mask=mask)
-              bg_round = Image.new('RGBA', (px, px), (91, 79, 207, 255))
-              bg_round.paste(rounded, mask=rounded.split()[3])
-              bg_round.convert('RGB').save(os.path.join(out_dir, 'ic_launcher_round.png'), 'PNG', optimize=True)
-
-              print(f'  ✅ {density}: {px}x{px}px')
-
-          print('🎉 All icons generated!')
+              ImageDraw.Draw(mask).ellipse([0, 0, px-1, px-1], fill=255)
+              rounded = Image.new('RGB', (px, px), (91, 79, 207))
+              rounded.paste(bg, mask=mask)
+              rounded.save(os.path.join(out_dir, 'ic_launcher_round.png'), 'PNG')
+              print(f'{density}: {px}x{px}px done')
+          print('All icons ready!')
           PYEOF
+
+      - name: Restore keystore from hardcoded base64
+        run: |
+          mkdir -p keystore
+          cat << 'EOF' | base64 -d > keystore/my-release-key.jks
+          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
+          EOF
+          echo "Keystore restored ($(wc -c < keystore/my-release-key.jks) bytes)"
 
       - name: Grant execute permission / generate Gradle wrapper
         run: |
           if [ ! -f gradlew ]; then
-            echo "Generating Gradle wrapper..."
             gradle wrapper --gradle-version 8.7
           fi
           chmod +x gradlew
@@ -144,15 +182,20 @@ jobs:
           restore-keys: |
             ${{ runner.os }}-gradle-
 
-      - name: Build Debug APK
-        run: ./gradlew assembleDebug --no-daemon --stacktrace
+      - name: Build Signed Release APK
+        env:
+          KEYSTORE_FILE: ${{ github.workspace }}/keystore/my-release-key.jks
+          KEYSTORE_PASSWORD: "Sh@090609"
+          KEY_ALIAS: "my-key"
+          KEY_PASSWORD: "Sh@090609"
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
 
       - name: Rename & stage APK
         run: |
           mkdir -p output
           DATE=$(date +'%Y%m%d-%H%M')
-          APK_NAME="PW-Live-v${{ github.run_number }}-${DATE}.apk"
-          cp app/build/outputs/apk/debug/app-debug.apk "output/${APK_NAME}"
+          APK_NAME="PW-Live-v${{ github.run_number }}-${DATE}-signed.apk"
+          cp app/build/outputs/apk/release/app-release.apk "output/${APK_NAME}"
           echo "APK_NAME=${APK_NAME}" >> $GITHUB_ENV
           ls -lh output/
 
@@ -172,24 +215,24 @@ jobs:
           body: |
             ## 📱 PW Live Android App — v${{ github.run_number }}
 
-            **Download the APK below and install it directly on your phone.**
+            **Signed release APK — ready to install directly.**
 
             ### How to install
-            1. Tap the `.apk` file to download it
+            1. Tap the `.apk` file below to download it
             2. On your phone: **Settings → Security → Install unknown apps** → enable for your browser/Files app
             3. Open the downloaded `.apk` → tap **Install**
 
             ### What works
-            - 🌐 Full-screen pw.live experience (no browser bar)
-            - ⬇️ Downloads work — PDFs, notes, videos save to your phone
-            - ⬆️ File uploads work — pick from gallery or take photo
+            - 🌐 Full-screen pw.live (no browser bar, edge-to-edge)
+            - ⬇️ Downloads — PDFs, notes, videos save to your phone
+            - ⬆️ File uploads — gallery picker + camera
             - 🔗 External links open in your default browser
-            - 📹 Camera & microphone — live classes work
-            - 📍 Location, notifications, all permissions pre-requested
+            - 📹 Camera & microphone for live classes
+            - 📍 Location, notifications, all permissions
             - 🎥 Fullscreen video player
-            - 🔄 Pull down to refresh
+            - 🔄 Pull-to-refresh
 
-            > Build #${{ github.run_number }} · Triggered by push to `main`
+            > Build #${{ github.run_number }} · Signed release APK
           files: output/*.apk
           draft: false
           prerelease: false
