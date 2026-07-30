@@ -6,7 +6,7 @@ import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
@@ -101,6 +101,9 @@ fun MonitorScreen(
                     }
                 },
                 actions = {
+                    IconButton(onClick = { buildVm.refreshBuild(buildId) }) {
+                        Icon(Icons.Filled.Refresh, "Refresh", tint = OnSurfaceVariant)
+                    }
                     if (runUrl.isNotEmpty()) {
                         IconButton(onClick = {
                             context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(runUrl)))
@@ -512,7 +515,7 @@ private fun LogViewer(logs: List<com.appforge.builder.viewmodel.LogLine>) {
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                items(logs, key = { "${it.hashCode()}_${it.text.take(20)}" }) { line ->
+                itemsIndexed(logs, key = { index, _ -> index }) { _, line ->
                     Text(
                         text = line.text,
                         style = TextStyle(

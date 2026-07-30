@@ -307,6 +307,54 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
     // ─── Resume Build Monitoring ──────────────────────────────────────────────
 
+    fun refreshBuild(buildId: Long) {
+        monitorJob?.cancel()
+        monitorJob = null
+        viewModelScope.launch {
+            val record = buildDao.getBuildById(buildId) ?: return@launch
+            when (record.status) {
+                BuildStatus.BUILDING -> {
+                    val runId = record.runId ?: return@launch
+                    val (owner, repo) = record.repo.split("/", limit = 2).map { it.trim() }
+                    _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
+                    startMonitoring(buildId, runId, owner, repo, record.branch)
+                }
+                BuildStatus.SUCCESS -> {
+                    val monitor = MonitorState(
+                        buildId = buildId,
+                        runId = record.runId ?: 0L,
+                        runUrl = record.runUrl ?: "",
+                        runNumber = record.runNumber ?: 0,
+                        jobs = emptyList(),
+                        logs = parseSavedLogs(record.lastLogs),
+                        startedAt = record.createdAt,
+                        elapsedMs = record.elapsedMs,
+                        apkUrl = record.apkUrl,
+                        releaseUrl = record.releaseUrl
+                    )
+                    _uiState.update { it.copy(phase = BuildPhase.Complete(buildId), monitorState = monitor) }
+                }
+                BuildStatus.FAILURE, BuildStatus.CANCELLED -> {
+                    val monitor = MonitorState(
+                        buildId = buildId,
+                        runId = record.runId ?: 0L,
+                        runUrl = record.runUrl ?: "",
+                        runNumber = record.runNumber ?: 0,
+                        jobs = emptyList(),
+                        logs = parseSavedLogs(record.lastLogs),
+                        startedAt = record.createdAt,
+                        elapsedMs = record.elapsedMs
+                    )
+                    _uiState.update { it.copy(
+                        phase = BuildPhase.Failed(record.errorMessage ?: "Build ${record.status.name.lowercase()}"),
+                        monitorState = monitor
+                    )}
+                }
+                else -> {}
+            }
+        }
+    }
+
     fun attachBuild(buildId: Long) {
         viewModelScope.launch {
             val record = buildDao.getBuildById(buildId) ?: return@launch
