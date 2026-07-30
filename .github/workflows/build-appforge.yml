@@ -1,0 +1,112 @@
+name: Build AppForge Android App
+
+on:
+  push:
+    branches: [ main ]
+    paths:
+      - 'android-builder/**'
+      - '.github/workflows/build-appforge.yml'
+  workflow_dispatch:
+    inputs:
+      release:
+        description: 'Create a release'
+        required: false
+        default: 'true'
+        type: boolean
+
+permissions:
+  contents: write
+  actions: read
+
+jobs:
+  build:
+    name: Build & Sign AppForge APK
+    runs-on: ubuntu-latest
+
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Set up JDK 17
+        uses: actions/setup-java@v4
+        with:
+          java-version: '17'
+          distribution: 'temurin'
+
+      - name: Setup Gradle
+        uses: gradle/actions/setup-gradle@v3
+        with:
+          gradle-version: "8.7"
+
+      - name: Generate Gradle Wrapper
+        working-directory: android-builder
+        run: |
+          gradle wrapper --gradle-version 8.7 --distribution-type bin
+          chmod +x gradlew
+
+      - name: Cache Gradle packages
+        uses: actions/cache@v4
+        with:
+          path: |
+            ~/.gradle/caches
+            ~/.gradle/wrapper
+          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          restore-keys: |
+            ${{ runner.os }}-gradle-
+
+      - name: Decode Keystore
+        run: |
+          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android-builder/app/keystore.jks
+        env:
+          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+
+      - name: Get Date
+        id: date
+        run: echo "date=$(date +'%Y%m%d')" >> $GITHUB_OUTPUT
+
+      - name: Build Release APK
+        working-directory: android-builder
+        run: ./gradlew assembleRelease --no-daemon --stacktrace
+        env:
+          KEYSTORE_PATH: ${{ github.workspace }}/android-builder/app/keystore.jks
+          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
+          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
+          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+
+      - name: Copy and Rename APK
+        run: |
+          mkdir -p output
+          cp android-builder/app/build/outputs/apk/release/*.apk \
+            output/AppForge-v${{ github.run_number }}-${{ steps.date.outputs.date }}-signed.apk
+
+      - name: Upload APK Artifact
+        uses: actions/upload-artifact@v4
+        with:
+          name: AppForge-APK-${{ github.run_number }}
+          path: output/*.apk
+          retention-days: 30
+
+      - name: Create GitHub Release
+        if: github.ref == 'refs/heads/main' || github.event.inputs.release == 'true'
+        uses: softprops/action-gh-release@v2
+        with:
+          tag_name: v${{ github.run_number }}
+          name: "AppForge v${{ github.run_number }} — ${{ steps.date.outputs.date }}"
+          body: |
+            ## AppForge v${{ github.run_number }}
+
+            Native Android APK builder — build Android WebView APKs directly from your device.
+
+            ### What's in this release
+            - Build APKs from any website URL
+            - Real-time build monitoring with full logs
+            - Persistent build history
+            - Premium Material 3 dark UI
+
+            ### Installation
+            1. Download the APK below
+            2. Enable **Install from unknown sources** for your browser/Files app
+            3. Open the downloaded APK and tap Install
+          files: output/*.apk
+          draft: false
+          prerelease: false

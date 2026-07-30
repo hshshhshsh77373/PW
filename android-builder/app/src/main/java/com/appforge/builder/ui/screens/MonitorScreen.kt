@@ -1,0 +1,411 @@
+package com.appforge.builder.ui.screens
+
+import android.content.Intent
+import android.net.Uri
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.TextStyle
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.appforge.builder.github.WorkflowJob
+import com.appforge.builder.ui.components.*
+import com.appforge.builder.ui.theme.*
+import com.appforge.builder.viewmodel.BuildPhase
+import com.appforge.builder.viewmodel.BuildViewModel
+import kotlinx.coroutines.delay
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun MonitorScreen(
+    buildVm: BuildViewModel,
+    buildId: Long,
+    onBack: () -> Unit,
+    onNewBuild: () -> Unit
+) {
+    val uiState by buildVm.uiState.collectAsStateWithLifecycle()
+    val phase = uiState.phase
+    val monitorState = uiState.monitorState
+    val context = LocalContext.current
+
+    // Attach to this build on first composition
+    LaunchedEffect(buildId) { buildVm.attachBuild(buildId) }
+
+    // Live elapsed timer while building
+    var displayedElapsed by remember { mutableLongStateOf(monitorState?.elapsedMs ?: 0L) }
+    LaunchedEffect(phase, monitorState?.startedAt) {
+        if (phase is BuildPhase.Building) {
+            val started = monitorState?.startedAt ?: System.currentTimeMillis()
+            while (true) {
+                displayedElapsed = System.currentTimeMillis() - started
+                delay(1000)
+            }
+        } else {
+            displayedElapsed = monitorState?.elapsedMs ?: 0L
+        }
+    }
+
+    val runUrl = monitorState?.runUrl ?: ""
+    val runNumber = monitorState?.runNumber ?: 0
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = {
+                    Column {
+                        Text(
+                            if (runNumber > 0) "Build #$runNumber" else "Building…",
+                            fontWeight = FontWeight.SemiBold,
+                            color = OnBackground
+                        )
+                        if (displayedElapsed > 0) {
+                            ElapsedTimeText(displayedElapsed, color = OnSurfaceVariant)
+                        }
+                    }
+                },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, "Back", tint = OnSurfaceVariant)
+                    }
+                },
+                actions = {
+                    if (runUrl.isNotEmpty()) {
+                        IconButton(onClick = {
+                            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(runUrl)))
+                        }) {
+                            Icon(Icons.Outlined.OpenInBrowser, "Open in GitHub", tint = OnSurfaceVariant)
+                        }
+                    }
+                    // Status chip in top bar
+                    when (phase) {
+                        is BuildPhase.Building -> StatusChip("Building", Blue400, spinning = true)
+                        is BuildPhase.Complete -> StatusChip("Success", Green400)
+                        is BuildPhase.Failed   -> StatusChip("Failed", Red400)
+                        else -> {}
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Background)
+            )
+        },
+        containerColor = Background
+    ) { padding ->
+        LazyColumn(
+            modifier = Modifier.fillMaxSize().padding(padding),
+            contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            // Success card
+            if (phase is BuildPhase.Complete) {
+                item { CompleteCard(monitorState = monitorState, context = context) }
+            }
+
+            // Failed card
+            if (phase is BuildPhase.Failed) {
+                item { FailedCard(message = phase.message, runUrl = runUrl, context = context, onNewBuild = onNewBuild) }
+            }
+
+            // Jobs section
+            val jobs = monitorState?.jobs ?: emptyList()
+            if (jobs.isNotEmpty()) {
+                item {
+                    SectionHeader(title = "Build Jobs")
+                }
+                items(jobs, key = { it.id }) { job ->
+                    JobCard(job = job)
+                }
+            } else if (phase is BuildPhase.Building) {
+                item {
+                    Surface(shape = RoundedCornerShape(12.dp), color = SurfaceVariant) {
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(16.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Violet600)
+                            Spacer(Modifier.width(12.dp))
+                            Text("Waiting for GitHub Actions to start…", style = MaterialTheme.typography.bodyMedium, color = OnSurfaceVariant)
+                        }
+                    }
+                }
+            }
+
+            // Log viewer
+            val logs = monitorState?.logs ?: emptyList()
+            if (logs.isNotEmpty()) {
+                item { LogViewer(logs = logs) }
+            }
+
+            item { Spacer(Modifier.height(24.dp)) }
+        }
+    }
+}
+
+@Composable
+private fun StatusChip(label: String, color: Color, spinning: Boolean = false) {
+    Surface(
+        shape = RoundedCornerShape(20.dp),
+        color = color.copy(alpha = 0.15f),
+        modifier = Modifier.padding(end = 8.dp)
+    ) {
+        Row(
+            modifier = Modifier.padding(horizontal = 10.dp, vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(4.dp)
+        ) {
+            if (spinning) {
+                CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 1.5.dp)
+            } else {
+                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+            }
+            Text(label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Medium)
+        }
+    }
+}
+
+@Composable
+private fun CompleteCard(monitorState: com.appforge.builder.viewmodel.MonitorState?, context: android.content.Context) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Green400.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, Green400.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.CheckCircle, null, tint = Green400, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Build Successful!", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Green400)
+                Spacer(Modifier.weight(1f))
+                if ((monitorState?.elapsedMs ?: 0) > 0) {
+                    ElapsedTimeText(monitorState!!.elapsedMs, color = Subtle)
+                }
+            }
+
+            val apkUrl = monitorState?.apkUrl
+            val releaseUrl = monitorState?.releaseUrl
+
+            if (apkUrl != null) {
+                Button(
+                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) },
+                    modifier = Modifier.fillMaxWidth().height(52.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Green400.copy(alpha = 0.2f), contentColor = Green400)
+                ) {
+                    Icon(Icons.Filled.Download, null, modifier = Modifier.size(18.dp))
+                    Spacer(Modifier.width(8.dp))
+                    Text("Download APK", fontWeight = FontWeight.SemiBold)
+                }
+            }
+
+            if (releaseUrl != null) {
+                OutlinedButton(
+                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(releaseUrl))) },
+                    modifier = Modifier.fillMaxWidth().height(44.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    border = BorderStroke(1.dp, SurfaceBright),
+                    colors = ButtonDefaults.outlinedButtonColors(contentColor = OnSurfaceVariant)
+                ) {
+                    Icon(Icons.Outlined.OpenInNew, null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("View Release", style = MaterialTheme.typography.bodySmall)
+                }
+            }
+
+            if (apkUrl == null) {
+                Text(
+                    "APK is available in the GitHub release.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnSurfaceVariant
+                )
+            }
+        }
+    }
+}
+
+@Composable
+private fun FailedCard(message: String, runUrl: String, context: android.content.Context, onNewBuild: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Red500.copy(alpha = 0.08f),
+        border = BorderStroke(1.dp, Red500.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Cancel, null, tint = Red400, modifier = Modifier.size(22.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Build Failed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Red400)
+            }
+            Text(message, style = MaterialTheme.typography.bodySmall, color = Red400.copy(alpha = 0.8f))
+            Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                if (runUrl.isNotEmpty()) {
+                    OutlinedButton(
+                        onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(runUrl))) },
+                        modifier = Modifier.weight(1f),
+                        border = BorderStroke(1.dp, Red400.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Red400)
+                    ) {
+                        Icon(Icons.Outlined.OpenInBrowser, null, modifier = Modifier.size(14.dp))
+                        Spacer(Modifier.width(4.dp))
+                        Text("View Logs", style = MaterialTheme.typography.labelMedium)
+                    }
+                }
+                Button(
+                    onClick = onNewBuild,
+                    modifier = Modifier.weight(1f),
+                    colors = ButtonDefaults.buttonColors(containerColor = SurfaceVariant, contentColor = OnSurfaceVariant)
+                ) {
+                    Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text("New Build", style = MaterialTheme.typography.labelMedium)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JobCard(job: WorkflowJob) {
+    var expanded by remember { mutableStateOf(true) }
+
+    Surface(
+        shape = RoundedCornerShape(12.dp),
+        color = SurfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            // Job header
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable { expanded = !expanded }
+                    .padding(14.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                JobStatusIcon(job.status, job.conclusion)
+                Spacer(Modifier.width(10.dp))
+                Text(
+                    job.name,
+                    style = MaterialTheme.typography.bodyMedium,
+                    fontWeight = FontWeight.Medium,
+                    color = OnSurface,
+                    modifier = Modifier.weight(1f),
+                    maxLines = 1,
+                    overflow = TextOverflow.Ellipsis
+                )
+                Icon(
+                    if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
+                    null, tint = Subtle, modifier = Modifier.size(18.dp)
+                )
+            }
+
+            // Steps
+            AnimatedVisibility(expanded && job.steps.isNotEmpty()) {
+                Column(modifier = Modifier.padding(start = 40.dp, end = 14.dp, bottom = 12.dp)) {
+                    job.steps.forEach { step ->
+                        Row(
+                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+                            verticalAlignment = Alignment.CenterVertically
+                        ) {
+                            JobStatusIcon(step.status, step.conclusion, size = 14)
+                            Spacer(Modifier.width(8.dp))
+                            Text(
+                                step.name,
+                                style = MaterialTheme.typography.bodySmall,
+                                color = if (step.status == "in_progress") OnSurface else OnSurfaceVariant,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun JobStatusIcon(status: String, conclusion: String?, size: Int = 16) {
+    val (icon, color) = when {
+        conclusion == "success"                          -> Icons.Filled.CheckCircle to Green400
+        conclusion == "failure" || conclusion == "cancelled" -> Icons.Filled.Cancel to Red400
+        status == "in_progress"                          -> null to Blue400
+        else                                             -> Icons.Outlined.RadioButtonUnchecked to Subtle
+    }
+    if (icon != null) {
+        Icon(icon, null, tint = color, modifier = Modifier.size(size.dp))
+    } else {
+        CircularProgressIndicator(Modifier.size(size.dp), color = color, strokeWidth = 1.5.dp)
+    }
+}
+
+@Composable
+private fun LogViewer(logs: List<com.appforge.builder.viewmodel.LogLine>) {
+    val listState = rememberLazyListState()
+
+    // Auto-scroll to bottom on new logs
+    LaunchedEffect(logs.size) {
+        if (logs.isNotEmpty()) {
+            listState.scrollToItem(logs.size - 1)
+        }
+    }
+
+    Column {
+        SectionHeader(
+            title = "Build Logs",
+            action = {
+                Text(
+                    "${logs.size} lines",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Subtle
+                )
+            }
+        )
+        Spacer(Modifier.height(8.dp))
+        Surface(
+            shape = RoundedCornerShape(12.dp),
+            color = Color(0xFF050A14),
+            border = BorderStroke(1.dp, SurfaceVariant),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            LazyColumn(
+                state = listState,
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .heightIn(min = 120.dp, max = 320.dp)
+                    .padding(12.dp),
+                verticalArrangement = Arrangement.spacedBy(1.dp)
+            ) {
+                items(logs, key = { it.hashCode() }) { line ->
+                    Text(
+                        text = line.text,
+                        style = TextStyle(
+                            fontFamily = FontFamily.Monospace,
+                            fontSize = 11.sp,
+                            lineHeight = 16.sp,
+                            color = logLineColor(line.type)
+                        )
+                    )
+                }
+            }
+        }
+    }
+}

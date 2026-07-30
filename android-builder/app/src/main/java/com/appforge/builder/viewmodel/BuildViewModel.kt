@@ -1,0 +1,514 @@
+package com.appforge.builder.viewmodel
+
+import android.app.Application
+import android.graphics.Bitmap
+import android.util.Base64
+import android.util.Log
+import androidx.lifecycle.AndroidViewModel
+import androidx.lifecycle.viewModelScope
+import com.appforge.builder.data.db.AppDatabase
+import com.appforge.builder.data.db.BuildRecord
+import com.appforge.builder.data.db.BuildStatus
+import com.appforge.builder.data.prefs.PrefsStore
+import com.appforge.builder.github.GitHubClient
+import com.appforge.builder.github.TreeEntry
+import com.appforge.builder.github.WorkflowJob
+import com.appforge.builder.util.IconUtils
+import com.appforge.builder.util.PatchUtils
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.MutableStateFlow
+import kotlinx.coroutines.flow.StateFlow
+import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.update
+import kotlinx.coroutines.launch
+import java.io.ByteArrayOutputStream
+import java.net.URL
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
+
+// ─── State ───────────────────────────────────────────────────────────────────
+
+data class FormState(
+    val homeUrl: String = "https://sciencelesson.in/",
+    val appName: String = "PW",
+    val repo: String = "neet-ctrl/PW",
+    val branch: String = "build/sciencelesson",
+    val appId: String = "com.sciencelesson.app",
+    val urlEdited: Boolean = false,
+    val branchEdited: Boolean = false,
+    val appIdEdited: Boolean = false
+)
+
+sealed class BuildPhase {
+    object Idle : BuildPhase()
+    object LoadingFavicon : BuildPhase()
+    object Preview : BuildPhase()
+    data class Applying(val step: Int, val stepName: String, val progress: Float) : BuildPhase()
+    data class Building(val buildId: Long) : BuildPhase()
+    data class Complete(val buildId: Long) : BuildPhase()
+    data class Failed(val message: String) : BuildPhase()
+}
+
+data class LogLine(val text: String, val type: LogLineType)
+enum class LogLineType { NORMAL, ERROR, WARNING, SUCCESS, COMMAND }
+
+data class MonitorState(
+    val buildId: Long,
+    val runId: Long,
+    val runUrl: String,
+    val runNumber: Int,
+    val jobs: List<WorkflowJob>,
+    val logs: List<LogLine>,
+    val startedAt: Long,
+    val elapsedMs: Long,
+    val apkUrl: String? = null,
+    val releaseUrl: String? = null
+)
+
+data class BuildUiState(
+    val phase: BuildPhase = BuildPhase.Idle,
+    val form: FormState = FormState(),
+    val previewBitmap: Bitmap? = null,
+    val monitorState: MonitorState? = null,
+    val error: String? = null
+)
+
+// ─── ViewModel ───────────────────────────────────────────────────────────────
+
+class BuildViewModel(application: Application) : AndroidViewModel(application) {
+
+    private val db = AppDatabase.getInstance(application)
+    private val buildDao = db.buildDao()
+    private val prefsStore = PrefsStore(application)
+
+    private val _uiState = MutableStateFlow(BuildUiState())
+    val uiState: StateFlow<BuildUiState> = _uiState.asStateFlow()
+
+    private var buildJob: Job? = null
+    private var monitorJob: Job? = null
+
+    init {
+        viewModelScope.launch {
+            val defaultRepo = prefsStore.defaultRepo.first()
+            _uiState.update { it.copy(form = it.form.copy(repo = defaultRepo)) }
+        }
+    }
+
+    // ─── Form Updates ─────────────────────────────────────────────────────────
+
+    fun updateUrl(url: String) {
+        val form = _uiState.value.form.copy(homeUrl = url, urlEdited = true)
+        val updated = autoFill(form)
+        _uiState.update { it.copy(form = updated, error = null) }
+    }
+
+    fun updateAppName(name: String) {
+        _uiState.update { it.copy(form = it.form.copy(appName = name)) }
+    }
+
+    fun updateRepo(repo: String) {
+        _uiState.update { it.copy(form = it.form.copy(repo = repo)) }
+    }
+
+    fun updateBranch(branch: String) {
+        _uiState.update { it.copy(form = it.form.copy(branch = branch, branchEdited = true)) }
+    }
+
+    fun updateAppId(id: String) {
+        _uiState.update { it.copy(form = it.form.copy(appId = id, appIdEdited = true)) }
+    }
+
+    fun resetToIdle() {
+        buildJob?.cancel()
+        monitorJob?.cancel()
+        _uiState.update { BuildUiState(form = FormState()) }
+        viewModelScope.launch {
+            val defaultRepo = prefsStore.defaultRepo.first()
+            _uiState.update { it.copy(form = it.form.copy(repo = defaultRepo)) }
+        }
+    }
+
+    fun backToPreview() {
+        _uiState.update { it.copy(phase = BuildPhase.Preview, error = null) }
+    }
+
+    private fun autoFill(form: FormState): FormState {
+        return try {
+            val host = URL(form.homeUrl).host ?: return form
+            val domain = host.removePrefix("www.")
+            val parts = domain.split(".")
+            val newBranch = if (!form.branchEdited) {
+                "build/${parts.firstOrNull()?.lowercase()?.replace(Regex("[^a-z0-9]"), "") ?: "app"}"
+            } else form.branch
+            val newAppId = if (!form.appIdEdited && parts.size >= 2) {
+                val second = parts.getOrElse(parts.size - 2) { "app" }.lowercase()
+                    .replace(Regex("[^a-z0-9]"), "")
+                "com.${second}.app"
+            } else form.appId
+            form.copy(branch = newBranch, appId = newAppId)
+        } catch (e: Exception) { form }
+    }
+
+    // ─── Favicon Load ─────────────────────────────────────────────────────────
+
+    fun loadFavicon() {
+        val form = _uiState.value.form
+        if (form.homeUrl.isBlank() || form.appName.isBlank() || form.repo.isBlank()) {
+            _uiState.update { it.copy(error = "Please fill in all required fields") }
+            return
+        }
+        if (!form.repo.contains("/")) {
+            _uiState.update { it.copy(error = "Repo must be in owner/repo format") }
+            return
+        }
+        _uiState.update { it.copy(phase = BuildPhase.LoadingFavicon, error = null) }
+        viewModelScope.launch {
+            try {
+                val pat = prefsStore.pat.first() ?: throw Exception("No PAT configured")
+                val domain = try { URL(form.homeUrl).host.removePrefix("www.") } catch (e: Exception) {
+                    throw Exception("Invalid URL")
+                }
+                val client = GitHubClient(pat)
+                val bytes = client.fetchFaviconBytes(domain)
+                val bitmap = bytes?.let { IconUtils.decodeBytes(it) }
+                    ?: IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
+                _uiState.update { it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                // Use letter icon as fallback
+                val bitmap = IconUtils.generateLetterIcon(_uiState.value.form.appName.firstOrNull() ?: 'A')
+                _uiState.update { it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap) }
+            }
+        }
+    }
+
+    // ─── Main Build Flow ──────────────────────────────────────────────────────
+
+    fun startBuild() {
+        buildJob?.cancel()
+        buildJob = viewModelScope.launch {
+            try {
+                val form = _uiState.value.form
+                val pat = prefsStore.pat.first() ?: throw Exception("No GitHub PAT configured. Please set it in Settings.")
+                val client = GitHubClient(pat)
+                val (owner, repo) = form.repo.split("/", limit = 2).let {
+                    if (it.size != 2) throw Exception("Invalid repo format. Use owner/repo")
+                    Pair(it[0].trim(), it[1].trim())
+                }
+                val domain = try { URL(form.homeUrl).host.removePrefix("www.") } catch (e: Exception) {
+                    throw Exception("Invalid URL: ${form.homeUrl}")
+                }
+                val previewBitmap = _uiState.value.previewBitmap
+
+                // Save pending record
+                val buildRecord = BuildRecord(
+                    homeUrl = form.homeUrl,
+                    domain = domain,
+                    appName = form.appName,
+                    appId = form.appId,
+                    repo = form.repo,
+                    branch = form.branch,
+                    status = BuildStatus.APPLYING
+                )
+                val buildId = buildDao.insert(buildRecord)
+
+                // STEP 1: Fetch source files
+                step(1, "Fetching source files…", 0.0f)
+                val mainActivity = client.getFile(owner, repo, PatchUtils.PATH_MAIN_ACTIVITY)
+                val downloadService = client.getFile(owner, repo, PatchUtils.PATH_DOWNLOAD_SERVICE)
+                val strings = client.getFile(owner, repo, PatchUtils.PATH_STRINGS)
+                val buildGradle = client.getFile(owner, repo, PatchUtils.PATH_BUILD_GRADLE)
+                val workflow = client.getFile(owner, repo, PatchUtils.PATH_WORKFLOW)
+
+                // Patch files
+                val oldDomain = "sciencelesson.in"
+                val patchedMain = PatchUtils.patchMainActivity(mainActivity.content, form.homeUrl, oldDomain, domain)
+                val patchedService = PatchUtils.patchDownloadService(downloadService.content, domain)
+                val patchedStrings = PatchUtils.patchStrings(strings.content, form.appName)
+                val patchedGradle = PatchUtils.patchBuildGradle(buildGradle.content, form.appId)
+                val patchedWorkflow = PatchUtils.patchWorkflow(workflow.content, form.branch, form.appName, oldDomain, domain)
+
+                // STEP 2: Generate icons
+                step(2, "Generating icons…", 0.2f)
+                val iconBitmap = previewBitmap ?: IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
+                val iconMap = IconUtils.generateAllIcons(iconBitmap)
+
+                // STEP 3: Create commit
+                step(3, "Committing changes…", 0.5f)
+                val mainBranch = client.getMainBranch(owner, repo)
+
+                // Create text file blobs
+                val textBlobs = mapOf(
+                    PatchUtils.PATH_MAIN_ACTIVITY to client.createBlob(owner, repo, Base64.encodeToString(patchedMain.toByteArray(), Base64.NO_WRAP), "base64"),
+                    PatchUtils.PATH_DOWNLOAD_SERVICE to client.createBlob(owner, repo, Base64.encodeToString(patchedService.toByteArray(), Base64.NO_WRAP), "base64"),
+                    PatchUtils.PATH_STRINGS to client.createBlob(owner, repo, Base64.encodeToString(patchedStrings.toByteArray(), Base64.NO_WRAP), "base64"),
+                    PatchUtils.PATH_BUILD_GRADLE to client.createBlob(owner, repo, Base64.encodeToString(patchedGradle.toByteArray(), Base64.NO_WRAP), "base64"),
+                    PatchUtils.PATH_WORKFLOW to client.createBlob(owner, repo, Base64.encodeToString(patchedWorkflow.toByteArray(), Base64.NO_WRAP), "base64")
+                )
+                step(3, "Creating icon blobs…", 0.62f)
+                // Create icon blobs
+                val iconBlobs = iconMap.map { (path, base64) ->
+                    path to client.createBlob(owner, repo, base64, "base64")
+                }.toMap()
+
+                step(3, "Creating tree & commit…", 0.75f)
+                val treeEntries = (textBlobs + iconBlobs).map { (path, sha) ->
+                    TreeEntry(path = path, sha = sha)
+                }
+                val newTreeSha = client.createTree(owner, repo, mainBranch.treeSha, treeEntries)
+                val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
+                val commitMsg = "AppForge: configure ${form.appName} for $domain [$date]"
+                val commitSha = client.createCommit(owner, repo, commitMsg, newTreeSha, listOf(mainBranch.commitSha))
+
+                step(3, "Pushing branch…", 0.88f)
+                client.upsertBranch(owner, repo, form.branch, commitSha)
+
+                // Update record with commitSha
+                buildDao.getBuildById(buildId)?.let { record ->
+                    buildDao.update(record.copy(commitSha = commitSha, status = BuildStatus.BUILDING))
+                }
+
+                // STEP 4: Wait for workflow run
+                step(4, "Waiting for build to start…", 0.92f)
+                var run: com.appforge.builder.github.WorkflowRun? = null
+                var attempts = 0
+                while (run == null && attempts < 60) {
+                    delay(5000)
+                    attempts++
+                    val runs = client.listWorkflowRuns(owner, repo, form.branch)
+                    run = runs.firstOrNull { it.headSha == commitSha || it.headBranch == form.branch }
+                    step(4, "Waiting for build… (${attempts * 5}s)", 0.92f + (attempts / 120f).coerceAtMost(0.07f))
+                }
+                if (run == null) throw Exception("Build did not start within 5 minutes. Check GitHub Actions.")
+
+                // Update record with run info
+                buildDao.getBuildById(buildId)?.let { record ->
+                    buildDao.update(record.copy(
+                        runId = run.id,
+                        runUrl = run.htmlUrl,
+                        runNumber = run.runNumber,
+                        status = BuildStatus.BUILDING
+                    ))
+                }
+
+                // Transition to Building phase → triggers navigation
+                _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
+
+                // Start monitoring
+                startMonitoring(buildId, run.id, owner, repo, form.branch)
+
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                Log.e("BuildViewModel", "Build failed", e)
+                _uiState.update { it.copy(phase = BuildPhase.Failed(e.message ?: "Unknown error"), error = e.message) }
+            }
+        }
+    }
+
+    private fun step(step: Int, name: String, progress: Float) {
+        _uiState.update { it.copy(phase = BuildPhase.Applying(step, name, progress)) }
+    }
+
+    // ─── Resume Build Monitoring ──────────────────────────────────────────────
+
+    fun attachBuild(buildId: Long) {
+        viewModelScope.launch {
+            val record = buildDao.getBuildById(buildId) ?: return@launch
+            val currentPhase = _uiState.value.phase
+            // If already monitoring this build, do nothing
+            if (currentPhase is BuildPhase.Building && currentPhase.buildId == buildId) return@launch
+            if (currentPhase is BuildPhase.Complete && currentPhase.buildId == buildId) return@launch
+
+            when (record.status) {
+                BuildStatus.BUILDING -> {
+                    val runId = record.runId ?: return@launch
+                    val (owner, repo) = record.repo.split("/", limit = 2).map { it.trim() }
+                    _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
+                    startMonitoring(buildId, runId, owner, repo, record.branch)
+                }
+                BuildStatus.SUCCESS -> {
+                    val monitor = MonitorState(
+                        buildId = buildId,
+                        runId = record.runId ?: 0L,
+                        runUrl = record.runUrl ?: "",
+                        runNumber = record.runNumber ?: 0,
+                        jobs = emptyList(),
+                        logs = parseSavedLogs(record.lastLogs),
+                        startedAt = record.createdAt,
+                        elapsedMs = record.elapsedMs,
+                        apkUrl = record.apkUrl,
+                        releaseUrl = record.releaseUrl
+                    )
+                    _uiState.update { it.copy(phase = BuildPhase.Complete(buildId), monitorState = monitor) }
+                }
+                BuildStatus.FAILURE, BuildStatus.CANCELLED -> {
+                    val monitor = MonitorState(
+                        buildId = buildId,
+                        runId = record.runId ?: 0L,
+                        runUrl = record.runUrl ?: "",
+                        runNumber = record.runNumber ?: 0,
+                        jobs = emptyList(),
+                        logs = parseSavedLogs(record.lastLogs),
+                        startedAt = record.createdAt,
+                        elapsedMs = record.elapsedMs
+                    )
+                    _uiState.update { it.copy(
+                        phase = BuildPhase.Failed(record.errorMessage ?: "Build ${record.status.name.lowercase()}"),
+                        monitorState = monitor
+                    )}
+                }
+                else -> {}
+            }
+        }
+    }
+
+    // ─── Monitoring Loop ──────────────────────────────────────────────────────
+
+    private fun startMonitoring(buildId: Long, runId: Long, owner: String, repo: String, branch: String) {
+        monitorJob?.cancel()
+        monitorJob = viewModelScope.launch {
+            val startTime = System.currentTimeMillis()
+            val pat = prefsStore.pat.first() ?: return@launch
+            val client = GitHubClient(pat)
+
+            while (isActive) {
+                try {
+                    val jobs = client.getJobs(owner, repo, runId)
+                    val elapsed = System.currentTimeMillis() - startTime
+
+                    // Fetch logs from the active (in_progress) job
+                    val activeJob = jobs.firstOrNull { it.status == "in_progress" }
+                    val newLogs = if (activeJob != null) {
+                        try {
+                            val raw = client.getJobLogs(owner, repo, activeJob.id)
+                            parseAndClassifyLogs(raw)
+                        } catch (e: Exception) {
+                            _uiState.value.monitorState?.logs ?: emptyList()
+                        }
+                    } else {
+                        _uiState.value.monitorState?.logs ?: emptyList()
+                    }
+
+                    // Get run status
+                    val runs = client.listWorkflowRuns(owner, repo, branch)
+                    val run = runs.firstOrNull { it.id == runId }
+
+                    _uiState.update { state ->
+                        state.copy(monitorState = MonitorState(
+                            buildId = buildId,
+                            runId = runId,
+                            runUrl = run?.htmlUrl ?: state.monitorState?.runUrl ?: "",
+                            runNumber = run?.runNumber ?: state.monitorState?.runNumber ?: 0,
+                            jobs = jobs,
+                            logs = newLogs,
+                            startedAt = startTime,
+                            elapsedMs = elapsed,
+                            apkUrl = state.monitorState?.apkUrl,
+                            releaseUrl = state.monitorState?.releaseUrl
+                        ))
+                    }
+
+                    // Check completion
+                    if (run?.status == "completed") {
+                        val success = run.conclusion == "success"
+                        if (success) {
+                            val release = try { client.getLatestRelease(owner, repo) } catch (e: Exception) { null }
+                            val apkAsset = release?.assets?.firstOrNull { it.name.endsWith(".apk") }
+
+                            _uiState.update { state ->
+                                state.copy(
+                                    phase = BuildPhase.Complete(buildId),
+                                    monitorState = state.monitorState?.copy(
+                                        apkUrl = apkAsset?.browserDownloadUrl,
+                                        releaseUrl = release?.htmlUrl,
+                                        elapsedMs = elapsed
+                                    )
+                                )
+                            }
+
+                            buildDao.getBuildById(buildId)?.let { record ->
+                                buildDao.update(record.copy(
+                                    status = BuildStatus.SUCCESS,
+                                    apkUrl = apkAsset?.browserDownloadUrl,
+                                    apkName = apkAsset?.name,
+                                    releaseUrl = release?.htmlUrl,
+                                    releaseTag = release?.tagName,
+                                    elapsedMs = elapsed,
+                                    lastLogs = serializeLogs(newLogs)
+                                ))
+                            }
+                        } else {
+                            val errorMsg = "Build ${run.conclusion ?: "failed"}"
+                            _uiState.update { state ->
+                                state.copy(phase = BuildPhase.Failed(errorMsg))
+                            }
+                            buildDao.getBuildById(buildId)?.let { record ->
+                                buildDao.update(record.copy(
+                                    status = BuildStatus.FAILURE,
+                                    elapsedMs = elapsed,
+                                    errorMessage = errorMsg,
+                                    lastLogs = serializeLogs(newLogs)
+                                ))
+                            }
+                        }
+                        return@launch
+                    }
+
+                    delay(5000)
+                } catch (e: CancellationException) { return@launch }
+                catch (e: Exception) {
+                    Log.w("BuildViewModel", "Monitor error: ${e.message}")
+                    delay(10000)
+                }
+            }
+        }
+    }
+
+    // ─── Log Parsing ──────────────────────────────────────────────────────────
+
+    private val timestampRe = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d+Z\\s*")
+    private val errorRe = Regex("error|FAILED|Exception|fatal|Error:", RegexOption.IGNORE_CASE)
+    private val warnRe = Regex("warning|warn:", RegexOption.IGNORE_CASE)
+    private val successRe = Regex("BUILD SUCCESSFUL|BUILD SUCCESS|release apk|\\bSUCCESS\\b", RegexOption.IGNORE_CASE)
+    private val commandRe = Regex("^(> Task :|##\\[group\\]|##\\[endgroup\\]|\\+ )")
+
+    private fun parseAndClassifyLogs(raw: String): List<LogLine> {
+        return raw.lines()
+            .takeLast(150)
+            .mapNotNull { line ->
+                val text = timestampRe.replace(line, "").trim()
+                if (text.isEmpty() || text == "\r") return@mapNotNull null
+                val type = when {
+                    commandRe.containsMatchIn(text) -> LogLineType.COMMAND
+                    successRe.containsMatchIn(text) -> LogLineType.SUCCESS
+                    errorRe.containsMatchIn(text) && !commandRe.containsMatchIn(text) -> LogLineType.ERROR
+                    warnRe.containsMatchIn(text) -> LogLineType.WARNING
+                    else -> LogLineType.NORMAL
+                }
+                LogLine(text = text, type = type)
+            }
+    }
+
+    private fun serializeLogs(logs: List<LogLine>): String =
+        logs.takeLast(100).joinToString("\n") { "${it.type.name}|${it.text}" }
+
+    private fun parseSavedLogs(serialized: String?): List<LogLine> {
+        if (serialized.isNullOrEmpty()) return emptyList()
+        return serialized.lines().mapNotNull { line ->
+            val idx = line.indexOf('|')
+            if (idx < 0) return@mapNotNull null
+            val type = try { LogLineType.valueOf(line.substring(0, idx)) } catch (e: Exception) { LogLineType.NORMAL }
+            LogLine(text = line.substring(idx + 1), type = type)
+        }
+    }
+
+    fun cancelBuild() {
+        buildJob?.cancel()
+        monitorJob?.cancel()
+        _uiState.update { it.copy(phase = BuildPhase.Failed("Build cancelled")) }
+    }
+}

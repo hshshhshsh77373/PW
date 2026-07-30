@@ -1,0 +1,379 @@
+package com.appforge.builder.ui.screens
+
+import androidx.compose.animation.*
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.*
+import androidx.compose.material.icons.outlined.*
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
+import androidx.compose.ui.text.input.KeyboardCapitalization
+import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.unit.dp
+import androidx.lifecycle.compose.collectAsStateWithLifecycle
+import com.appforge.builder.ui.components.*
+import com.appforge.builder.ui.theme.*
+import com.appforge.builder.viewmodel.BuildPhase
+import com.appforge.builder.viewmodel.BuildViewModel
+
+@OptIn(ExperimentalMaterial3Api::class)
+@Composable
+fun NewBuildScreen(
+    buildVm: BuildViewModel,
+    onBack: () -> Unit,
+    onNavigateToMonitor: (Long) -> Unit
+) {
+    val uiState by buildVm.uiState.collectAsStateWithLifecycle()
+    val phase = uiState.phase
+    val form = uiState.form
+
+    // Navigate to monitor when build starts
+    LaunchedEffect(phase) {
+        if (phase is BuildPhase.Building) {
+            onNavigateToMonitor(phase.buildId)
+        }
+    }
+
+    Scaffold(
+        topBar = {
+            TopAppBar(
+                title = { Text("New Build", fontWeight = FontWeight.SemiBold, color = OnBackground) },
+                navigationIcon = {
+                    IconButton(onClick = onBack) {
+                        Icon(Icons.Filled.ArrowBack, "Back", tint = OnSurfaceVariant)
+                    }
+                },
+                colors = TopAppBarDefaults.topAppBarColors(containerColor = Background)
+            )
+        },
+        containerColor = Background
+    ) { padding ->
+        Column(
+            modifier = Modifier
+                .fillMaxSize()
+                .padding(padding)
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 20.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(16.dp)
+        ) {
+            when (phase) {
+                is BuildPhase.Idle, is BuildPhase.LoadingFavicon, is BuildPhase.Preview -> {
+                    FormSection(
+                        buildVm = buildVm,
+                        uiState = uiState,
+                        loading = phase is BuildPhase.LoadingFavicon
+                    )
+                }
+                is BuildPhase.Applying -> {
+                    ApplyingSection(phase = phase)
+                }
+                is BuildPhase.Failed -> {
+                    ErrorSection(message = phase.message, onRetry = {
+                        buildVm.backToPreview()
+                    })
+                }
+                else -> {}
+            }
+        }
+    }
+}
+
+@Composable
+private fun FormSection(
+    buildVm: BuildViewModel,
+    uiState: com.appforge.builder.viewmodel.BuildUiState,
+    loading: Boolean
+) {
+    val form = uiState.form
+    val phase = uiState.phase
+    val isPreview = phase is BuildPhase.Preview
+    val error = uiState.error
+
+    // Target URL field
+    SectionHeader(title = "Target Website")
+    OutlinedTextField(
+        value = form.homeUrl,
+        onValueChange = buildVm::updateUrl,
+        label = { Text("Website URL") },
+        placeholder = { Text("https://example.com/", color = Subtle) },
+        leadingIcon = { Icon(Icons.Outlined.Language, null, tint = OnSurfaceVariant) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !isPreview,
+        colors = fieldColors()
+    )
+
+    // App Name field
+    OutlinedTextField(
+        value = form.appName,
+        onValueChange = buildVm::updateAppName,
+        label = { Text("App Name") },
+        placeholder = { Text("My App", color = Subtle) },
+        leadingIcon = { Icon(Icons.Outlined.Android, null, tint = OnSurfaceVariant) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !isPreview,
+        colors = fieldColors()
+    )
+
+    // GitHub Repo field
+    SectionHeader(title = "GitHub Repository")
+    OutlinedTextField(
+        value = form.repo,
+        onValueChange = buildVm::updateRepo,
+        label = { Text("Repository") },
+        placeholder = { Text("owner/repo", color = Subtle) },
+        leadingIcon = { Icon(Icons.Outlined.Code, null, tint = OnSurfaceVariant) },
+        singleLine = true,
+        keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+        modifier = Modifier.fillMaxWidth(),
+        enabled = !isPreview,
+        colors = fieldColors()
+    )
+
+    // Branch and App ID (auto-generated)
+    Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+        OutlinedTextField(
+            value = form.branch,
+            onValueChange = buildVm::updateBranch,
+            label = { Text("Branch") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+            enabled = !isPreview,
+            colors = fieldColors()
+        )
+        OutlinedTextField(
+            value = form.appId,
+            onValueChange = buildVm::updateAppId,
+            label = { Text("App ID") },
+            singleLine = true,
+            modifier = Modifier.weight(1f),
+            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
+            enabled = !isPreview,
+            colors = fieldColors()
+        )
+    }
+
+    // Error
+    error?.let { msg ->
+        Row(verticalAlignment = Alignment.CenterVertically, modifier = Modifier.fillMaxWidth()) {
+            Icon(Icons.Filled.Error, null, tint = Red400, modifier = Modifier.size(14.dp))
+            Spacer(Modifier.width(6.dp))
+            Text(msg, color = Red400, style = MaterialTheme.typography.bodySmall)
+        }
+    }
+
+    // Preview card
+    AnimatedVisibility(isPreview && uiState.previewBitmap != null) {
+        PreviewCard(buildVm = buildVm, uiState = uiState)
+    }
+
+    // Buttons
+    if (!isPreview) {
+        Button(
+            onClick = buildVm::loadFavicon,
+            enabled = !loading && form.homeUrl.isNotBlank() && form.appName.isNotBlank() && form.repo.isNotBlank(),
+            modifier = Modifier.fillMaxWidth().height(52.dp),
+            shape = RoundedCornerShape(14.dp),
+            colors = ButtonDefaults.buttonColors(containerColor = Violet600)
+        ) {
+            if (loading) {
+                CircularProgressIndicator(Modifier.size(18.dp), color = Color.White, strokeWidth = 2.dp)
+                Spacer(Modifier.width(8.dp))
+                Text("Loading preview…")
+            } else {
+                Icon(Icons.Filled.Preview, null, modifier = Modifier.size(18.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Load Preview", fontWeight = FontWeight.SemiBold)
+            }
+        }
+    }
+
+    Spacer(Modifier.height(8.dp))
+}
+
+@Composable
+private fun PreviewCard(
+    buildVm: BuildViewModel,
+    uiState: com.appforge.builder.viewmodel.BuildUiState
+) {
+    val form = uiState.form
+    val bitmap = uiState.previewBitmap
+
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = SurfaceVariant,
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(20.dp)) {
+            // App icon + name
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                if (bitmap != null && !bitmap.isRecycled) {
+                    androidx.compose.foundation.Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = "App Icon",
+                        modifier = Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
+                    )
+                } else {
+                    Box(
+                        Modifier.size(64.dp).clip(RoundedCornerShape(16.dp))
+                            .background(Brush.linearGradient(listOf(Violet600, Blue600))),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            form.appName.firstOrNull()?.uppercase() ?: "?",
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
+                    }
+                }
+                Spacer(Modifier.width(16.dp))
+                Column {
+                    Text(form.appName, style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = OnBackground)
+                    Text(form.domain, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant)
+                    Text(form.appId, style = MaterialTheme.typography.labelSmall, color = Subtle)
+                }
+            }
+            Divider(modifier = Modifier.padding(vertical = 12.dp), color = SurfaceBright)
+            ConfigRow("Branch", form.branch)
+            ConfigRow("Repo", form.repo)
+            ConfigRow("URL", form.homeUrl, maxLines = 1)
+            Spacer(Modifier.height(16.dp))
+            Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
+                OutlinedButton(
+                    onClick = buildVm::resetToIdle,
+                    modifier = Modifier.weight(1f).height(48.dp),
+                    shape = RoundedCornerShape(12.dp)
+                ) { Text("Edit") }
+                Button(
+                    onClick = buildVm::startBuild,
+                    modifier = Modifier.weight(2f).height(48.dp),
+                    shape = RoundedCornerShape(12.dp),
+                    colors = ButtonDefaults.buttonColors(containerColor = Violet600)
+                ) {
+                    Icon(Icons.Filled.RocketLaunch, null, modifier = Modifier.size(16.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Apply & Build", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ConfigRow(label: String, value: String, maxLines: Int = 2) {
+    Row(modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)) {
+        Text(label, style = MaterialTheme.typography.labelSmall, color = Subtle, modifier = Modifier.width(56.dp))
+        Text(
+            value,
+            style = MaterialTheme.typography.bodySmall,
+            color = OnSurfaceVariant,
+            maxLines = maxLines,
+            modifier = Modifier.weight(1f)
+        )
+    }
+}
+
+@Composable
+private fun ApplyingSection(phase: BuildPhase.Applying) {
+    val steps = listOf(
+        1 to "Fetching source files",
+        2 to "Generating icons",
+        3 to "Committing changes",
+        4 to "Waiting for build to start"
+    )
+
+    Surface(shape = RoundedCornerShape(16.dp), color = SurfaceVariant, modifier = Modifier.fillMaxWidth()) {
+        Column(modifier = Modifier.padding(24.dp), verticalArrangement = Arrangement.spacedBy(20.dp)) {
+            Text("Applying Changes", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = OnBackground)
+
+            LinearProgressIndicator(
+                progress = { phase.progress },
+                modifier = Modifier.fillMaxWidth().height(6.dp).clip(RoundedCornerShape(3.dp)),
+                color = Violet600,
+                trackColor = SurfaceBright
+            )
+
+            Text(
+                phase.stepName,
+                style = MaterialTheme.typography.bodyMedium,
+                color = OnSurfaceVariant
+            )
+
+            Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
+                steps.forEach { (num, name) ->
+                    Row(verticalAlignment = Alignment.CenterVertically) {
+                        when {
+                            phase.step > num -> Icon(Icons.Filled.CheckCircle, null, tint = Green400, modifier = Modifier.size(18.dp))
+                            phase.step == num -> CircularProgressIndicator(Modifier.size(18.dp), color = Violet600, strokeWidth = 2.dp)
+                            else -> Icon(Icons.Outlined.RadioButtonUnchecked, null, tint = Subtle, modifier = Modifier.size(18.dp))
+                        }
+                        Spacer(Modifier.width(12.dp))
+                        Text(
+                            name,
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = if (phase.step >= num) OnSurface else Subtle
+                        )
+                    }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun ErrorSection(message: String, onRetry: () -> Unit) {
+    Surface(
+        shape = RoundedCornerShape(16.dp),
+        color = Red500.copy(alpha = 0.1f),
+        border = BorderStroke(1.dp, Red500.copy(alpha = 0.3f)),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                Icon(Icons.Filled.Error, null, tint = Red400, modifier = Modifier.size(20.dp))
+                Spacer(Modifier.width(8.dp))
+                Text("Build Failed", style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = Red400)
+            }
+            Text(message, style = MaterialTheme.typography.bodySmall, color = Red400.copy(alpha = 0.8f))
+            Button(
+                onClick = onRetry,
+                colors = ButtonDefaults.buttonColors(containerColor = Red400.copy(alpha = 0.2f), contentColor = Red400)
+            ) {
+                Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(14.dp))
+                Spacer(Modifier.width(6.dp))
+                Text("Back to Preview")
+            }
+        }
+    }
+}
+
+@Composable
+private fun fieldColors() = OutlinedTextFieldDefaults.colors(
+    focusedBorderColor = Violet600,
+    focusedLabelColor = Violet600,
+    unfocusedBorderColor = SurfaceBright,
+    unfocusedLabelColor = OnSurfaceVariant,
+    disabledBorderColor = SurfaceBright,
+    disabledLabelColor = Subtle,
+    disabledTextColor = OnSurfaceVariant
+)
+
+private val com.appforge.builder.viewmodel.FormState.domain: String get() = try {
+    java.net.URL(homeUrl).host.removePrefix("www.")
+} catch (e: Exception) { homeUrl }
