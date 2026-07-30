@@ -101,7 +101,7 @@ class MainActivity : AppCompatActivity() {
     private var refreshChipStates: (() -> Unit)? = null
 
     companion object {
-        private const val HOME_URL          = "https://www.pw.live/"
+        private const val HOME_URL          = "https://sciencelesson.in/"
         const val PREFS_NAME                = "pw_settings"
         const val PREF_PTR                  = "pull_to_refresh_enabled"
         const val PREF_DOWNLOAD_URI         = "download_folder_uri"
@@ -282,11 +282,8 @@ class MainActivity : AppCompatActivity() {
 
             private fun shouldHandleUrl(view: WebView, url: String): Boolean {
                 return when {
-                    url.startsWith("https://www.pw.live") ||
-                    url.startsWith("https://pw.live") ||
-                    url.startsWith("https://api.pw.live") ||
-                    url.startsWith("https://cdn.pw.live") ||
-                    url.startsWith("https://learn.pw.live") -> false
+                    url.startsWith("https://sciencelesson.in") ||
+                    url.startsWith("https://www.sciencelesson.in") -> false
 
                     url.startsWith("mailto:") || url.startsWith("tel:") ||
                     url.startsWith("whatsapp:") || url.startsWith("intent:") -> {
@@ -1665,7 +1662,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "✓ Default page saved!", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit().putString(PREF_DEFAULT_PAGE_URL, HOME_URL).apply()
-                    Toast.makeText(this, "Reset to pw.live home", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Reset to sciencelesson.in home", Toast.LENGTH_SHORT).show()
                 }
                 binding.root.post { refreshPanelContent() }
             }

@@ -58,11 +58,13 @@ jobs:
 
           icon_img = None
           urls = [
-              'https://www.pw.live/favicon.ico',
-              'https://www.pw.live/apple-touch-icon.png',
-              'https://www.pw.live/favicon-192.png',
-              'https://www.pw.live/logo192.png',
-              'https://cdn.pw.live/favicon.ico',
+              'https://sciencelesson.in/apple-touch-icon.png',
+              'https://www.sciencelesson.in/apple-touch-icon.png',
+              'https://sciencelesson.in/favicon-192.png',
+              'https://www.sciencelesson.in/favicon-192.png',
+              'https://sciencelesson.in/logo192.png',
+              'https://sciencelesson.in/favicon.ico',
+              'https://www.sciencelesson.in/favicon.ico',
           ]
           for url in urls:
               try:
@@ -76,7 +78,7 @@ jobs:
                   print(f'Skip {url}: {e}')
 
           if icon_img is None:
-              print('Generating PW fallback icon')
+              print('Generating Science Lesson fallback icon')
               size = 512
               img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
               draw = ImageDraw.Draw(img)
@@ -85,11 +87,11 @@ jobs:
                   font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 200)
               except:
                   font = ImageFont.load_default()
-              bbox = draw.textbbox((0,0), 'PW', font=font)
+              bbox = draw.textbbox((0,0), 'SC', font=font)
               tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
               x = (size - tw) // 2 - bbox[0]
               y = (size - th) // 2 - bbox[1]
-              draw.text((x, y), 'PW', font=font, fill=(255, 255, 255, 255))
+              draw.text((x, y), 'SC', font=font, fill=(255, 255, 255, 255))
               icon_img = img
 
           res_base = 'app/src/main/res'
@@ -194,7 +196,7 @@ jobs:
         run: |
           mkdir -p output
           DATE=$(date +'%Y%m%d-%H%M')
-          APK_NAME="PW-Live-v${{ github.run_number }}-${DATE}-signed.apk"
+          APK_NAME="Science-Lesson-v${{ github.run_number }}-${DATE}-signed.apk"
           cp app/build/outputs/apk/release/app-release.apk "output/${APK_NAME}"
           echo "APK_NAME=${APK_NAME}" >> $GITHUB_ENV
           ls -lh output/
@@ -202,7 +204,7 @@ jobs:
       - name: Upload APK as artifact
         uses: actions/upload-artifact@v4
         with:
-          name: PW-Live-APK-${{ github.run_number }}
+          name: Science-Lesson-APK-${{ github.run_number }}
           path: output/*.apk
           retention-days: 30
 
@@ -211,9 +213,9 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: "PW Live App v${{ github.run_number }}"
+          name: "Science Lesson v${{ github.run_number }}"
           body: |
-            ## 📱 PW Live Android App — v${{ github.run_number }}
+            ## 📱 Science Lesson Android App — v${{ github.run_number }}
 
             **Signed release APK — ready to install directly.**
 
@@ -223,7 +225,7 @@ jobs:
             3. Open the downloaded `.apk` → tap **Install**
 
             ### What works
-            - 🌐 Full-screen pw.live (no browser bar, edge-to-edge)
+            - 🌐 Full-screen sciencelesson.in (no browser bar, edge-to-edge)
             - ⬇️ Downloads — PDFs, notes, videos save to your phone
             - ⬆️ File uploads — gallery picker + camera
             - 🔗 External links open in your default browser
