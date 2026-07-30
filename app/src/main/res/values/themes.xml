@@ -11,14 +11,22 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
     </style>
 
+    <!-- Applied to MainActivity — true fullscreen, content fills top edge -->
     <style name="Theme.PW.Fullscreen" parent="Theme.PW">
-        <item name="android:windowFullscreen">true</item>
-        <item name="android:windowContentOverlay">@null</item>
+        <!-- Remove the title bar -->
         <item name="android:windowNoTitle">true</item>
+        <!-- Tell the system this window is fullscreen -->
+        <item name="android:windowFullscreen">true</item>
+        <!-- Allow layout to extend into cutout / notch area -->
+        <item name="android:windowLayoutInDisplayCutoutMode">shortEdges</item>
+        <!-- Transparent bars so content shows through from edge to edge -->
         <item name="android:statusBarColor">@android:color/transparent</item>
         <item name="android:navigationBarColor">@android:color/transparent</item>
-        <item name="android:windowTranslucentStatus">true</item>
-        <item name="android:windowTranslucentNavigation">true</item>
+        <item name="android:windowTranslucentStatus">false</item>
+        <item name="android:windowTranslucentNavigation">false</item>
+        <!-- White window background so no black flash on launch -->
+        <item name="android:windowBackground">@android:color/white</item>
+        <item name="android:windowContentOverlay">@null</item>
     </style>
 
 </resources>

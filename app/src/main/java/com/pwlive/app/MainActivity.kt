@@ -87,7 +87,11 @@ class MainActivity : AppCompatActivity() {
         // Keep screen on
         window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)
 
-        // Inflate layout FIRST — then apply window insets
+        // Force transparent bars BEFORE layout so there is no black-bar flash on launch
+        window.statusBarColor = android.graphics.Color.TRANSPARENT
+        window.navigationBarColor = android.graphics.Color.TRANSPARENT
+
+        // Inflate layout FIRST — then apply insets controller (requires attached DecorView)
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
 
