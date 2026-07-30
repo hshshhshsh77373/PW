@@ -8,7 +8,6 @@ import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
-import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -29,15 +28,12 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
-import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.pwlive.app.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
-import java.net.HttpURLConnection
-import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -325,32 +321,33 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // JavaScript interface to receive blob data from the WebView
+        // JavaScript interface — receives blob data from WebView JS and hands it to DownloadService
         webView.addJavascriptInterface(BlobDownloadInterface(), "AndroidDownload")
 
-        // Download listener — handles both normal URLs and blob: URLs
+        // Download listener — delegates everything to DownloadService (foreground, with progress notification)
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
+            val fileName   = URLUtil.guessFileName(url, contentDisposition, mimetype)
+            val downloadId = DownloadService.nextId()
 
             if (url.startsWith("blob:")) {
-                // blob: URLs only exist inside the WebView JS sandbox — fetch them via JS
-                // and hand the base64 bytes back to Android through the JS interface.
-                Toast.makeText(this@MainActivity, "⬇️ Downloading $fileName…", Toast.LENGTH_SHORT).show()
-                val safeFileName = fileName.replace("'", "\\'")
+                // blob: URLs live only in WebView's JS sandbox — fetch via injected JS,
+                // cache the bytes, then let DownloadService handle the rest.
+                val safeFile = fileName.replace("'", "\\'")
+                val safeMime = mimetype.replace("'", "\\'")
                 val js = """
-                    (function() {
+                    (function(){
                         fetch('$url')
-                            .then(function(r) { return r.blob(); })
-                            .then(function(blob) {
+                            .then(function(r){ return r.blob(); })
+                            .then(function(blob){
                                 var reader = new FileReader();
-                                reader.onloadend = function() {
-                                    var base64 = reader.result.split(',')[1];
-                                    AndroidDownload.receiveBlob(base64, blob.type || '$mimetype', '$safeFileName');
+                                reader.onloadend = function(){
+                                    var b64 = reader.result.split(',')[1];
+                                    AndroidDownload.receiveBlob(b64, blob.type || '$safeMime', '$safeFile', $downloadId);
                                 };
                                 reader.readAsDataURL(blob);
                             })
-                            .catch(function(e) {
-                                AndroidDownload.receiveBlob('', '', 'ERR:' + e.message);
+                            .catch(function(e){
+                                AndroidDownload.receiveBlob('','','ERR:'+e.message,$downloadId);
                             });
                     })();
                 """.trimIndent()
@@ -358,38 +355,18 @@ class MainActivity : AppCompatActivity() {
                 return@setDownloadListener
             }
 
-            // Normal http/https URL — download via HttpURLConnection (same process = cookies work)
-            val cookies = CookieManager.getInstance().getCookie(url) ?: ""
-            Toast.makeText(this@MainActivity, "⬇️ Downloading $fileName…", Toast.LENGTH_SHORT).show()
-
-            lifecycleScope.launch {
-                try {
-                    val destFile = withContext(Dispatchers.IO) {
-                        val conn = URL(url).openConnection() as HttpURLConnection
-                        conn.setRequestProperty("User-Agent", userAgent)
-                        conn.setRequestProperty("Cookie", cookies)
-                        conn.setRequestProperty("Referer", "https://www.pw.live/")
-                        conn.setRequestProperty("Accept", "*/*")
-                        conn.connect()
-
-                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                        dir.mkdirs()
-                        val file = File(dir, fileName)
-                        conn.inputStream.use { input ->
-                            FileOutputStream(file).use { output -> input.copyTo(output) }
-                        }
-                        conn.disconnect()
-                        file
-                    }
-                    MediaScannerConnection.scanFile(this@MainActivity,
-                        arrayOf(destFile.absolutePath), null, null)
-                    Toast.makeText(this@MainActivity,
-                        "✅ Saved to Downloads: $fileName", Toast.LENGTH_LONG).show()
-                } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity,
-                        "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
-                }
-            }
+            // Normal http/https — start service immediately
+            ContextCompat.startForegroundService(this,
+                Intent(this, DownloadService::class.java).apply {
+                    action = DownloadService.ACTION_START
+                    putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
+                    putExtra(DownloadService.EXTRA_URL,         url)
+                    putExtra(DownloadService.EXTRA_FILE_NAME,   fileName)
+                    putExtra(DownloadService.EXTRA_MIME_TYPE,   mimetype)
+                    putExtra(DownloadService.EXTRA_COOKIES,     CookieManager.getInstance().getCookie(url) ?: "")
+                    putExtra(DownloadService.EXTRA_USER_AGENT,  userAgent)
+                    putExtra(DownloadService.EXTRA_IS_BLOB,     false)
+                })
         }
 
         CookieManager.getInstance().apply {
@@ -477,43 +454,48 @@ class MainActivity : AppCompatActivity() {
     }
 
     /**
-     * Receives blob file data from the WebView JavaScript context.
-     * Called by JS injected in the download listener when the URL is a blob: URL.
+     * Receives blob bytes from injected JS and hands them to DownloadService.
+     * Writing the base64 to a cache file first avoids Intent size limits for large PDFs.
      */
     inner class BlobDownloadInterface {
         @android.webkit.JavascriptInterface
-        fun receiveBlob(base64Data: String, mimeType: String, fileName: String) {
-            if (base64Data.isEmpty() || fileName.startsWith("ERR:")) {
-                val msg = if (fileName.startsWith("ERR:")) fileName.removePrefix("ERR:") else "empty data"
+        fun receiveBlob(base64Data: String, mimeType: String, fileName: String, downloadId: Int) {
+            if (base64Data.isEmpty()) {
+                val msg = if (fileName.startsWith("ERR:")) fileName.removePrefix("ERR:") else "No data received"
                 runOnUiThread {
-                    Toast.makeText(this@MainActivity,
-                        "Download failed: $msg", Toast.LENGTH_LONG).show()
+                    Toast.makeText(this@MainActivity, "Download failed: $msg", Toast.LENGTH_LONG).show()
                 }
                 return
             }
-            lifecycleScope.launch {
+
+            lifecycleScope.launch(Dispatchers.IO) {
                 try {
-                    val destFile = withContext(Dispatchers.IO) {
-                        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
-                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
-                        dir.mkdirs()
-                        // Ensure sensible extension when the guessed name has none
-                        val safeName = if (fileName.contains('.')) fileName else {
-                            val ext = MimeTypeMap.getSingleton()
-                                .getExtensionFromMimeType(mimeType) ?: "bin"
-                            "$fileName.$ext"
-                        }
-                        val file = File(dir, safeName)
-                        FileOutputStream(file).use { it.write(bytes) }
-                        file
+                    // Decode and write to a temp cache file (avoids Binder/Intent size limits)
+                    val bytes     = Base64.decode(base64Data, Base64.DEFAULT)
+                    val cacheFile = File(cacheDir, "blob_$downloadId")
+                    FileOutputStream(cacheFile).use { it.write(bytes) }
+
+                    // Give the file a proper extension if the name lacks one
+                    val safeName = if (fileName.contains('.')) fileName else {
+                        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
+                        "$fileName.$ext"
                     }
-                    MediaScannerConnection.scanFile(this@MainActivity,
-                        arrayOf(destFile.absolutePath), null, null)
-                    Toast.makeText(this@MainActivity,
-                        "✅ Saved to Downloads: ${destFile.name}", Toast.LENGTH_LONG).show()
+
+                    // Delegate saving + notification to DownloadService
+                    ContextCompat.startForegroundService(this@MainActivity,
+                        Intent(this@MainActivity, DownloadService::class.java).apply {
+                            action = DownloadService.ACTION_START
+                            putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
+                            putExtra(DownloadService.EXTRA_URL,         cacheFile.absolutePath)
+                            putExtra(DownloadService.EXTRA_FILE_NAME,   safeName)
+                            putExtra(DownloadService.EXTRA_MIME_TYPE,   mimeType)
+                            putExtra(DownloadService.EXTRA_IS_BLOB,     true)
+                        })
                 } catch (e: Exception) {
-                    Toast.makeText(this@MainActivity,
-                        "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    withContext(Dispatchers.Main) {
+                        Toast.makeText(this@MainActivity,
+                            "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+                    }
                 }
             }
         }
