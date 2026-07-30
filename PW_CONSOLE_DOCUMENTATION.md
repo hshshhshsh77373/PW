@@ -17,6 +17,7 @@
    - 4.5 [Input Bar](#45-input-bar)
    - 4.6 [Collapse Bubble](#46-collapse-bubble)
 5. [Internal State Machine](#5-internal-state-machine)
+
 6. [Console Hook System](#6-console-hook-system)
 7. [Entry Lifecycle](#7-entry-lifecycle)
 8. [Value Inspector (Object Tree)](#8-value-inspector-object-tree)
@@ -38,6 +39,25 @@
 24. [Complete CSS Reference](#24-complete-css-reference)
 25. [Constants Reference](#25-constants-reference)
 26. [Integrating Into Any WebView App](#26-integrating-into-any-webview-app)
+27. [Native Floating Settings Panel](#27-native-floating-settings-panel)
+    - 27.1 [Opening the Panel](#271-opening-the-panel)
+    - 27.2 [Panel Anatomy](#272-panel-anatomy)
+    - 27.3 [Header](#273-header)
+    - 27.4 [Resize Handle](#274-resize-handle)
+    - 27.5 [Mini Pill](#275-mini-pill)
+    - 27.6 [Chip Bar](#276-chip-bar)
+28. [Controls Section](#28-controls-section)
+29. [Display Section](#29-display-section)
+30. [Downloads Section](#30-downloads-section)
+31. [Tools Section](#31-tools-section)
+32. [VideoPlayer Section](#32-videoplayer-section)
+    - 32.1 [Video Status Card](#321-video-status-card)
+    - 32.2 [Playback Speed](#322-playback-speed)
+    - 32.3 [Player Lock & Multi-Tap Seek](#323-player-lock)
+33. [Android JavaScript Bridge — Complete Reference](#33-android-javascript-bridge--complete-reference)
+34. [SharedPreferences Reference](#34-sharedpreferences-reference)
+35. [Additional Android-Side Features](#35-additional-android-side-features)
+36. [Updated Integration Guide — Volume Key Panel Trigger](#36-updated-integration-guide--volume-key-panel-trigger)
 
 ---
 
@@ -1258,6 +1278,636 @@ override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
 ### Clipboard Paste+Run note
 
 `navigator.clipboard.readText()` requires the `HTTPS` origin or `localhost` in most browsers. On Android WebView with `http://` pages, it may be blocked. The paste button gracefully falls back to just focusing the input for manual paste.
+
+---
+
+---
+
+## 27. Native Floating Settings Panel
+
+The floating settings panel is a **native Android overlay** (not part of the WebView/JavaScript layer) built entirely with programmatic Kotlin Views and drawn over the WebView using a `WindowManager` overlay with `TYPE_APPLICATION` type. It is completely separate from the `pw_console.js` overlay — both can coexist.
+
+### 27.1 Opening the Panel
+
+**Trigger:** Press **Volume Up** then **Volume Down** (or vice-versa) within **600 ms** of each other.
+
+```kotlin
+KeyEvent.KEYCODE_VOLUME_UP → record volUpMs = now
+KeyEvent.KEYCODE_VOLUME_DOWN → if (now - volUpMs < 600ms) → openSettingsPanel()
+// Works in either order (Up→Down or Down→Up)
+```
+
+The combo is detected in `onKeyDown()` and works **regardless** of whether volume lock is active — the settings panel always opens.
+
+**Auto-chip detection on open:** Before the panel is displayed, a quick JS check fires:
+```js
+!!document.querySelector('video')
+```
+If `true` and the active chip is not already `"videoplayer"`, the panel automatically switches to the **VideoPlayer** chip so video controls are the first thing shown.
+
+### 27.2 Panel Anatomy
+
+```
+┌──────────────────────────────────────────────────┐
+│  ⋮⋮ Drag Handle  [Settings]        [⊟]  [✕]     │  ← Header (draggable)
+├──────────────────────────────────────────────────┤
+│  [All] [Controls] [Display] [Downloads] [Tools]  │  ← Chip bar (scrollable, reorderable)
+│  [VideoPlayer]                                   │
+├──────────────────────────────────────────────────┤
+│  ⤡  (resize handle — top-right corner)           │
+│                                                  │
+│  ┌─ Section content (scrollable) ─────────────┐  │
+│  │  (changes based on active chip)            │  │
+│  └────────────────────────────────────────────┘  │
+├──────────────────────────────────────────────────┤
+│  [⚙️ pill — shown when minimized, draggable]      │
+└──────────────────────────────────────────────────┘
+```
+
+### 27.3 Header
+
+- **Drag handle:** The left portion of the header (`⋮⋮` dots icon) lets the user drag the entire panel anywhere on screen via `translationX`/`translationY`.
+- **Title:** Shows `"Settings"`.
+- **Minimize button `⊟`:** Hides the panel card content and shows the **mini pill** (see §27.5). The panel's `WindowManager` layer stays registered; only visibility changes.
+- **Close button `✕`:** Fully removes the panel from the screen and releases it. The next Vol Up+Down combo will re-create it.
+
+### 27.4 Resize Handle
+
+A `⤡` handle anchored to the top-right corner of the panel card allows two-axis resizing via touch:
+
+| Drag direction | Effect | Range |
+|---|---|---|
+| Horizontal (left/right) | Changes panel **width** | `220 dp` → full screen width |
+| Vertical (up/down) | Changes **scroll area height** | `120 dp` → 75% of screen height |
+
+Implemented with a single `OnTouchListener` tracking `ACTION_DOWN`, `ACTION_MOVE`, and `ACTION_UP`.
+
+### 27.5 Mini Pill
+
+When the panel is minimized via `⊟`:
+
+- A `TextView` styled as `"⚙️"` appears, positioned where the header was.
+- It is **freely draggable** anywhere on screen (same `translationX`/`translationY` mechanism as the header).
+- **Tap (movement < 12 dp):** Re-expands the full panel and hides the pill.
+- The pill is stored in `miniPillView: View?` instance variable. When the panel is fully closed (`✕`), the pill is also removed and `miniPillView = null`.
+
+### 27.6 Chip Bar
+
+A horizontal `HorizontalScrollView` containing a `LinearLayout` of chip `TextView`s.
+
+**Chips (default order):**
+
+| ID | Label | Sections shown |
+|----|-------|----------------|
+| `all` | All | Every section in order |
+| `controls` | Controls | Volume Lock, Keep Screen On, Pull to Refresh |
+| `display` | Display | Text Zoom, Desktop Site, Default Startup Page |
+| `downloads` | Downloads | Download Folder, Reset Download Folder |
+| `tools` | Tools | Go Home, Clear Cache, Reload Page, JS Console |
+| `videoplayer` | VideoPlayer | Video Status, Playback Speed, Player Lock |
+
+**Chip interactions:**
+
+| Gesture | Behavior |
+|---------|----------|
+| **Tap** | Activates that chip; panel content refreshes immediately |
+| **Long-press (> 400 ms)** | Enters drag mode — chip lifts slightly and can be dragged to reorder |
+| **Drag over another chip** | Chips swap positions in real time (visual swap + `chipOrder` list update) |
+| **Release** | New order is saved to `SharedPreferences` key `chip_order` (comma-separated IDs) |
+
+Active chip is highlighted with the accent color background. Order and active chip both persist across sessions.
+
+---
+
+## 28. Controls Section
+
+Visible when chip is `"all"` or `"controls"`.
+
+### Volume Lock
+
+| Field | Value |
+|-------|-------|
+| Pref key | `volume_locked` |
+| Default | `false` |
+| Toggle label | `"Volume Lock"` |
+| Subtitle (off) | `"Vol keys change volume freely"` |
+| Subtitle (on) | `"Volume is locked — keys disabled"` |
+
+**Behaviour table:**
+
+| Volume Lock | Player Lock | Vol Up / Down result |
+|-------------|-------------|----------------------|
+| OFF | any | Normal system volume change |
+| ON | OFF | Key is **consumed** — volume stays constant |
+| ON | ON | Calls JS `v.paused ? v.play() : v.pause()` — **toggles video play/pause** |
+
+> The Vol Up+Down **combo** to open the settings panel is always checked first, before any lock logic applies.
+
+### Keep Screen On
+
+| Field | Value |
+|-------|-------|
+| Pref key | `keep_screen_on` |
+| Default | `false` |
+| Toggle label | `"Keep Screen On"` |
+
+When ON: calls `window.addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON)`.  
+When OFF: calls `window.clearFlags(...)`.
+
+Useful for lecture playback where you don't want the screen to dim mid-video.
+
+### Pull to Refresh
+
+| Field | Value |
+|-------|-------|
+| Pref key | `pull_to_refresh_enabled` |
+| Default | `false` |
+| Toggle label | `"Pull to Refresh"` |
+
+When ON: enables the `SwipeRefreshLayout` wrapping the WebView. Pulling down from the top of the page triggers a full WebView reload.  
+When OFF: the swipe gesture is disabled (the layout remains but `isEnabled = false`).
+
+---
+
+## 29. Display Section
+
+Visible when chip is `"all"` or `"display"`.
+
+### Text Zoom
+
+A horizontal `SeekBar` ranging from **50 % to 200 %** in 5 % steps.
+
+| Field | Value |
+|-------|-------|
+| Pref key | `text_zoom` |
+| Default | `100` (percent) |
+| Range | 50 – 200 |
+| Step | 5 % |
+
+Applied via `webView.settings.textZoom = value`.
+
+A **Reset** button (`"↺ Reset"`) next to the label resets the slider and preference back to `100`.
+
+The current value is shown live as a label (e.g., `"Text Zoom  100 %"`) that updates as the slider moves.
+
+### Desktop Site
+
+| Field | Value |
+|-------|-------|
+| Pref key | `desktop_site` |
+| Default | `false` |
+| Toggle label | `"Desktop Site"` |
+
+When ON:
+1. Sets a desktop Chrome User-Agent string on `webView.settings.userAgentString`.
+2. Injects JS to force a `1280 px` viewport: `document.querySelector('meta[name=viewport]')?.setAttribute('content','width=1280')`.
+3. Reloads the page.
+
+When OFF:
+1. Restores the default WebView User-Agent (`settings.userAgentString = null`).
+2. Reloads the page.
+
+### Default Startup Page
+
+| Field | Value |
+|-------|-------|
+| Pref key | `default_page_url` |
+| Default | `""` (empty — no default set) |
+| UI | Checkbox + URL display label |
+
+A checkbox row that, when **checked**, saves the **current page's URL** as the default startup page.  
+When **unchecked**, clears `default_page_url`.
+
+The saved URL is displayed below the checkbox label so the user can see what's stored.
+
+The **Go Home** button in the Tools section loads this URL.
+
+---
+
+## 30. Downloads Section
+
+Visible when chip is `"all"` or `"downloads"`.
+
+### Download Folder
+
+| Field | Value |
+|-------|-------|
+| Pref key | `download_folder_uri` |
+| Default | `""` (uses system Downloads directory) |
+
+Displays the currently selected folder path (or `"System Downloads"` if none is set).
+
+**Change button:** Launches the Android Storage Access Framework (SAF) folder picker via `Intent.ACTION_OPEN_DOCUMENT_TREE`. The chosen URI is persisted and used by `DownloadService` for all subsequent downloads.
+
+### Reset Download Folder
+
+A standalone button that clears `download_folder_uri` back to empty string, reverting downloads to the system `Downloads/` directory.
+
+---
+
+## 31. Tools Section
+
+Visible when chip is `"all"` or `"tools"`.
+
+### Go Home
+
+Loads the URL stored in `default_page_url` preference. If no default is set, the button is disabled/greyed.
+
+### Clear Cache
+
+Clears three layers of WebView storage:
+1. `webView.clearCache(true)` — HTTP cache
+2. `WebStorage.getInstance().deleteAllData()` — Web Storage (localStorage, sessionStorage, IndexedDB)
+3. `CookieManager.getInstance().removeAllCookies(null)` — cookies
+
+A brief Toast confirms the action.
+
+### Reload Page
+
+Calls `webView.reload()` — equivalent to the browser's hard refresh.
+
+### JS Console
+
+**Open button** enters **Console Mode**:
+1. Sets `isConsoleMode = true`
+2. Injects `window.__pwConsole && window.__pwConsole.show()` into the WebView
+3. Hides the native chip bar and scroll area within the floating panel
+4. Shows a `"Console active"` indicator row inside the panel card
+
+**Console Mode exit** (triggered by tapping `✕` in the JS overlay):
+1. JS calls `AndroidConsole.onHide()`
+2. Kotlin sets `isConsoleMode = false`
+3. Hides the JS overlay via `window.__pwConsole.hide()`
+4. Restores the chip bar and scroll area
+5. Removes any native `consoleView`
+6. Calls `refreshPanelContent()` to rebuild the panel
+
+The `JS Console` row also shows a **badge** (e.g., `"42 logs · 3 errors · 1 warn"`) drawn from the running `consoleLog` list maintained by the `AndroidConsole.log()` bridge method.
+
+---
+
+## 32. VideoPlayer Section
+
+Visible when chip is `"all"` or `"videoplayer"`. Auto-selected when a `<video>` element is detected on the page.
+
+### 32.1 Video Status Card
+
+A card that reports the live state of the first `<video>` element on the page. Content is populated by calling JS on demand.
+
+**JS executed on refresh:**
+```js
+(function(){
+  const v = document.querySelector('video');
+  if (!v) return JSON.stringify({found: false});
+  const fmt = function(s) {
+    if (isNaN(s) || !isFinite(s)) return '0:00:00';
+    var h = Math.floor(s / 3600),
+        m = Math.floor((s % 3600) / 60),
+        ss = Math.floor(s % 60);
+    return h + ':' + (m < 10 ? '0' : '') + m + ':' + (ss < 10 ? '0' : '') + ss;
+  };
+  const buf = v.buffered.length > 0
+    ? Math.round(v.buffered.end(v.buffered.length - 1) / v.duration * 100) : 0;
+  return JSON.stringify({
+    found: true,
+    paused: v.paused,
+    rate: v.playbackRate,
+    current: fmt(v.currentTime),
+    duration: fmt(v.duration),
+    buffered: buf
+  });
+})()
+```
+
+**Displayed fields:**
+
+| Field | Format | Example |
+|-------|--------|---------|
+| Play state + speed | `"▶ Playing  ·  1.5× speed"` or `"⏸ Paused  ·  1.0× speed"` | subtitle line |
+| Timeline | `"⏱ h:mm:ss / h:mm:ss   ·   📦 Buffered N%"` | detail line |
+
+**Refresh button `↻`:** Manually re-queries the video state. Styled with accent color in a rounded pill.
+
+**Play / Pause button:** Appears only when a video is detected. Shows `"▶  Resume"` (green) when paused, `"⏸  Pause"` (amber) when playing. Tapping sends the appropriate JS command and re-queries state after 250 ms:
+```js
+(function(){const v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})()
+```
+
+All JS calls use IIFEs (immediately-invoked function expressions) to avoid `const` redeclaration errors on repeated `evaluateJavascript` calls.
+
+### 32.2 Playback Speed
+
+A dedicated section with a slider, live badge, and manual entry option.
+
+**Slider:**
+
+| Property | Value |
+|----------|-------|
+| Range | `0×` to `5×` |
+| Step | `0.25×` (21 discrete positions) |
+| SeekBar max | `20` (each unit = 0.25×) |
+| Default position | `4` = `1.0×` |
+| Speed formula | `progress × 0.25` |
+
+Tick mark labels are drawn below the slider in a weighted `LinearLayout`:
+
+| Position | Label | Style |
+|----------|-------|-------|
+| 0 | `0×` | **Bold** |
+| 4 | `1×` | **Bold** |
+| 8 | `2×` | **Bold** |
+| 12 | `3×` | **Bold** |
+| 16 | `4×` | **Bold** |
+| 20 | `5×` | **Bold** |
+| All others | `·` | Faint/muted |
+
+A **live speed badge** (e.g., `"1.5×"`) is displayed to the right of the `"Playback Speed"` section title. It updates in real time as the slider moves.
+
+**Speed JS applied on slider change:**
+```js
+(function(){
+  var el = document.querySelector('.video-js') || document.querySelector('video');
+  if (!el) return;
+  var r = <speed>;
+  try { videojs(el).playbackRate(r); } catch(e) {}
+  var v = el.tagName === 'VIDEO' ? el : el.querySelector('video');
+  if (v) v.playbackRate = r;
+})()
+```
+Tries the Video.js API first (`videojs(el).playbackRate(r)`), falls back to direct `video.playbackRate` assignment — works regardless of whether Video.js is managing the player.
+
+**Pencil icon `✏` (manual input):** Tapping the pencil SVG icon next to the `"Playback Speed"` title opens an `AlertDialog` with a number input pre-filled with the current speed. The user can type any value; on confirm, the speed is validated (`0.0` – `5.0` accepted, fallback to `1.0` for invalid input) and applied immediately. The slider position and badge are updated to match.
+
+### 32.3 Player Lock
+
+A toggle that injects a transparent overlay directly over the Video.js player element, blocking all touch input to the video controls.
+
+**Toggle label:** `"Player Lock"`  
+**Subtitle (off):** `"Tap to lock video player controls"`  
+**Subtitle (on):** `"Player locked — tap video to see 🔒"`
+
+**Lock injection JS (on enable):**
+```js
+(function() {
+  var player = document.querySelector('.video-js') || document.getElementById('vjs_video_3');
+  if (!player || document.getElementById('__vLock')) return;
+  player.style.position = 'relative';
+
+  var ov = document.createElement('div');
+  ov.id = '__vLock';
+  Object.assign(ov.style, {
+    position: 'absolute', inset: '0',
+    background: 'transparent', zIndex: '999999',
+    touchAction: 'none'
+  });
+
+  var icon = document.createElement('div');
+  // 🔒 icon centered, dark semi-transparent circle, hidden by default
+  Object.assign(icon.style, {
+    position: 'absolute', left: '50%', top: '50%',
+    transform: 'translate(-50%,-50%)',
+    width: '70px', height: '70px', borderRadius: '50%',
+    background: 'rgba(0,0,0,0.65)', color: '#fff',
+    fontSize: '36px', display: 'none',
+    alignItems: 'center', justifyContent: 'center'
+  });
+  icon.textContent = '🔒';
+  ov.appendChild(icon);
+
+  // Multi-tap gesture handler (see §32.3.1 below)
+  var tapCount = 0, tapTimer = null, lastX = 0;
+  ov.addEventListener('pointerdown', function(e) {
+    e.preventDefault(); e.stopPropagation();
+    lastX = e.clientX;
+    tapCount++;
+    clearTimeout(tapTimer);
+    tapTimer = setTimeout(function() {
+      // Determine seek amount and direction from tapCount + lastX
+      tapCount = 0;
+    }, 350);
+    icon.style.display = 'flex';
+    setTimeout(function() { icon.style.display = 'none'; }, 1000);
+  }, true);
+
+  icon.addEventListener('click', function(e) {
+    e.stopPropagation();
+    ov.remove();
+    AndroidConsole.onVideoUnlocked();  // notify Kotlin to sync toggle state
+  });
+
+  player.appendChild(ov);
+})()
+```
+
+**Lock removal JS (on disable):**
+```js
+(function(){ var o=document.getElementById('__vLock'); if(o) o.remove(); })()
+```
+
+#### 32.3.1 Multi-Tap Seek (while locked)
+
+When the player lock is active, the overlay intercepts all taps and translates tap count + position into seeks:
+
+| Tap count | Seek amount |
+|-----------|-------------|
+| 1 | Shows 🔒 icon briefly — **no seek** |
+| 2 | ±10 seconds |
+| 3 | ±30 seconds |
+| 4 | ±60 seconds |
+| 5 or more | ±90 seconds |
+
+**Direction:** determined by where on the overlay the tap lands:
+- **Left half** of the player → **rewind** (subtract)
+- **Right half** of the player → **fast-forward** (add)
+
+A seek label (e.g., `"◀◀ −30s"` or `"▶▶ +10s"`) appears on the corresponding side of the overlay and fades out after ~800 ms.
+
+**Tapping the 🔒 icon itself** (centered, visible for 1 s after any tap) unlocks the player: the overlay is removed and `AndroidConsole.onVideoUnlocked()` is called to sync the toggle state back to Kotlin (`videoPlayerLocked = false`).
+
+---
+
+## 33. Android JavaScript Bridge — Complete Reference
+
+### `window.AndroidConsole` (`JsConsoleInterface`)
+
+Registered:
+```kotlin
+binding.webView.addJavascriptInterface(JsConsoleInterface(), "AndroidConsole")
+```
+
+All methods are annotated `@android.webkit.JavascriptInterface` and execute on a background thread; UI updates use `runOnUiThread { }`.
+
+| Method | Signature | Called from | What it does |
+|--------|-----------|-------------|--------------|
+| `log` | `log(type: String, message: String)` | Every `console.*` call via `pw_console.js` | Appends a `ConsoleEntry` to `consoleLog` list; triggers badge update in the panel's Tools → JS Console row |
+| `updateBadge` | `updateBadge(total: Int, errors: Int, warns: Int)` | After every new console entry | Updates the subtitle of the JS Console row to e.g. `"42 logs · 3 errors · 1 warn"` |
+| `onHide` | `onHide()` | When user taps `✕` in the JS overlay | Calls `closeConsoleMode()` on the UI thread; restores native chip bar and panel content |
+| `onVideoUnlocked` | `onVideoUnlocked()` | When user taps the 🔒 icon inside the lock overlay | Sets `videoPlayerLocked = false` on the UI thread; refreshes the panel so the toggle shows OFF |
+| `getClipboard` | `getClipboard(): String` | Paste+Run fallback in `pw_console.js` | Synchronously returns the current Android clipboard text to JS; used when `navigator.clipboard.readText()` is unavailable |
+
+> **Important:** `getClipboard()` is a **synchronous** `@JavascriptInterface` method — it returns a value directly to JS without a callback. All other methods are fire-and-forget (void).
+
+### `window.AndroidDownload` (`BlobDownloadInterface`)
+
+Registered:
+```kotlin
+binding.webView.addJavascriptInterface(BlobDownloadInterface(), "AndroidDownload")
+```
+
+Handles `blob:` URL downloads that WebView cannot download natively.
+
+| Method | Signature | What it does |
+|--------|-----------|--------------|
+| `receiveBlob` | `receiveBlob(base64Data: String, mimeType: String, fileName: String, downloadId: String)` | Decodes the Base64 payload, writes it to a temp cache file, then starts `DownloadService` to move it to the configured download folder |
+
+**Flow:**
+1. Page JS intercepts a `blob:` URL download intent
+2. Fetches the blob, converts to Base64
+3. Calls `AndroidDownload.receiveBlob(b64, mime, name, id)`
+4. Kotlin writes to `cacheDir/downloads/<downloadId>/<fileName>`
+5. `DownloadService` copies to the user's configured download folder (SAF URI or system `Downloads/`)
+
+---
+
+## 34. SharedPreferences Reference
+
+All preferences are stored in a single `SharedPreferences` file named `"pw_settings"`.
+
+| Key | Type | Default | Description |
+|-----|------|---------|-------------|
+| `volume_locked` | `Boolean` | `false` | Volume Lock toggle state |
+| `keep_screen_on` | `Boolean` | `false` | Keep Screen On toggle state |
+| `pull_to_refresh_enabled` | `Boolean` | `false` | Pull-to-Refresh toggle state |
+| `text_zoom` | `Int` | `100` | WebView text zoom percentage (50–200) |
+| `desktop_site` | `Boolean` | `false` | Desktop site mode state |
+| `default_page_url` | `String` | `""` | Saved startup URL (empty = none set) |
+| `download_folder_uri` | `String` | `""` | SAF URI for download target (empty = system Downloads) |
+| `chip_order` | `String` | `"all,controls,display,downloads,tools,videoplayer"` | Comma-separated chip IDs in user-defined order |
+| `active_chip_filter` | `String` | `"all"` | Last active chip ID; restored on next panel open |
+
+All preferences are loaded in `loadSettings()` called from `onCreate()` and written immediately on each user interaction.
+
+---
+
+## 35. Additional Android-Side Features
+
+### 35.1 App-Banner Suppression
+
+On every `WebViewClient.onPageFinished()`, after the console script is injected, a second JS snippet runs to suppress common "Open in App" modal overlays that many websites show inside WebViews:
+
+```js
+(function() {
+  var remove = function() {
+    document.querySelectorAll(
+      '[class*="modal"],[class*="popup"],[class*="bottomsheet"],' +
+      '[class*="app-banner"],[class*="AppBanner"],[class*="appBanner"]'
+    ).forEach(function(el) { el.remove(); });
+  };
+  remove();
+  setTimeout(remove, 1000);  // second pass for late-loading banners
+})()
+```
+
+This removes any element whose `class` attribute contains modal, popup, bottomsheet, app-banner, AppBanner, or appBanner — catching most "Get the app" prompts that interrupt lecture watching.
+
+### 35.2 Desktop Site Viewport Injection
+
+When Desktop Site mode is toggled ON, in addition to changing the User-Agent, this JS is injected to override any mobile viewport `<meta>` tag:
+
+```js
+(function(){
+  var mv = document.querySelector('meta[name=viewport]');
+  if (mv) mv.setAttribute('content','width=1280');
+  else {
+    var m = document.createElement('meta');
+    m.name = 'viewport'; m.content = 'width=1280';
+    document.head.appendChild(m);
+  }
+})()
+```
+
+Forces the page to lay out at 1280 px wide, equivalent to a laptop browser.
+
+### 35.3 Video Detection Before Panel Open
+
+Every time the Vol Up+Down combo fires, before the panel is shown:
+
+```kotlin
+binding.webView.evaluateJavascript("!!document.querySelector('video')") { res ->
+    if (res?.trim() == "true" && activeFilterChip != "videoplayer") {
+        activeFilterChip = "videoplayer"
+        prefs.edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
+    }
+    // → then open/show the panel
+}
+```
+
+The result of `evaluateJavascript` comes back asynchronously on the main thread. The panel open sequence waits for this check before rendering content, so the chip switch happens before the user sees anything — the panel opens directly on VideoPlayer if a video is present.
+
+### 35.4 Panel Rebuild (`refreshPanelContent`)
+
+`refreshPanelContent()` fully tears down and rebuilds the scroll area content. It is called:
+- On every chip switch
+- When Console Mode exits
+- When any toggle changes that affects section visibility
+
+Because the build is synchronous and entirely programmatic (no XML inflation), rebuilds are instant even on older devices.
+
+---
+
+## 36. Updated Integration Guide — Volume Key Panel Trigger
+
+> **Note:** Section 26 shows an older console-toggle pattern. This section documents the current, correct implementation.
+
+The settings panel (not the console overlay) opens on the Vol Up+Down combo. The combo window is **600 ms** (not 500 ms as shown in §26).
+
+```kotlin
+private var volUpMs   = 0L
+private var volDownMs = 0L
+
+override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
+    val now = System.currentTimeMillis()
+    return when (keyCode) {
+        KeyEvent.KEYCODE_VOLUME_UP -> {
+            if (now - volDownMs < 600L) {
+                // Combo detected (Down then Up)
+                volUpMs = 0L; volDownMs = 0L
+                openSettingsPanel(); true
+            } else {
+                volUpMs = now
+                if (volumeLocked && videoPlayerLocked) {
+                    // Both locks: toggle video play/pause
+                    webView.evaluateJavascript(
+                        "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})()", null)
+                    true
+                } else if (volumeLocked) true   // consume silently
+                else super.onKeyDown(keyCode, event)
+            }
+        }
+        KeyEvent.KEYCODE_VOLUME_DOWN -> {
+            if (now - volUpMs < 600L) {
+                // Combo detected (Up then Down)
+                volUpMs = 0L; volDownMs = 0L
+                openSettingsPanel(); true
+            } else {
+                volDownMs = now
+                if (volumeLocked && videoPlayerLocked) {
+                    webView.evaluateJavascript(
+                        "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})()", null)
+                    true
+                } else if (volumeLocked) true
+                else super.onKeyDown(keyCode, event)
+            }
+        }
+        else -> super.onKeyDown(keyCode, event)
+    }
+}
+```
+
+**Key points:**
+- Combo works in **either order** (Up→Down or Down→Up)
+- Combo always opens the panel regardless of lock states
+- Volume single-press logic: both-locks → play/pause toggle; volume-lock-only → consume; neither → system default
 
 ---
 
