@@ -16,6 +16,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
+import android.util.Base64
 import android.view.View
 import android.view.WindowManager
 import android.webkit.*
@@ -324,11 +325,41 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Download listener — manual HttpURLConnection download (same process = cookies always work)
+        // JavaScript interface to receive blob data from the WebView
+        webView.addJavascriptInterface(BlobDownloadInterface(), "AndroidDownload")
+
+        // Download listener — handles both normal URLs and blob: URLs
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
-            val cookies = CookieManager.getInstance().getCookie(url) ?: ""
 
+            if (url.startsWith("blob:")) {
+                // blob: URLs only exist inside the WebView JS sandbox — fetch them via JS
+                // and hand the base64 bytes back to Android through the JS interface.
+                Toast.makeText(this@MainActivity, "⬇️ Downloading $fileName…", Toast.LENGTH_SHORT).show()
+                val safeFileName = fileName.replace("'", "\\'")
+                val js = """
+                    (function() {
+                        fetch('$url')
+                            .then(function(r) { return r.blob(); })
+                            .then(function(blob) {
+                                var reader = new FileReader();
+                                reader.onloadend = function() {
+                                    var base64 = reader.result.split(',')[1];
+                                    AndroidDownload.receiveBlob(base64, blob.type || '$mimetype', '$safeFileName');
+                                };
+                                reader.readAsDataURL(blob);
+                            })
+                            .catch(function(e) {
+                                AndroidDownload.receiveBlob('', '', 'ERR:' + e.message);
+                            });
+                    })();
+                """.trimIndent()
+                webView.evaluateJavascript(js, null)
+                return@setDownloadListener
+            }
+
+            // Normal http/https URL — download via HttpURLConnection (same process = cookies work)
+            val cookies = CookieManager.getInstance().getCookie(url) ?: ""
             Toast.makeText(this@MainActivity, "⬇️ Downloading $fileName…", Toast.LENGTH_SHORT).show()
 
             lifecycleScope.launch {
@@ -350,7 +381,6 @@ class MainActivity : AppCompatActivity() {
                         conn.disconnect()
                         file
                     }
-                    // Tell the media scanner so the file shows up in Files app
                     MediaScannerConnection.scanFile(this@MainActivity,
                         arrayOf(destFile.absolutePath), null, null)
                     Toast.makeText(this@MainActivity,
@@ -444,5 +474,48 @@ class MainActivity : AppCompatActivity() {
     override fun onDestroy() {
         binding.webView.apply { clearHistory(); removeAllViews(); destroy() }
         super.onDestroy()
+    }
+
+    /**
+     * Receives blob file data from the WebView JavaScript context.
+     * Called by JS injected in the download listener when the URL is a blob: URL.
+     */
+    inner class BlobDownloadInterface {
+        @android.webkit.JavascriptInterface
+        fun receiveBlob(base64Data: String, mimeType: String, fileName: String) {
+            if (base64Data.isEmpty() || fileName.startsWith("ERR:")) {
+                val msg = if (fileName.startsWith("ERR:")) fileName.removePrefix("ERR:") else "empty data"
+                runOnUiThread {
+                    Toast.makeText(this@MainActivity,
+                        "Download failed: $msg", Toast.LENGTH_LONG).show()
+                }
+                return
+            }
+            lifecycleScope.launch {
+                try {
+                    val destFile = withContext(Dispatchers.IO) {
+                        val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        dir.mkdirs()
+                        // Ensure sensible extension when the guessed name has none
+                        val safeName = if (fileName.contains('.')) fileName else {
+                            val ext = MimeTypeMap.getSingleton()
+                                .getExtensionFromMimeType(mimeType) ?: "bin"
+                            "$fileName.$ext"
+                        }
+                        val file = File(dir, safeName)
+                        FileOutputStream(file).use { it.write(bytes) }
+                        file
+                    }
+                    MediaScannerConnection.scanFile(this@MainActivity,
+                        arrayOf(destFile.absolutePath), null, null)
+                    Toast.makeText(this@MainActivity,
+                        "✅ Saved to Downloads: ${destFile.name}", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity,
+                        "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
+                }
+            }
+        }
     }
 }
