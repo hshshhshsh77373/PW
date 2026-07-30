@@ -1,6 +1,7 @@
 import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
+import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'fs';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -9,12 +10,75 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 8080;
 
-// ── Hardcoded PAT (as requested) ─────────────────────────────────────────────
-const PAT = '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';
+// ── PAT storage (plain file, never committed) ─────────────────────────────────
+const PAT_FILE = path.join(__dirname, '.pat');
+
+function loadPat() {
+  try {
+    if (existsSync(PAT_FILE)) {
+      const val = readFileSync(PAT_FILE, 'utf8').trim();
+      return val || null;
+    }
+  } catch {}
+  return null;
+}
+
+function savePat(token) {
+  writeFileSync(PAT_FILE, token.trim(), 'utf8');
+}
+
+function clearPat() {
+  try { unlinkSync(PAT_FILE); } catch {}
+}
+
+let currentPat = loadPat();
+
+// ── /api/pat/status ───────────────────────────────────────────────────────────
+app.get('/api/pat/status', (_req, res) => {
+  res.json({ configured: !!currentPat });
+});
+
+// ── /api/pat/set ──────────────────────────────────────────────────────────────
+app.post('/api/pat/set', async (req, res) => {
+  const { pat } = req.body || {};
+  if (!pat || typeof pat !== 'string' || !pat.trim()) {
+    return res.status(400).json({ error: 'pat is required' });
+  }
+  const token = pat.trim();
+
+  // Validate against GitHub before saving
+  try {
+    const check = await fetch('https://api.github.com/user', {
+      headers: {
+        'Authorization': `Bearer ${token}`,
+        'Accept': 'application/vnd.github+json',
+        'X-GitHub-Api-Version': '2022-11-28',
+      },
+      signal: AbortSignal.timeout(10000),
+    });
+    if (!check.ok) {
+      const body = await check.json().catch(() => ({}));
+      return res.status(401).json({ error: body.message || 'GitHub rejected the token — check it has the right permissions.' });
+    }
+    const user = await check.json();
+    currentPat = token;
+    savePat(token);
+    return res.json({ ok: true, login: user.login });
+  } catch (err) {
+    return res.status(500).json({ error: err.message });
+  }
+});
+
+// ── /api/pat/revoke ───────────────────────────────────────────────────────────
+app.delete('/api/pat/revoke', (_req, res) => {
+  currentPat = null;
+  clearPat();
+  res.json({ ok: true });
+});
 
 // ── /api/status ──────────────────────────────────────────────────────────────
 app.get('/api/status', (_req, res) => {
-  res.json({ patConfigured: true });
+  res.json({ patConfigured: !!currentPat });
 });
 
 // ── /api/favicon ─────────────────────────────────────────────────────────────
@@ -62,6 +126,8 @@ app.get('/api/favicon', async (req, res) => {
 // ── /api/github ──────────────────────────────────────────────────────────────
 // Generic GitHub API proxy — PAT stays server-side
 app.post('/api/github', async (req, res) => {
+  if (!currentPat) return res.status(401).json({ error: 'No PAT configured. Please set your GitHub token first.' });
+
   const { endpoint, method = 'GET', body = null } = req.body;
   if (!endpoint) return res.status(400).json({ error: 'endpoint required' });
 
@@ -69,7 +135,7 @@ app.post('/api/github', async (req, res) => {
     const ghRes = await fetch(`https://api.github.com${endpoint}`, {
       method,
       headers: {
-        'Authorization': `Bearer ${PAT}`,
+        'Authorization': `Bearer ${currentPat}`,
         'Accept': 'application/vnd.github+json',
         'X-GitHub-Api-Version': '2022-11-28',
         ...(body ? { 'Content-Type': 'application/json' } : {}),
@@ -91,6 +157,8 @@ app.post('/api/github', async (req, res) => {
 // ── /api/logs ────────────────────────────────────────────────────────────────
 // Fetches raw job logs (GitHub returns a redirect to a signed URL)
 app.get('/api/logs', async (req, res) => {
+  if (!currentPat) return res.status(401).send('No PAT configured.');
+
   const { owner, repo, jobId } = req.query;
   if (!owner || !repo || !jobId)
     return res.status(400).json({ error: 'missing params' });
@@ -100,7 +168,7 @@ app.get('/api/logs', async (req, res) => {
       `https://api.github.com/repos/${owner}/${repo}/actions/jobs/${jobId}/logs`,
       {
         headers: {
-          'Authorization': `Bearer ${PAT}`,
+          'Authorization': `Bearer ${currentPat}`,
           'Accept': 'application/vnd.github+json',
         },
         redirect: 'follow',
@@ -119,11 +187,13 @@ app.get('/api/logs', async (req, res) => {
 // ── /api/download ─────────────────────────────────────────────────────────────
 // Proxy APK download (handles GitHub's cross-origin redirect)
 app.get('/api/download', async (req, res) => {
+  if (!currentPat) return res.status(401).send('No PAT configured.');
+
   const { url } = req.query;
   if (!url) return res.status(400).send('url required');
   try {
     const r = await fetch(url, {
-      headers: { 'Authorization': `Bearer ${PAT}` },
+      headers: { 'Authorization': `Bearer ${currentPat}` },
       redirect: 'follow',
       signal: AbortSignal.timeout(120000),
     });
@@ -147,4 +217,7 @@ app.get('*', (_req, res) => {
 
 app.listen(PORT, '0.0.0.0', () => {
   console.log(`APK Builder running on http://0.0.0.0:${PORT}`);
+  if (!currentPat) {
+    console.log('⚠  No PAT found — open the web UI to configure your GitHub token.');
+  }
 });

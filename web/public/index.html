@@ -169,6 +169,36 @@ body{min-height:100%;background:
 /* ── Divider ── */
 .divider{height:1px;background:var(--border);margin:24px 0}
 
+/* ── PAT bar ── */
+.pat-bar{background:rgba(124,58,237,.08);border-bottom:1px solid rgba(124,58,237,.2);padding:9px 20px;display:flex;align-items:center;gap:10px;font-size:12px;flex-wrap:wrap;position:sticky;top:0;z-index:100;backdrop-filter:blur(12px)}
+.pat-bar-dot{width:7px;height:7px;border-radius:50%;background:var(--ok);flex-shrink:0;animation:pulse 2s ease-in-out infinite}
+.pat-bar-label{color:var(--muted);flex:1;min-width:0;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.pat-bar-label strong{color:var(--txt)}
+.pat-bar-actions{display:flex;gap:8px;flex-shrink:0}
+.pat-btn{padding:4px 12px;border-radius:6px;font-size:11px;font-weight:600;cursor:pointer;border:1px solid rgba(255,255,255,.12);background:rgba(255,255,255,.06);color:var(--txt);transition:var(--trans);letter-spacing:.2px}
+.pat-btn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2)}
+.pat-btn.danger{border-color:rgba(239,68,68,.3);color:#fca5a5;background:rgba(239,68,68,.08)}
+.pat-btn.danger:hover{background:rgba(239,68,68,.18)}
+
+/* ── PAT setup screen ── */
+.pat-setup-wrap{min-height:100vh;display:flex;align-items:center;justify-content:center;padding:32px 20px}
+.pat-setup-card{max-width:480px;width:100%;background:var(--surface);border:1px solid var(--border);border-radius:var(--r);padding:36px 32px;backdrop-filter:blur(24px);box-shadow:0 8px 40px rgba(0,0,0,.45)}
+.pat-setup-icon{font-size:44px;margin-bottom:16px;text-align:center}
+.pat-setup-card h2{font-size:22px;font-weight:800;text-align:center;background:var(--grad);-webkit-background-clip:text;-webkit-text-fill-color:transparent;background-clip:text;margin-bottom:8px}
+.pat-setup-card p{color:var(--muted);font-size:13px;text-align:center;margin-bottom:28px;line-height:1.6}
+.pat-perms{background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--r-sm);padding:14px 16px;margin-bottom:22px;font-size:12px;color:var(--muted)}
+.pat-perms strong{color:var(--txt);display:block;margin-bottom:8px;font-size:13px}
+.pat-perms li{margin-left:16px;margin-bottom:4px}
+.pat-input-wrap{position:relative;margin-bottom:16px}
+.pat-input-wrap input{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px 44px 12px 16px;color:var(--txt);font-size:14px;font-family:'SF Mono','Fira Code',monospace;outline:none;transition:var(--trans)}
+.pat-input-wrap input:focus{border-color:rgba(124,58,237,.6);box-shadow:0 0 0 3px rgba(124,58,237,.12);background:rgba(255,255,255,.07)}
+.pat-input-wrap input::placeholder{color:var(--dim);font-family:inherit}
+.pat-eye{position:absolute;right:12px;top:50%;transform:translateY(-50%);cursor:pointer;color:var(--dim);font-size:16px;user-select:none;line-height:1}
+.pat-eye:hover{color:var(--muted)}
+#pat-setup-error{font-size:12px;color:#fca5a5;min-height:18px;margin-bottom:8px;display:flex;align-items:center;gap:6px}
+.pat-link{color:var(--info);text-decoration:none;font-size:11px;display:inline-flex;align-items:center;gap:4px;margin-top:12px}
+.pat-link:hover{text-decoration:underline}
+
 /* ── Commit summary box ── */
 .commit-box{background:#020209;border:1px solid rgba(16,185,129,.2);border-radius:var(--r-sm);padding:14px 16px;margin-top:16px;font-size:12px}
 .commit-box .cb-row{display:flex;gap:8px;align-items:baseline;margin-bottom:4px}
@@ -184,6 +214,41 @@ body{min-height:100%;background:
 </style>
 </head>
 <body>
+
+<!-- PAT management bar (shown when PAT is configured) -->
+<div id="pat-bar" class="pat-bar hidden"></div>
+
+<!-- PAT setup screen (shown on first visit / after revoke) -->
+<div id="pat-setup" class="hidden">
+  <div class="pat-setup-wrap">
+    <div class="pat-setup-card">
+      <div class="pat-setup-icon">🔑</div>
+      <h2>Connect GitHub Token</h2>
+      <p>A Personal Access Token (PAT) lets this tool push code and monitor builds in your GitHub repository — it's never exposed to the browser.</p>
+      <div class="pat-perms">
+        <strong>Required token permissions (classic)</strong>
+        <ul>
+          <li><code>repo</code> — read &amp; write repository contents</li>
+          <li><code>workflow</code> — trigger &amp; read GitHub Actions</li>
+        </ul>
+      </div>
+      <div class="pat-input-wrap">
+        <input id="pat-input" type="password" placeholder="ghp_xxxxxxxxxxxxxxxxxxxx" autocomplete="off" spellcheck="false"/>
+        <span class="pat-eye" id="pat-eye" title="Show / hide">👁</span>
+      </div>
+      <div id="pat-setup-error"></div>
+      <button class="btn btn-primary" id="pat-save-btn" style="width:100%">Verify &amp; Save Token</button>
+      <div style="text-align:center">
+        <a class="pat-link" href="https://github.com/settings/tokens/new?scopes=repo,workflow&description=APK+Builder" target="_blank">
+          ↗ Create a new token on GitHub
+        </a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Main app (hidden until PAT is configured) -->
+<div id="main-app" class="hidden">
 
 <div class="container">
 
@@ -202,6 +267,8 @@ body{min-height:100%;background:
   <div id="step-complete" class="hidden"></div>
 
 </div>
+
+</div><!-- /#main-app -->
 
 <script>
 // ═══════════════════════════════════════════════════════════════════════════
@@ -670,10 +737,6 @@ function renderConfigure() {
   el.innerHTML = `
     <div class="card">
       <div class="card-title"><div class="card-icon">🔧</div>Configure Rebrand</div>
-      <div class="alert alert-ok" style="margin-bottom:20px">
-        <span class="pulse"></span>
-        <span>GitHub token is active — ready to push to <strong>${esc(cfg.owner||'neet-ctrl')}/${esc(cfg.repo||'PW')}</strong></span>
-      </div>
       <div class="field">
         <label>Target Website URL</label>
         <input id="f-url" type="url" placeholder="https://sciencelesson.in/" value="${esc(cfg.targetUrl||'https://sciencelesson.in/')}" autocomplete="off"/>
@@ -1248,11 +1311,113 @@ async function goStep(id) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// PAT MANAGEMENT
+// ═══════════════════════════════════════════════════════════════════════════
+
+function showMainApp() {
+  $('#pat-setup').classList.add('hidden');
+  $('#main-app').classList.remove('hidden');
+}
+
+function showPatSetup() {
+  $('#pat-bar').classList.add('hidden');
+  $('#main-app').classList.add('hidden');
+  $('#pat-setup').classList.remove('hidden');
+  // Wire up the setup form
+  const input   = $('#pat-input');
+  const eyeBtn  = $('#pat-eye');
+  const saveBtn = $('#pat-save-btn');
+  const errEl   = $('#pat-setup-error');
+
+  input.value = '';
+  errEl.textContent = '';
+
+  eyeBtn.onclick = () => {
+    input.type = input.type === 'password' ? 'text' : 'password';
+    eyeBtn.textContent = input.type === 'password' ? '👁' : '🙈';
+  };
+
+  saveBtn.onclick = async () => {
+    const token = input.value.trim();
+    errEl.textContent = '';
+    if (!token) { errEl.textContent = '⚠ Please paste your token.'; return; }
+    saveBtn.disabled = true;
+    saveBtn.textContent = 'Verifying…';
+    try {
+      const r = await fetch('/api/pat/set', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ pat: token }),
+      });
+      const data = await r.json();
+      if (!r.ok) {
+        errEl.textContent = '✕ ' + (data.error || 'Invalid token');
+        saveBtn.disabled = false;
+        saveBtn.textContent = 'Verify & Save Token';
+        return;
+      }
+      renderPatBar(data.login);
+      showMainApp();
+      renderStepper();
+      renderConfigure();
+    } catch (e) {
+      errEl.textContent = '✕ ' + e.message;
+      saveBtn.disabled = false;
+      saveBtn.textContent = 'Verify & Save Token';
+    }
+  };
+
+  input.addEventListener('keydown', e => { if (e.key === 'Enter') saveBtn.click(); });
+}
+
+function renderPatBar(login) {
+  const bar = $('#pat-bar');
+  bar.classList.remove('hidden');
+  bar.innerHTML = `
+    <div class="pat-bar-dot"></div>
+    <span class="pat-bar-label">
+      <strong>GitHub PAT active</strong>${login ? ` — authenticated as <strong>@${esc(login)}</strong>` : ''}
+    </span>
+    <div class="pat-bar-actions">
+      <button class="pat-btn" id="pat-change-btn">Change Token</button>
+      <button class="pat-btn danger" id="pat-revoke-btn">Revoke</button>
+    </div>`;
+
+  $('#pat-change-btn').onclick = () => showPatSetup();
+
+  $('#pat-revoke-btn').onclick = async () => {
+    if (!confirm('Revoke the current PAT? You will need to enter a new token to continue.')) return;
+    await fetch('/api/pat/revoke', { method: 'DELETE' });
+    bar.classList.add('hidden');
+    showPatSetup();
+  };
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // INIT
 // ═══════════════════════════════════════════════════════════════════════════
 (async () => {
-  renderStepper();
-  renderConfigure();
+  const res  = await fetch('/api/pat/status').catch(() => ({ json: async () => ({}) }));
+  const data = await res.json().catch(() => ({}));
+
+  if (data.configured) {
+    // PAT already stored — fetch the GitHub login to show in the bar
+    let login = '';
+    try {
+      const me = await fetch('/api/github', {
+        method: 'POST',
+        headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ endpoint: '/user' }),
+      });
+      if (me.ok) { const u = await me.json(); login = u.login || ''; }
+    } catch {}
+    renderPatBar(login);
+    showMainApp();
+    renderStepper();
+    renderConfigure();
+  } else {
+    showPatSetup();
+  }
 })();
 </script>
 </body>
