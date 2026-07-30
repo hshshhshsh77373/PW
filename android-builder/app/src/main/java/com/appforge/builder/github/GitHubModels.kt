@@ -48,7 +48,9 @@ data class WorkflowStep(
     val name: String,
     val status: String,
     val conclusion: String?,
-    val number: Int
+    val number: Int,
+    val startedAt: String?,    // ISO-8601 from GitHub API
+    val completedAt: String?   // ISO-8601, null if still running
 )
 
 data class Release(

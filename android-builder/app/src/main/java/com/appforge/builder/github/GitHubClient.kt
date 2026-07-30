@@ -253,7 +253,9 @@ class GitHubClient(private val pat: String) {
                     name = name,
                     status = step.getString("status"),
                     conclusion = step.optString("conclusion").takeIf { it.isNotEmpty() && it != "null" },
-                    number = step.getInt("number")
+                    number = step.getInt("number"),
+                    startedAt = step.optString("started_at").takeIf { it.isNotEmpty() && it != "null" },
+                    completedAt = step.optString("completed_at").takeIf { it.isNotEmpty() && it != "null" }
                 )
             }
             WorkflowJob(

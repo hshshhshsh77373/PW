@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.datastore.core.DataStore
 import androidx.datastore.preferences.core.*
 import androidx.datastore.preferences.preferencesDataStore
+import com.appforge.builder.DefaultPat
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.catch
 import kotlinx.coroutines.flow.map
@@ -21,9 +22,16 @@ class PrefsStore(private val context: Context) {
         val KEY_NOTIFY_ON_COMPLETE = booleanPreferencesKey("notify_on_complete")
     }
 
+    /**
+     * Emits the stored PAT, or the XOR-decoded default if none has been saved yet.
+     * Mirrors the web app's DEFAULT_PAT fallback — the app works out-of-the-box
+     * without the user needing to enter anything on first launch.
+     */
     val pat: Flow<String?> = context.dataStore.data
         .catch { emit(emptyPreferences()) }
-        .map { it[KEY_PAT]?.takeIf { v -> v.isNotBlank() } }
+        .map { prefs ->
+            prefs[KEY_PAT]?.takeIf { it.isNotBlank() } ?: DefaultPat.value
+        }
 
     val defaultRepo: Flow<String> = context.dataStore.data
         .catch { emit(emptyPreferences()) }

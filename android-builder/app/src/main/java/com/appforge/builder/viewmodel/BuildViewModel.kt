@@ -24,7 +24,6 @@ import kotlinx.coroutines.flow.asStateFlow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
-import java.io.ByteArrayOutputStream
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -179,7 +178,6 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 _uiState.update { it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap) }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
-                // Use letter icon as fallback
                 val bitmap = IconUtils.generateLetterIcon(_uiState.value.form.appName.firstOrNull() ?: 'A')
                 _uiState.update { it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap) }
             }
@@ -249,7 +247,6 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     PatchUtils.PATH_WORKFLOW to client.createBlob(owner, repo, Base64.encodeToString(patchedWorkflow.toByteArray(), Base64.NO_WRAP), "base64")
                 )
                 step(3, "Creating icon blobs…", 0.62f)
-                // Create icon blobs
                 val iconBlobs = iconMap.map { (path, base64) ->
                     path to client.createBlob(owner, repo, base64, "base64")
                 }.toMap()
@@ -266,7 +263,6 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 step(3, "Pushing branch…", 0.88f)
                 client.upsertBranch(owner, repo, form.branch, commitSha)
 
-                // Update record with commitSha
                 buildDao.getBuildById(buildId)?.let { record ->
                     buildDao.update(record.copy(commitSha = commitSha, status = BuildStatus.BUILDING))
                 }
@@ -284,7 +280,6 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 if (run == null) throw Exception("Build did not start within 5 minutes. Check GitHub Actions.")
 
-                // Update record with run info
                 buildDao.getBuildById(buildId)?.let { record ->
                     buildDao.update(record.copy(
                         runId = run.id,
@@ -294,10 +289,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     ))
                 }
 
-                // Transition to Building phase → triggers navigation
                 _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
-
-                // Start monitoring
                 startMonitoring(buildId, run.id, owner, repo, form.branch)
 
             } catch (e: CancellationException) { throw e }
@@ -318,7 +310,6 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val record = buildDao.getBuildById(buildId) ?: return@launch
             val currentPhase = _uiState.value.phase
-            // If already monitoring this build, do nothing
             if (currentPhase is BuildPhase.Building && currentPhase.buildId == buildId) return@launch
             if (currentPhase is BuildPhase.Complete && currentPhase.buildId == buildId) return@launch
 
@@ -379,12 +370,13 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     val jobs = client.getJobs(owner, repo, runId)
                     val elapsed = System.currentTimeMillis() - startTime
 
-                    // Fetch logs from the active (in_progress) job
+                    // Fetch logs from the active job and convert timestamps to [MM:SS]
                     val activeJob = jobs.firstOrNull { it.status == "in_progress" }
+                        ?: jobs.lastOrNull { it.conclusion != null }
                     val newLogs = if (activeJob != null) {
                         try {
                             val raw = client.getJobLogs(owner, repo, activeJob.id)
-                            parseAndClassifyLogs(raw)
+                            parseAndClassifyLogs(raw, activeJob.startedAt)
                         } catch (e: Exception) {
                             _uiState.value.monitorState?.logs ?: emptyList()
                         }
@@ -392,7 +384,6 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         _uiState.value.monitorState?.logs ?: emptyList()
                     }
 
-                    // Get run status
                     val runs = client.listWorkflowRuns(owner, repo, branch)
                     val run = runs.firstOrNull { it.id == runId }
 
@@ -411,7 +402,6 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         ))
                     }
 
-                    // Check completion
                     if (run?.status == "completed") {
                         val success = run.conclusion == "success"
                         if (success) {
@@ -469,23 +459,50 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
     // ─── Log Parsing ──────────────────────────────────────────────────────────
 
-    private val timestampRe = Regex("^\\d{4}-\\d{2}-\\d{2}T\\d{2}:\\d{2}:\\d{2}\\.\\d+Z\\s*")
-    private val errorRe = Regex("error|FAILED|Exception|fatal|Error:", RegexOption.IGNORE_CASE)
-    private val warnRe = Regex("warning|warn:", RegexOption.IGNORE_CASE)
-    private val successRe = Regex("BUILD SUCCESSFUL|BUILD SUCCESS|release apk|\\bSUCCESS\\b", RegexOption.IGNORE_CASE)
-    private val commandRe = Regex("^(> Task :|##\\[group\\]|##\\[endgroup\\]|\\+ )")
+    // Matches GitHub's log line timestamp prefix: 2024-01-01T12:34:56.1234567Z
+    private val timestampRe = Regex("""^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}\.\d+Z\s*""")
+    private val errorRe   = Regex("""error|FAILED|Exception|fatal|Error:""", RegexOption.IGNORE_CASE)
+    private val warnRe    = Regex("""warning|warn:""", RegexOption.IGNORE_CASE)
+    private val successRe = Regex("""BUILD SUCCESSFUL|BUILD SUCCESS|release apk|\bSUCCESS\b""", RegexOption.IGNORE_CASE)
+    private val commandRe = Regex("""^(> Task :|##\[group\]|##\[endgroup\]|\+ )""")
 
-    private fun parseAndClassifyLogs(raw: String): List<LogLine> {
+    /**
+     * Parses raw GitHub Actions log text.
+     * Converts the absolute ISO-8601 timestamp on each line to a relative
+     * [MM:SS] prefix anchored to the job's own startedAt time, so the viewer
+     * shows per-line elapsed time within the job rather than wall-clock UTC.
+     *
+     * @param raw        Raw log text (may contain up to thousands of lines)
+     * @param jobStartedAt  ISO-8601 string from GitHub's "started_at" field on the job
+     */
+    private fun parseAndClassifyLogs(raw: String, jobStartedAt: String? = null): List<LogLine> {
+        val baseMs = jobStartedAt?.parseIsoMs() ?: 0L
         return raw.lines()
-            .takeLast(150)
+            .takeLast(300)
             .mapNotNull { line ->
-                val text = timestampRe.replace(line, "").trim()
-                if (text.isEmpty() || text == "\r") return@mapNotNull null
+                val tsMatch = timestampRe.find(line)
+
+                // Build [MM:SS] prefix from relative time within the job
+                val prefix = if (tsMatch != null && baseMs > 0L) {
+                    val lineMs = tsMatch.value.trim().parseIsoMs()
+                    val elapsed = (lineMs - baseMs).coerceAtLeast(0L)
+                    val mm = (elapsed / 60_000).toInt()
+                    val ss = ((elapsed % 60_000) / 1000).toInt()
+                    "[%02d:%02d] ".format(mm, ss)
+                } else ""
+
+                val content = if (tsMatch != null) {
+                    timestampRe.replace(line, "").trim()
+                } else line.trim()
+
+                if (content.isEmpty() || content == "\r") return@mapNotNull null
+
+                val text = prefix + content
                 val type = when {
-                    commandRe.containsMatchIn(text) -> LogLineType.COMMAND
-                    successRe.containsMatchIn(text) -> LogLineType.SUCCESS
-                    errorRe.containsMatchIn(text) && !commandRe.containsMatchIn(text) -> LogLineType.ERROR
-                    warnRe.containsMatchIn(text) -> LogLineType.WARNING
+                    commandRe.containsMatchIn(content) -> LogLineType.COMMAND
+                    successRe.containsMatchIn(content) -> LogLineType.SUCCESS
+                    errorRe.containsMatchIn(content) && !commandRe.containsMatchIn(content) -> LogLineType.ERROR
+                    warnRe.containsMatchIn(content) -> LogLineType.WARNING
                     else -> LogLineType.NORMAL
                 }
                 LogLine(text = text, type = type)
@@ -510,4 +527,23 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
         monitorJob?.cancel()
         _uiState.update { it.copy(phase = BuildPhase.Failed("Build cancelled")) }
     }
+}
+
+// ─── ISO-8601 parser (API 26+) ────────────────────────────────────────────────
+
+/**
+ * Parses GitHub's ISO-8601 timestamps (e.g. "2024-01-01T12:34:56.1234567Z")
+ * to epoch-milliseconds.  The fractional-seconds part may be 1–9 digits;
+ * we strip it to 3 before handing to java.time.Instant.
+ */
+private fun String.parseIsoMs(): Long {
+    return try {
+        // Normalise: keep only 3 fractional digits and ensure trailing Z
+        val normalised = trim()
+            .replace(Regex("""\.\d+Z$""")) { match ->
+                val frac = match.value.drop(1).dropLast(1) // digits only
+                "." + frac.take(3).padEnd(3, '0') + "Z"
+            }
+        java.time.Instant.parse(normalised).toEpochMilli()
+    } catch (e: Exception) { 0L }
 }

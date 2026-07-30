@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -28,11 +29,14 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.appforge.builder.github.WorkflowJob
+import com.appforge.builder.github.WorkflowStep
 import com.appforge.builder.ui.components.*
 import com.appforge.builder.ui.theme.*
 import com.appforge.builder.viewmodel.BuildPhase
 import com.appforge.builder.viewmodel.BuildViewModel
 import kotlinx.coroutines.delay
+
+// ─── Screen ───────────────────────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -50,7 +54,7 @@ fun MonitorScreen(
     // Attach to this build on first composition
     LaunchedEffect(buildId) { buildVm.attachBuild(buildId) }
 
-    // Live elapsed timer while building
+    // Live total elapsed counter (updates every second while building)
     var displayedElapsed by remember { mutableLongStateOf(monitorState?.elapsedMs ?: 0L) }
     LaunchedEffect(phase, monitorState?.startedAt) {
         if (phase is BuildPhase.Building) {
@@ -64,7 +68,16 @@ fun MonitorScreen(
         }
     }
 
-    val runUrl = monitorState?.runUrl ?: ""
+    // Live wall-clock tick used by job cards for per-step timers
+    var nowMs by remember { mutableLongStateOf(System.currentTimeMillis()) }
+    LaunchedEffect(phase) {
+        while (phase is BuildPhase.Building) {
+            nowMs = System.currentTimeMillis()
+            delay(1000)
+        }
+    }
+
+    val runUrl    = monitorState?.runUrl    ?: ""
     val runNumber = monitorState?.runNumber ?: 0
 
     Scaffold(
@@ -95,11 +108,10 @@ fun MonitorScreen(
                             Icon(Icons.Outlined.OpenInBrowser, "Open in GitHub", tint = OnSurfaceVariant)
                         }
                     }
-                    // Status chip in top bar
                     when (phase) {
-                        is BuildPhase.Building -> StatusChip("Building", Blue400, spinning = true)
-                        is BuildPhase.Complete -> StatusChip("Success", Green400)
-                        is BuildPhase.Failed   -> StatusChip("Failed", Red400)
+                        is BuildPhase.Building -> BuildStatusChip("Building", Blue400, spinning = true)
+                        is BuildPhase.Complete -> BuildStatusChip("Success", Green400)
+                        is BuildPhase.Failed   -> BuildStatusChip("Failed", Red400)
                         else -> {}
                     }
                 },
@@ -113,12 +125,9 @@ fun MonitorScreen(
             contentPadding = PaddingValues(horizontal = 16.dp, vertical = 8.dp),
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
-            // Success card
             if (phase is BuildPhase.Complete) {
                 item { CompleteCard(monitorState = monitorState, context = context) }
             }
-
-            // Failed card
             if (phase is BuildPhase.Failed) {
                 item { FailedCard(message = phase.message, runUrl = runUrl, context = context, onNewBuild = onNewBuild) }
             }
@@ -126,11 +135,9 @@ fun MonitorScreen(
             // Jobs section
             val jobs = monitorState?.jobs ?: emptyList()
             if (jobs.isNotEmpty()) {
-                item {
-                    SectionHeader(title = "Build Jobs")
-                }
+                item { SectionHeader(title = "Build Jobs") }
                 items(jobs, key = { it.id }) { job ->
-                    JobCard(job = job)
+                    JobCard(job = job, nowMs = nowMs)
                 }
             } else if (phase is BuildPhase.Building) {
                 item {
@@ -141,7 +148,11 @@ fun MonitorScreen(
                         ) {
                             CircularProgressIndicator(Modifier.size(20.dp), strokeWidth = 2.dp, color = Violet600)
                             Spacer(Modifier.width(12.dp))
-                            Text("Waiting for GitHub Actions to start…", style = MaterialTheme.typography.bodyMedium, color = OnSurfaceVariant)
+                            Text(
+                                "Waiting for GitHub Actions to start…",
+                                style = MaterialTheme.typography.bodyMedium,
+                                color = OnSurfaceVariant
+                            )
                         }
                     }
                 }
@@ -158,8 +169,34 @@ fun MonitorScreen(
     }
 }
 
+// ─── Elapsed time text ────────────────────────────────────────────────────────
+
+/**
+ * Formats a millisecond duration as "Xm Ys" or "Xs" and renders it as a
+ * small caption.  Used in the top bar (total build time) and inside job cards
+ * (per-step duration).
+ */
 @Composable
-private fun StatusChip(label: String, color: Color, spinning: Boolean = false) {
+fun ElapsedTimeText(elapsedMs: Long, color: Color = OnSurfaceVariant, small: Boolean = false) {
+    val text = formatElapsed(elapsedMs)
+    Text(
+        text = text,
+        style = if (small) MaterialTheme.typography.labelSmall else MaterialTheme.typography.bodySmall,
+        color = color
+    )
+}
+
+private fun formatElapsed(ms: Long): String {
+    val totalSeconds = (ms / 1000).toInt()
+    val minutes = totalSeconds / 60
+    val seconds = totalSeconds % 60
+    return if (minutes > 0) "${minutes}m ${seconds}s" else "${seconds}s"
+}
+
+// ─── Status chip ──────────────────────────────────────────────────────────────
+
+@Composable
+private fun BuildStatusChip(label: String, color: Color, spinning: Boolean = false) {
     Surface(
         shape = RoundedCornerShape(20.dp),
         color = color.copy(alpha = 0.15f),
@@ -173,15 +210,25 @@ private fun StatusChip(label: String, color: Color, spinning: Boolean = false) {
             if (spinning) {
                 CircularProgressIndicator(Modifier.size(10.dp), color = color, strokeWidth = 1.5.dp)
             } else {
-                Box(Modifier.size(6.dp).clip(androidx.compose.foundation.shape.CircleShape).background(color))
+                Box(Modifier.size(6.dp).clip(CircleShape).background(color))
             }
-            Text(label, style = MaterialTheme.typography.labelSmall, color = color, fontWeight = FontWeight.Medium)
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = color,
+                fontWeight = FontWeight.Medium
+            )
         }
     }
 }
 
+// ─── Complete / Failed cards ──────────────────────────────────────────────────
+
 @Composable
-private fun CompleteCard(monitorState: com.appforge.builder.viewmodel.MonitorState?, context: android.content.Context) {
+private fun CompleteCard(
+    monitorState: com.appforge.builder.viewmodel.MonitorState?,
+    context: android.content.Context
+) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Green400.copy(alpha = 0.08f),
@@ -192,7 +239,12 @@ private fun CompleteCard(monitorState: com.appforge.builder.viewmodel.MonitorSta
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.CheckCircle, null, tint = Green400, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Build Successful!", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Green400)
+                Text(
+                    "Build Successful!",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Green400
+                )
                 Spacer(Modifier.weight(1f))
                 if ((monitorState?.elapsedMs ?: 0) > 0) {
                     ElapsedTimeText(monitorState!!.elapsedMs, color = Subtle)
@@ -207,7 +259,10 @@ private fun CompleteCard(monitorState: com.appforge.builder.viewmodel.MonitorSta
                     onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) },
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(12.dp),
-                    colors = ButtonDefaults.buttonColors(containerColor = Green400.copy(alpha = 0.2f), contentColor = Green400)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Green400.copy(alpha = 0.2f),
+                        contentColor = Green400
+                    )
                 ) {
                     Icon(Icons.Filled.Download, null, modifier = Modifier.size(18.dp))
                     Spacer(Modifier.width(8.dp))
@@ -241,7 +296,12 @@ private fun CompleteCard(monitorState: com.appforge.builder.viewmodel.MonitorSta
 }
 
 @Composable
-private fun FailedCard(message: String, runUrl: String, context: android.content.Context, onNewBuild: () -> Unit) {
+private fun FailedCard(
+    message: String,
+    runUrl: String,
+    context: android.content.Context,
+    onNewBuild: () -> Unit
+) {
     Surface(
         shape = RoundedCornerShape(16.dp),
         color = Red500.copy(alpha = 0.08f),
@@ -252,7 +312,12 @@ private fun FailedCard(message: String, runUrl: String, context: android.content
             Row(verticalAlignment = Alignment.CenterVertically) {
                 Icon(Icons.Filled.Cancel, null, tint = Red400, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
-                Text("Build Failed", style = MaterialTheme.typography.titleMedium, fontWeight = FontWeight.Bold, color = Red400)
+                Text(
+                    "Build Failed",
+                    style = MaterialTheme.typography.titleMedium,
+                    fontWeight = FontWeight.Bold,
+                    color = Red400
+                )
             }
             Text(message, style = MaterialTheme.typography.bodySmall, color = Red400.copy(alpha = 0.8f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -271,7 +336,10 @@ private fun FailedCard(message: String, runUrl: String, context: android.content
                 Button(
                     onClick = onNewBuild,
                     modifier = Modifier.weight(1f),
-                    colors = ButtonDefaults.buttonColors(containerColor = SurfaceVariant, contentColor = OnSurfaceVariant)
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = SurfaceVariant,
+                        contentColor = OnSurfaceVariant
+                    )
                 ) {
                     Icon(Icons.Filled.Refresh, null, modifier = Modifier.size(14.dp))
                     Spacer(Modifier.width(4.dp))
@@ -282,9 +350,18 @@ private fun FailedCard(message: String, runUrl: String, context: android.content
     }
 }
 
+// ─── Job card with per-step timing ───────────────────────────────────────────
+
 @Composable
-private fun JobCard(job: WorkflowJob) {
+private fun JobCard(job: WorkflowJob, nowMs: Long) {
     var expanded by remember { mutableStateOf(true) }
+
+    // Total job elapsed
+    val jobElapsed: Long? = remember(job.startedAt, job.completedAt, nowMs) {
+        val start = job.startedAt?.parseIsoMsUI() ?: return@remember null
+        val end   = job.completedAt?.parseIsoMsUI() ?: nowMs
+        (end - start).coerceAtLeast(0L)
+    }
 
     Surface(
         shape = RoundedCornerShape(12.dp),
@@ -292,7 +369,7 @@ private fun JobCard(job: WorkflowJob) {
         modifier = Modifier.fillMaxWidth()
     ) {
         Column {
-            // Job header
+            // Job header row
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
@@ -311,30 +388,29 @@ private fun JobCard(job: WorkflowJob) {
                     maxLines = 1,
                     overflow = TextOverflow.Ellipsis
                 )
+                // Total job duration
+                if (jobElapsed != null && jobElapsed > 0L) {
+                    Text(
+                        formatElapsed(jobElapsed),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Subtle,
+                        modifier = Modifier.padding(end = 6.dp)
+                    )
+                }
                 Icon(
                     if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
                     null, tint = Subtle, modifier = Modifier.size(18.dp)
                 )
             }
 
-            // Steps
+            // Steps list
             AnimatedVisibility(expanded && job.steps.isNotEmpty()) {
-                Column(modifier = Modifier.padding(start = 40.dp, end = 14.dp, bottom = 12.dp)) {
+                Column(
+                    modifier = Modifier.padding(start = 40.dp, end = 14.dp, bottom = 12.dp),
+                    verticalArrangement = Arrangement.spacedBy(2.dp)
+                ) {
                     job.steps.forEach { step ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            JobStatusIcon(step.status, step.conclusion, size = 14)
-                            Spacer(Modifier.width(8.dp))
-                            Text(
-                                step.name,
-                                style = MaterialTheme.typography.bodySmall,
-                                color = if (step.status == "in_progress") OnSurface else OnSurfaceVariant,
-                                maxLines = 1,
-                                overflow = TextOverflow.Ellipsis
-                            )
-                        }
+                        StepRow(step = step, nowMs = nowMs)
                     }
                 }
             }
@@ -343,12 +419,54 @@ private fun JobCard(job: WorkflowJob) {
 }
 
 @Composable
+private fun StepRow(step: WorkflowStep, nowMs: Long) {
+    val stepElapsed: Long? = remember(step.startedAt, step.completedAt, nowMs) {
+        val start = step.startedAt?.parseIsoMsUI() ?: return@remember null
+        val end   = step.completedAt?.parseIsoMsUI()
+            ?: if (step.status == "in_progress") nowMs else return@remember null
+        (end - start).coerceAtLeast(0L)
+    }
+
+    Row(
+        modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp),
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        JobStatusIcon(step.status, step.conclusion, size = 14)
+        Spacer(Modifier.width(8.dp))
+        Text(
+            step.name,
+            style = MaterialTheme.typography.bodySmall,
+            color = if (step.status == "in_progress") OnSurface else OnSurfaceVariant,
+            modifier = Modifier.weight(1f),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis
+        )
+        // Per-step duration
+        if (stepElapsed != null && stepElapsed > 0L) {
+            Spacer(Modifier.width(4.dp))
+            Text(
+                formatElapsed(stepElapsed),
+                style = MaterialTheme.typography.labelSmall,
+                color = when (step.conclusion) {
+                    "success"  -> Green400.copy(alpha = 0.7f)
+                    "failure"  -> Red400.copy(alpha = 0.7f)
+                    else       -> Subtle
+                }
+            )
+        } else if (step.status == "in_progress") {
+            Spacer(Modifier.width(4.dp))
+            Text("…", style = MaterialTheme.typography.labelSmall, color = Blue400)
+        }
+    }
+}
+
+@Composable
 private fun JobStatusIcon(status: String, conclusion: String?, size: Int = 16) {
     val (icon, color) = when {
-        conclusion == "success"                          -> Icons.Filled.CheckCircle to Green400
+        conclusion == "success"                               -> Icons.Filled.CheckCircle to Green400
         conclusion == "failure" || conclusion == "cancelled" -> Icons.Filled.Cancel to Red400
-        status == "in_progress"                          -> null to Blue400
-        else                                             -> Icons.Outlined.RadioButtonUnchecked to Subtle
+        status == "in_progress"                              -> null to Blue400
+        else                                                 -> Icons.Outlined.RadioButtonUnchecked to Subtle
     }
     if (icon != null) {
         Icon(icon, null, tint = color, modifier = Modifier.size(size.dp))
@@ -357,15 +475,15 @@ private fun JobStatusIcon(status: String, conclusion: String?, size: Int = 16) {
     }
 }
 
+// ─── Log viewer ───────────────────────────────────────────────────────────────
+
 @Composable
 private fun LogViewer(logs: List<com.appforge.builder.viewmodel.LogLine>) {
     val listState = rememberLazyListState()
 
-    // Auto-scroll to bottom on new logs
+    // Auto-scroll to bottom on new lines
     LaunchedEffect(logs.size) {
-        if (logs.isNotEmpty()) {
-            listState.scrollToItem(logs.size - 1)
-        }
+        if (logs.isNotEmpty()) listState.scrollToItem(logs.size - 1)
     }
 
     Column {
@@ -390,11 +508,11 @@ private fun LogViewer(logs: List<com.appforge.builder.viewmodel.LogLine>) {
                 state = listState,
                 modifier = Modifier
                     .fillMaxWidth()
-                    .heightIn(min = 120.dp, max = 320.dp)
+                    .heightIn(min = 120.dp, max = 400.dp)
                     .padding(12.dp),
                 verticalArrangement = Arrangement.spacedBy(1.dp)
             ) {
-                items(logs, key = { it.hashCode() }) { line ->
+                items(logs, key = { "${it.hashCode()}_${it.text.take(20)}" }) { line ->
                     Text(
                         text = line.text,
                         style = TextStyle(
@@ -408,4 +526,19 @@ private fun LogViewer(logs: List<com.appforge.builder.viewmodel.LogLine>) {
             }
         }
     }
+}
+
+// ─── ISO-8601 parser for UI use (API 26+) ─────────────────────────────────────
+
+/**
+ * Parses GitHub API ISO timestamps (e.g. "2020-01-20T09:46:47.000Z") to
+ * epoch-milliseconds for computing per-step durations in the UI.
+ */
+private fun String.parseIsoMsUI(): Long {
+    return try {
+        val normalised = trim().replace(Regex("""\.\d+Z$""")) { m ->
+            "." + m.value.drop(1).dropLast(1).take(3).padEnd(3, '0') + "Z"
+        }
+        java.time.Instant.parse(normalised).toEpochMilli()
+    } catch (e: Exception) { 0L }
 }
