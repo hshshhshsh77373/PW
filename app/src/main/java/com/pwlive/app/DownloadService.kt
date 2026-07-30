@@ -15,6 +15,20 @@ import java.net.URL
 import java.util.concurrent.ConcurrentHashMap
 import java.util.concurrent.atomic.AtomicLong
 
+/**
+ * Full structured error report surfaced to the activity's interactive error dialog
+ * when a download fails while the app is in the foreground.
+ * Falls back to an error notification when the activity is in the background.
+ */
+data class ErrorReport(
+    val fileName: String,
+    val url: String,
+    val error: String,
+    val httpCode: Int = -1,
+    val isBlob: Boolean = false,
+    val timestampMs: Long = System.currentTimeMillis()
+)
+
 class DownloadService : Service() {
 
     companion object {
@@ -36,19 +50,6 @@ class DownloadService : Service() {
 
         private var idCounter = 5000
         @Synchronized fun nextId() = idCounter++
-
-        /**
-         * Full structured error report passed to the activity for the interactive error dialog.
-         * Falls back to an error notification if the activity is not in the foreground.
-         */
-        data class ErrorReport(
-            val fileName: String,
-            val url: String,
-            val error: String,
-            val httpCode: Int = -1,
-            val isBlob: Boolean = false,
-            val timestampMs: Long = System.currentTimeMillis()
-        )
 
         /**
          * Set by MainActivity while it is in the foreground.
@@ -223,7 +224,7 @@ class DownloadService : Service() {
                 val buf = ByteArray(16_384)
                 var n: Int
                 while (input.read(buf).also { n = it } != -1) {
-                    ensureActive()          // throws CancellationException if paused/cancelled
+                    coroutineContext.ensureActive()  // throws CancellationException if paused/cancelled
                     output.write(buf, 0, n)
                     state.downloaded.addAndGet(n.toLong())
 

@@ -450,7 +450,7 @@ class MainActivity : AppCompatActivity() {
      * Called on the main thread via DownloadService.errorCallback (while in foreground)
      * or directly from BlobDownloadInterface (blob JS errors).
      */
-    private fun showDownloadErrorDialog(report: DownloadService.ErrorReport) {
+    private fun showDownloadErrorDialog(report: ErrorReport) {
         if (isFinishing || isDestroyed) return
         val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
@@ -465,7 +465,7 @@ class MainActivity : AppCompatActivity() {
             if (report.httpCode >= 400) appendLine("  HTTP    : ${report.httpCode}")
             appendLine("╠════════════════════════════════════════╣")
             appendLine("  Error   :")
-            report.error.lines().forEach { appendLine("    $it") }
+            report.error.lines().forEach { line -> appendLine("    $line") }
             appendLine("╠════════════════════════════════════════╣")
             appendLine("  Device  : ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("  Android : ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -619,7 +619,7 @@ class MainActivity : AppCompatActivity() {
         fun receiveBlob(base64Data: String, mimeType: String, fileName: String, downloadId: Int) {
             if (base64Data.isEmpty()) {
                 val rawMsg = if (fileName.startsWith("ERR:")) fileName.removePrefix("ERR:") else "No data received from blob URL"
-                val report = DownloadService.ErrorReport(
+                val report = ErrorReport(
                     fileName    = fileName.removePrefix("ERR:").ifBlank { "unknown file" },
                     url         = "[blob URL — in-page resource]",
                     error       = "JS blob fetch failed:\n$rawMsg\n\n" +
