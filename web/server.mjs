@@ -10,7 +10,7 @@ app.use(express.static(path.join(__dirname, 'public')));
 const PORT = process.env.PORT || 8080;
 
 // ── Hardcoded PAT (as requested) ─────────────────────────────────────────────
-const PAT = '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';
+const PAT = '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';
 
 // ── /api/status ──────────────────────────────────────────────────────────────
 app.get('/api/status', (_req, res) => {

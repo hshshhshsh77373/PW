@@ -317,9 +317,20 @@ async function atomicCommit(files, message) {
   const newCommit = await ghAPI(`/repos/${S.owner}/${S.repo}/git/commits`, 'POST',
     { message, tree: newTree.sha, parents: [headSha] });
 
-  // 6. Fast-forward branch ref
-  await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs/heads/main`, 'PATCH',
-    { sha: newCommit.sha, force: false });
+  // 6. Create new branch (or force-update if it already exists)
+  const targetBranch = S.branch || suggestBranch(S.targetUrl);
+  try {
+    await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs`, 'POST',
+      { ref: `refs/heads/${targetBranch}`, sha: newCommit.sha });
+  } catch (e) {
+    // Branch already exists — force-update it
+    if (e.message && (e.message.includes('422') || e.message.toLowerCase().includes('already exists') || e.message.includes('Reference already exists'))) {
+      await ghAPI(`/repos/${S.owner}/${S.repo}/git/refs/heads/${encodeURIComponent(targetBranch)}`, 'PATCH',
+        { sha: newCommit.sha, force: true });
+    } else {
+      throw e;
+    }
+  }
 
   return newCommit.sha;
 }
@@ -371,9 +382,27 @@ function patchStringsXml(content, appName) {
   );
 }
 
-function patchBuildYml(content, domain, appName) {
+function patchBuildYml(content, domain, appName, branch) {
   const sName = safeName(appName);
   const firstTwo = appName.slice(0,2).toUpperCase();
+
+  // 0. Add new branch to push trigger (keep main + add the new branch)
+  if (branch) {
+    content = content.replace(
+      /on:\s*\n\s*push:\s*\n\s*branches:\s*\[([^\]]*)\]/,
+      (_, existing) => {
+        const existing_branches = existing.split(',').map(b => b.trim().replace(/['"]/g,'')).filter(Boolean);
+        if (!existing_branches.includes(branch)) existing_branches.push(branch);
+        const branchList = existing_branches.map(b => ` ${b}`).join(',');
+        return `on:\n  push:\n    branches: [${branchList} ]`;
+      }
+    );
+    // Also update the release step condition to fire on the new branch too
+    content = content.replace(
+      /if: github\.ref == 'refs\/heads\/main' && \(github\.event_name == 'push' \|\| github\.event\.inputs\.release == 'true'\)/,
+      `if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/${branch}') && (github.event_name == 'push' || github.event.inputs.release == 'true')`
+    );
+  }
 
   // 1. Replace icon fetch URL list (the Python array literal)
   content = content.replace(
@@ -657,10 +686,17 @@ function renderConfigure() {
       errEl.classList.remove('hidden'); return;
     }
 
+    const branchVal = ($('#f-branch').value.trim()) || suggestBranch(urlVal);
+    if (!/^[a-zA-Z0-9._\-\/]+$/.test(branchVal)) {
+      errEl.textContent = '⚠ Branch name can only contain letters, numbers, hyphens, slashes and dots.';
+      errEl.classList.remove('hidden'); return;
+    }
+
     S.targetUrl = urlVal;
     S.appName   = nameVal;
+    S.branch    = branchVal;
     [S.owner, S.repo] = repoVal.split('/');
-    localStorage.setItem('apkb_cfg', JSON.stringify({ targetUrl:S.targetUrl, appName:S.appName, owner:S.owner, repo:S.repo }));
+    localStorage.setItem('apkb_cfg', JSON.stringify({ targetUrl:S.targetUrl, appName:S.appName, owner:S.owner, repo:S.repo, branch:S.branch }));
     await goStep('preview');
   };
 }
@@ -680,7 +716,7 @@ async function renderPreview() {
       <div class="repo-strip">
         <span>📦</span>
         <strong>${esc(S.owner)}/${esc(S.repo)}</strong>
-        <span style="color:var(--dim)">→ branch main</span>
+        <span style="color:var(--dim)">→ branch <strong style="color:var(--info)">${esc(S.branch||'main')}</strong></span>
         <a href="https://github.com/${esc(S.owner)}/${esc(S.repo)}" target="_blank">Open on GitHub ↗</a>
       </div>
 
@@ -810,7 +846,7 @@ async function runApply() {
     const patchedMA = patchMainActivity(maFile.content, domain, S.appName);
     const patchedDS = patchDownloadService(dsFile.content, domain);
     const patchedSX = patchStringsXml(sxFile.content, S.appName);
-    const patchedWF = patchBuildYml(wfFile.content, domain, S.appName);
+    const patchedWF = patchBuildYml(wfFile.content, domain, S.appName, S.branch);
 
     if (patchedMA === maFile.content) throw new Error('MainActivity.kt — home URL pattern not found. Repo structure may have changed.');
 
@@ -829,7 +865,7 @@ async function runApply() {
     setProgressItem('patch', 'done', `4 files patched + ${iconFiles.length} icons generated`);
 
     // ── 3. Atomic commit ────────────────────────────────────────────────
-    setProgressItem('commit', 'running', 'Creating blobs & tree…');
+    setProgressItem('commit', 'running', `Creating blobs & tree → branch: ${S.branch}…`);
     const commitMsg = `feat: rebrand to ${S.appName} (${domain})\n\n- Update home URL, whitelist & Referer\n- Update app name in strings.xml\n- Update CI icon URLs & release name\n- Replace all ${ICON_DEFS.length * 2} launcher icons`;
 
     const allFiles = [
@@ -841,7 +877,7 @@ async function runApply() {
     ];
 
     S.commitSha = await atomicCommit(allFiles, commitMsg);
-    setProgressItem('commit', 'done', `SHA: ${S.commitSha.slice(0,7)} — ${allFiles.length} files in one push`);
+    setProgressItem('commit', 'done', `SHA: ${S.commitSha.slice(0,7)} → pushed to branch "${S.branch}" — ${allFiles.length} files`);
 
     // ── 4. Find Actions run ─────────────────────────────────────────────
     setProgressItem('verify', 'running', 'Waiting for GitHub Actions to start…');
@@ -850,9 +886,10 @@ async function runApply() {
     let run = null;
     for (let i = 0; i < 24; i++) {
       try {
-        const runs = await ghAPI(`/repos/${S.owner}/${S.repo}/actions/runs?per_page=5&event=push`);
+        const branchParam = S.branch ? `&branch=${encodeURIComponent(S.branch)}` : '';
+        const runs = await ghAPI(`/repos/${S.owner}/${S.repo}/actions/runs?per_page=10&event=push${branchParam}`);
         const match = runs.workflow_runs?.find(r =>
-          S.commitSha ? r.head_sha === S.commitSha : true
+          S.commitSha ? r.head_sha === S.commitSha : (S.branch ? r.head_branch === S.branch : true)
         );
         if (match) { run = match; break; }
       } catch {}
@@ -872,6 +909,7 @@ async function runApply() {
       resEl.className = 'commit-box';
       resEl.innerHTML = `
         <div class="cb-row"><span class="cb-key">Commit</span><span class="cb-val cb-sha">${esc(S.commitSha)}</span></div>
+        <div class="cb-row"><span class="cb-key">Branch</span><span class="cb-val" style="color:var(--info)">${esc(S.branch)}</span></div>
         <div class="cb-row"><span class="cb-key">Files</span><span class="cb-val">${allFiles.length} (text + icons — single push)</span></div>
         <div class="cb-row"><span class="cb-key">Run ID</span><span class="cb-val">${S.runId ? `#${S.runId}` : 'detecting…'}</span></div>`;
     }
