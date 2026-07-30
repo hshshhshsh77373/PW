@@ -37,6 +37,26 @@ class DownloadService : Service() {
         private var idCounter = 5000
         @Synchronized fun nextId() = idCounter++
 
+        /**
+         * Full structured error report passed to the activity for the interactive error dialog.
+         * Falls back to an error notification if the activity is not in the foreground.
+         */
+        data class ErrorReport(
+            val fileName: String,
+            val url: String,
+            val error: String,
+            val httpCode: Int = -1,
+            val isBlob: Boolean = false,
+            val timestampMs: Long = System.currentTimeMillis()
+        )
+
+        /**
+         * Set by MainActivity while it is in the foreground.
+         * Invoked on the MAIN thread when a download fails so the activity can show
+         * an interactive error dialog directly. Cleared when the activity pauses.
+         */
+        @Volatile var errorCallback: ((ErrorReport) -> Unit)? = null
+
         /** PendingIntent for a notification action button → DownloadReceiver */
         fun actionPi(ctx: Context, action: String, id: Int): PendingIntent {
             val i = Intent(ctx, DownloadReceiver::class.java).apply {
@@ -123,7 +143,7 @@ class DownloadService : Service() {
             } catch (_: CancellationException) {
                 // paused or cancelled — already handled
             } catch (e: Exception) {
-                nm.notify(id, errorNotif(state, e.message ?: "Unknown error"))
+                reportError(state, e)
                 finish(id)
             }
         }
@@ -146,7 +166,7 @@ class DownloadService : Service() {
             try { runHttp(s) }
             catch (_: CancellationException) { }
             catch (e: Exception) {
-                nm.notify(s.id, errorNotif(s, e.message ?: "Error"))
+                reportError(s, e)
                 finish(s.id)
             }
         }
@@ -178,6 +198,13 @@ class DownloadService : Service() {
             connectTimeout = 15_000
             readTimeout    = 30_000
             connect()
+        }
+
+        // Check HTTP response code — surface it clearly in the error report
+        val httpCode = conn.responseCode
+        if (httpCode >= 400) {
+            conn.disconnect()
+            throw java.io.IOException("Server returned HTTP $httpCode: ${conn.responseMessage.orEmpty()}")
         }
 
         val reported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
@@ -235,6 +262,41 @@ class DownloadService : Service() {
         }
         nm.notify(state.id, completeNotif(state, dest))
         finish(state.id)
+    }
+
+    // ── Error reporting ──────────────────────────────────────────────────────
+
+    /**
+     * Routes the error to the activity's interactive dialog (if in foreground)
+     * or to a persistent notification (if in background).
+     * Always called from a coroutine — switches to Main only for the callback.
+     */
+    private suspend fun reportError(state: DLState, e: Exception) {
+        val report = ErrorReport(
+            fileName    = state.fileName,
+            url         = if (state.isBlob) "[blob data]" else state.url,
+            error       = buildErrorDetail(e),
+            isBlob      = state.isBlob,
+            timestampMs = System.currentTimeMillis()
+        )
+        val cb = errorCallback
+        if (cb != null) {
+            withContext(Dispatchers.Main) { cb(report) }
+        } else {
+            nm.notify(state.id, errorNotif(state, e.message ?: "Unknown error"))
+        }
+    }
+
+    private fun buildErrorDetail(e: Exception): String = buildString {
+        appendLine(e.javaClass.simpleName + ": " + (e.message ?: "no message"))
+        e.cause?.let { appendLine("Caused by: ${it.javaClass.simpleName}: ${it.message}") }
+        val relevant = e.stackTrace
+            .filter { it.className.startsWith("com.pwlive") || it.className.startsWith("java.net") }
+            .take(6)
+        if (relevant.isNotEmpty()) {
+            appendLine("Stack (relevant frames):")
+            relevant.forEach { appendLine("  at ${it.className}.${it.methodName}:${it.lineNumber}") }
+        }
     }
 
     // ── Foreground + cleanup ─────────────────────────────────────────────────

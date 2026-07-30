@@ -4,10 +4,14 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ActivityNotFoundException
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.graphics.Color
+import android.graphics.Typeface
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -16,11 +20,14 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Message
 import android.util.Base64
+import android.view.Gravity
 import android.view.View
+import android.view.ViewGroup
 import android.view.WindowManager
 import android.webkit.*
-import android.widget.Toast
+import android.widget.*
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.appcompat.app.AlertDialog
 import androidx.appcompat.app.AppCompatActivity
 import androidx.core.app.ActivityCompat
 import androidx.core.content.ContextCompat
@@ -34,6 +41,9 @@ import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.io.File
 import java.io.FileOutputStream
+import java.text.SimpleDateFormat
+import java.util.Date
+import java.util.Locale
 
 class MainActivity : AppCompatActivity() {
 
@@ -330,24 +340,56 @@ class MainActivity : AppCompatActivity() {
             val downloadId = DownloadService.nextId()
 
             if (url.startsWith("blob:")) {
-                // blob: URLs live only in WebView's JS sandbox — fetch via injected JS,
-                // cache the bytes, then let DownloadService handle the rest.
+                // blob: URLs live only in the WebView JS sandbox.
+                // Try fetch() first; fall back to XHR (works in more WebView builds).
                 val safeFile = fileName.replace("'", "\\'")
                 val safeMime = mimetype.replace("'", "\\'")
                 val js = """
                     (function(){
-                        fetch('$url')
-                            .then(function(r){ return r.blob(); })
-                            .then(function(blob){
+                        var dlId    = $downloadId;
+                        var blobUrl = '$url';
+                        var fname   = '$safeFile';
+                        var mhint   = '$safeMime';
+
+                        function err(msg){ AndroidDownload.receiveBlob('','','ERR:'+msg,dlId); }
+
+                        function processBlob(blob){
+                            try {
                                 var reader = new FileReader();
                                 reader.onloadend = function(){
-                                    var b64 = reader.result.split(',')[1];
-                                    AndroidDownload.receiveBlob(b64, blob.type || '$safeMime', '$safeFile', $downloadId);
+                                    var b64 = reader.result ? reader.result.split(',')[1] : '';
+                                    if(!b64){ err('FileReader produced empty result'); return; }
+                                    AndroidDownload.receiveBlob(b64, blob.type||mhint, fname, dlId);
                                 };
+                                reader.onerror = function(e){ err('FileReader error: '+e); };
                                 reader.readAsDataURL(blob);
-                            })
-                            .catch(function(e){
-                                AndroidDownload.receiveBlob('','','ERR:'+e.message,$downloadId);
+                            } catch(e){ err('FileReader exception: '+e.message); }
+                        }
+
+                        // Primary: fetch()
+                        fetch(blobUrl)
+                            .then(function(r){ return r.blob(); })
+                            .then(processBlob)
+                            .catch(function(fetchErr){
+                                // Fallback: XMLHttpRequest (succeeds in some WebView builds where fetch fails)
+                                try {
+                                    var xhr = new XMLHttpRequest();
+                                    xhr.open('GET', blobUrl, true);
+                                    xhr.responseType = 'blob';
+                                    xhr.onload = function(){
+                                        if(xhr.status === 200 || xhr.status === 0){
+                                            processBlob(xhr.response);
+                                        } else {
+                                            err('fetch: '+fetchErr.message+' | XHR status: '+xhr.status);
+                                        }
+                                    };
+                                    xhr.onerror = function(){
+                                        err('fetch: '+fetchErr.message+' | XHR: network error');
+                                    };
+                                    xhr.send();
+                                } catch(xhrEx){
+                                    err('fetch: '+fetchErr.message+' | XHR exception: '+xhrEx.message);
+                                }
                             });
                     })();
                 """.trimIndent()
@@ -403,6 +445,117 @@ class MainActivity : AppCompatActivity() {
         """.trimIndent(), "text/html", "UTF-8")
     }
 
+    /**
+     * Shows an interactive full-error dialog instantly when any download fails.
+     * Called on the main thread via DownloadService.errorCallback (while in foreground)
+     * or directly from BlobDownloadInterface (blob JS errors).
+     */
+    private fun showDownloadErrorDialog(report: DownloadService.ErrorReport) {
+        if (isFinishing || isDestroyed) return
+        val dp = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+
+        val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
+        val fullLog = buildString {
+            appendLine("╔══════════ DOWNLOAD ERROR LOG ══════════╗")
+            appendLine("  File    : ${report.fileName}")
+            appendLine("  Time    : ${sdf.format(Date(report.timestampMs))}")
+            appendLine("  Type    : ${if (report.isBlob) "Blob URL (in-page resource)" else "HTTP URL"}")
+            if (!report.isBlob) appendLine("  URL     : ${report.url}")
+            if (report.httpCode >= 400) appendLine("  HTTP    : ${report.httpCode}")
+            appendLine("╠════════════════════════════════════════╣")
+            appendLine("  Error   :")
+            report.error.lines().forEach { appendLine("    $it") }
+            appendLine("╠════════════════════════════════════════╣")
+            appendLine("  Device  : ${Build.MANUFACTURER} ${Build.MODEL}")
+            appendLine("  Android : ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
+            append("╚════════════════════════════════════════╝")
+        }
+
+        // ── Root container ───────────────────────────────────────────────────
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            background = null
+        }
+
+        // ── Red header ───────────────────────────────────────────────────────
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#B71C1C"))
+            setPadding(20.dp(), 18.dp(), 20.dp(), 18.dp())
+        }
+        header.addView(TextView(this).apply {
+            text = "❌  Download Failed"
+            setTextColor(Color.WHITE)
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+        })
+        header.addView(TextView(this).apply {
+            text = report.fileName
+            setTextColor(Color.parseColor("#FFCDD2"))
+            textSize = 12f
+            setPadding(0, 4.dp(), 0, 0)
+        })
+        root.addView(header)
+
+        // ── Scrollable monospace log ─────────────────────────────────────────
+        val scroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 230.dp()
+            )
+        }
+        scroll.addView(TextView(this).apply {
+            text = fullLog
+            textSize = 10.5f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#B71C1C"))
+            setBackgroundColor(Color.parseColor("#FFF5F5"))
+            setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
+            setTextIsSelectable(true)   // user can long-press to select too
+        })
+        root.addView(scroll)
+
+        // ── Button row ───────────────────────────────────────────────────────
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setBackgroundColor(Color.parseColor("#F8F8F8"))
+            setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
+        }
+
+        // "Copy Log" button
+        btnRow.addView(Button(this).apply {
+            text = "📋  Copy Log"
+            setTextColor(Color.parseColor("#5B4FCF"))
+            background = null
+            textSize = 13f
+            setOnClickListener {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("Download Error", fullLog))
+                Toast.makeText(this@MainActivity, "Error log copied!", Toast.LENGTH_SHORT).show()
+            }
+        })
+
+        // Spacer
+        btnRow.addView(View(this).apply {
+            layoutParams = LinearLayout.LayoutParams(8.dp(), 1)
+        })
+
+        root.addView(btnRow)
+
+        // Build dialog — "Close" is the positive button
+        val dialog = AlertDialog.Builder(this)
+            .setView(root)
+            .setPositiveButton("✕  Close", null)
+            .setCancelable(true)
+            .create()
+
+        dialog.show()
+        // Style the positive button after show so it's accessible
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE)
+            ?.setTextColor(Color.parseColor("#757575"))
+    }
+
     private fun isNetworkAvailable(): Boolean {
         val cm = getSystemService(Context.CONNECTIVITY_SERVICE) as ConnectivityManager
         val caps = cm.getNetworkCapabilities(cm.activeNetwork ?: return false) ?: return false
@@ -440,12 +593,16 @@ class MainActivity : AppCompatActivity() {
         super.onResume()
         binding.webView.onResume()
         makeFullScreen()
+        // Receive download errors directly when activity is visible
+        DownloadService.errorCallback = { report -> showDownloadErrorDialog(report) }
     }
 
     override fun onPause() {
         super.onPause()
         binding.webView.onPause()
         CookieManager.getInstance().flush()
+        // Let errors fall back to the notification while we're in background
+        DownloadService.errorCallback = null
     }
 
     override fun onDestroy() {
@@ -461,10 +618,16 @@ class MainActivity : AppCompatActivity() {
         @android.webkit.JavascriptInterface
         fun receiveBlob(base64Data: String, mimeType: String, fileName: String, downloadId: Int) {
             if (base64Data.isEmpty()) {
-                val msg = if (fileName.startsWith("ERR:")) fileName.removePrefix("ERR:") else "No data received"
-                runOnUiThread {
-                    Toast.makeText(this@MainActivity, "Download failed: $msg", Toast.LENGTH_LONG).show()
-                }
+                val rawMsg = if (fileName.startsWith("ERR:")) fileName.removePrefix("ERR:") else "No data received from blob URL"
+                val report = DownloadService.ErrorReport(
+                    fileName    = fileName.removePrefix("ERR:").ifBlank { "unknown file" },
+                    url         = "[blob URL — in-page resource]",
+                    error       = "JS blob fetch failed:\n$rawMsg\n\n" +
+                                  "This usually means the blob URL expired before it could be read,\n" +
+                                  "or a WebView security policy blocked cross-context blob access.",
+                    isBlob      = true
+                )
+                runOnUiThread { showDownloadErrorDialog(report) }
                 return
             }
 
