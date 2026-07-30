@@ -663,7 +663,12 @@ class MainActivity : AppCompatActivity() {
                     openSettingsPanel(); true
                 } else {
                     volUpMs = now
-                    if (volumeLocked) true   // consume → volume stays constant
+                    if (volumeLocked && videoPlayerLocked) {
+                        // Both locks on → volume keys toggle video play/pause
+                        binding.webView.evaluateJavascript(
+                            "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})()", null)
+                        true
+                    } else if (volumeLocked) true   // consume → volume stays constant
                     else super.onKeyDown(keyCode, event)
                 }
             }
@@ -673,7 +678,12 @@ class MainActivity : AppCompatActivity() {
                     openSettingsPanel(); true
                 } else {
                     volDownMs = now
-                    if (volumeLocked) true   // consume → volume stays constant
+                    if (volumeLocked && videoPlayerLocked) {
+                        // Both locks on → volume keys toggle video play/pause
+                        binding.webView.evaluateJavascript(
+                            "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})()", null)
+                        true
+                    } else if (volumeLocked) true   // consume → volume stays constant
                     else super.onKeyDown(keyCode, event)
                 }
             }
