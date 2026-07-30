@@ -9,7 +9,7 @@ A full-featured Android WebView app wrapping [pw.live](https://www.pw.live/) —
 ### 📱 Core WebView
 - **Full-screen, edge-to-edge display** — no status bar clutter
 - **Pull to Refresh** — swipe down to reload the page (toggle on/off)
-- **External links** — open in your default browser automatically
+- **External links** — open in your default browser (toggle off) or stay inside the app (toggle on)
 - **Desktop Site mode** — switches to a full desktop User-Agent and forces a 1280 px viewport for a proper laptop-like layout
 - **App-banner suppression** — automatically removes "Open in App" / "Get the PW App" popups so they never interrupt your session
 
@@ -93,6 +93,14 @@ Switches the User-Agent to a desktop Chrome string and forces a **1280 px viewpo
 #### Default Startup Page
 Saves the **current page URL** as your home page. Used by the **Go Home** button in Tools.
 
+#### Force In-App Links
+Controls how external links (and `target="_blank"` links) are handled.
+
+| State | Behaviour |
+|-------|-----------|
+| **OFF** | External links open in the device's default browser |
+| **ON** | All http/https links load inside the main WebView — downloads, floating panel, blob support, and every other feature work on those pages too |
+
 ---
 
 ### 📁 Downloads
@@ -102,6 +110,17 @@ Pick any folder on your device using the system folder picker. All subsequent do
 
 #### Reset Download Folder
 Clears the custom path — downloads revert to the system `Downloads/` directory.
+
+#### Download toast notifications
+A brief on-screen message appears for every download state change:
+
+| Event | Toast |
+|-------|-------|
+| Download starts | `Downloading: filename` |
+| Download paused | `Download paused` |
+| Download resumed | `Download resumed` |
+| Download cancelled | `Download cancelled` |
+| Download complete | `Downloaded: filename` |
 
 ---
 
