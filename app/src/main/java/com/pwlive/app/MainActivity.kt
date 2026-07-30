@@ -376,8 +376,11 @@ class MainActivity : AppCompatActivity() {
         )
         // Only allow pull-to-refresh when WebView is scrolled all the way to the top.
         // Without this, any downward swipe mid-page triggers a refresh instead of scrolling.
+        // canScrollVertically(-1) returns true if there is content ABOVE the current viewport,
+        // meaning the WebView can still scroll up → block the pull-to-refresh gesture.
+        // This works correctly even when the page uses JS/CSS scrolling (scrollY is always 0 there).
         binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            binding.webView.scrollY > 0
+            binding.webView.canScrollVertically(-1)
         }
     }
 
