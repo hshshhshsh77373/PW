@@ -77,7 +77,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
-    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "videoplayer")
+    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "videoplayer", "visualeffects")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -92,6 +92,7 @@ class MainActivity : AppCompatActivity() {
     private var statusBarHeight         = 0       // real px height captured from window insets
     private var mobileUserAgent         = ""
     private var forceInAppEnabled       = false   // Forces ALL http/https links to open inside WebView
+    private val activeVisualEffects     = mutableSetOf<String>()   // IDs of currently-on visual effects
 
     // ── JS Console ────────────────────────────────────────────────────────────
     data class ConsoleEntry(val type: String, val msg: String, val timeMs: Long = System.currentTimeMillis())
@@ -125,6 +126,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_DARK_MODE              = "dark_mode_enabled"
         const val PREF_WEBVIEW_BELOW_STATUS   = "webview_below_status_bar"
         const val PREF_FORCE_IN_APP           = "force_in_app"
+        const val PREF_VISUAL_EFFECTS         = "visual_effects"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -200,13 +202,18 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "display", "downloads", "tools", "videoplayer")
+            val defaults = listOf("all", "controls", "display", "downloads", "tools", "videoplayer", "visualeffects")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { ordered.add(it) }
             chipOrder = ordered
         }
         activeFilterChip = prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all"
+
+        // Load saved visual effects
+        prefs.getString(PREF_VISUAL_EFFECTS, "")
+            ?.split(",")?.filter { it.isNotBlank() }
+            ?.forEach { activeVisualEffects.add(it) }
 
         // Keep screen on — honour saved preference
         if (keepScreenOnEnabled) {
@@ -695,6 +702,12 @@ class MainActivity : AppCompatActivity() {
                             }
                         })();
                     """.trimIndent(), null)
+                }
+
+                // ── Re-apply active visual effects on every new page ──────
+                if (activeVisualEffects.isNotEmpty()) {
+                    vfxAllEffects.filter { activeVisualEffects.contains(it.id) }
+                        .forEach { fx -> view.evaluateJavascript(fx.enableJs, null) }
                 }
 
                 // ── App-banner suppression ─────────────────────────────────
@@ -1530,12 +1543,13 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val chipLabels = mapOf(
-            "all"         to "All",
-            "controls"    to "Controls",
-            "display"     to "Display",
-            "downloads"   to "Downloads",
-            "tools"       to "Tools",
-            "videoplayer" to "VideoPlayer"
+            "all"           to "All",
+            "controls"      to "Controls",
+            "display"       to "Display",
+            "downloads"     to "Downloads",
+            "tools"         to "Tools",
+            "videoplayer"   to "VideoPlayer",
+            "visualeffects" to "✨ Effects"
         )
 
         fun chipBg(active: Boolean): android.graphics.drawable.Drawable =
@@ -1757,6 +1771,168 @@ class MainActivity : AppCompatActivity() {
             }
             true   // chipRow always consumes; we implement scrolling manually above
         }
+    }
+
+    // Data class for a single visual effect entry
+    private data class VfxEffect(
+        val id: String, val emoji: String, val name: String, val desc: String,
+        val colorHex: String, val conflictGroup: String,  // "filter" | "transform" | "none"
+        val enableJs: String, val disableJs: String
+    )
+
+    private val vfxAllEffects: List<VfxEffect> by lazy {
+        listOf(
+            VfxEffect("pixel","🎮","Pixel Mode",
+                "8-bit pixelated game aesthetic. Pixelates all rendering and cranks up contrast for a retro game look.",
+                "#FF6B35","filter",
+                "(function(){document.body.style.imageRendering='pixelated';document.body.style.filter='contrast(1.8) saturate(0.6)';var s=document.getElementById('__pwfx_style_pixel');if(!s){s=document.createElement('style');s.id='__pwfx_style_pixel';s.textContent='*{image-rendering:pixelated!important}img,video,canvas{image-rendering:pixelated!important}';document.head.appendChild(s);}})();",
+                "(function(){document.body.style.imageRendering='';document.body.style.filter='';var s=document.getElementById('__pwfx_style_pixel');if(s)s.remove();})();"),
+            VfxEffect("sepia","🟫","Sepia Mode",
+                "Classic vintage photo effect. Warm brown tone like old photographs.",
+                "#C0882A","filter",
+                "document.body.style.filter='sepia(0.9)';",
+                "document.body.style.filter='';"),
+            VfxEffect("grayscale","🌫","Grayscale Mode",
+                "Black and white mode. Removes all colour from the page.",
+                "#8A8A9A","filter",
+                "document.body.style.filter='grayscale(1)';",
+                "document.body.style.filter='';"),
+            VfxEffect("blur","💫","Blur Mode",
+                "Applies a soft blur across the entire page — great for a dreamy, focus-free look.",
+                "#7ECFFF","filter",
+                "document.body.style.filter='blur(3px)';",
+                "document.body.style.filter='';"),
+            VfxEffect("brightness","🔆","Brightness Boost",
+                "Turns up the brightness significantly. Makes everything look bright and washed.",
+                "#FFD93D","filter",
+                "document.body.style.filter='brightness(1.6)';",
+                "document.body.style.filter='';"),
+            VfxEffect("contrast","🎯","High Contrast",
+                "Doubles the contrast. Everything looks sharp and punchy — great for readability.",
+                "#FF4D4D","filter",
+                "document.body.style.filter='contrast(2)';",
+                "document.body.style.filter='';"),
+            VfxEffect("invert","🎨","Invert Colors",
+                "Flips every colour to its negative. White becomes black, blue becomes orange, etc.",
+                "#C87FFF","filter",
+                "document.body.style.filter='invert(1)';",
+                "document.body.style.filter='';"),
+            VfxEffect("hueshift","🌈","Hue Shift",
+                "Continuously rotates the hue of the entire page — creates a slow rainbow cycling effect.",
+                "#FF61D2","filter",
+                "clearInterval(window.__pwfx_int_hueshift);var _h=0;window.__pwfx_int_hueshift=setInterval(function(){_h=(_h+2)%360;document.body.style.filter='hue-rotate('+_h+'deg) saturate(1.4)';},40);",
+                "clearInterval(window.__pwfx_int_hueshift);document.body.style.filter='';"),
+            VfxEffect("glow","✨","Glow Mode",
+                "Adds a white glow to all text and elements. Ethereal floating look.",
+                "#FFFDE7","none",
+                "(function(){var s=document.getElementById('__pwfx_style_glow');if(!s){s=document.createElement('style');s.id='__pwfx_style_glow';s.textContent='*{text-shadow:0 0 20px rgba(255,255,255,0.5)!important;box-shadow:0 0 30px rgba(255,255,255,0.2)!important}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_glow');if(s)s.remove();})();"),
+            VfxEffect("neon","💜","Neon Mode",
+                "Cyberpunk neon glow. Text turns electric green with purple links — full blade-runner aesthetic.",
+                "#00FF88","none",
+                "(function(){var s=document.getElementById('__pwfx_style_neon');if(!s){s=document.createElement('style');s.id='__pwfx_style_neon';s.textContent='*{color:#00ff88!important;text-shadow:0 0 10px #00ff88,0 0 20px #00ff88,0 0 40px #00ff88!important}a{color:#ff00ff!important;text-shadow:0 0 10px #ff00ff,0 0 20px #ff00ff!important}button{background:#000!important;border:2px solid #00ff88!important;color:#00ff88!important}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_neon');if(s)s.remove();})();"),
+            VfxEffect("vhs","📼","VHS Glitch",
+                "Overlays a retro VHS tape glitch effect — cyan and magenta scan lines that flicker over the page.",
+                "#FF6EFF","none",
+                "(function(){var c=document.getElementById('__pwfx_canvas_vhs');if(c)c.remove();c=document.createElement('canvas');c.id='__pwfx_canvas_vhs';c.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999999;mix-blend-mode:overlay;';document.body.appendChild(c);var x=c.getContext('2d'),w,h;function rz(){w=c.width=window.innerWidth;h=c.height=window.innerHeight;}rz();window.addEventListener('resize',rz);function gl(){if(!document.getElementById('__pwfx_canvas_vhs'))return;x.fillStyle='rgba(0,0,0,0.05)';x.fillRect(0,0,w,h);x.fillStyle='rgba(0,255,255,'+(Math.random()*0.1)+')';x.fillRect(Math.random()*w,Math.random()*h,Math.random()*100+50,2);x.fillStyle='rgba(255,0,255,'+(Math.random()*0.1)+')';x.fillRect(Math.random()*w,Math.random()*h,Math.random()*100+50,2);requestAnimationFrame(gl);}gl();})();",
+                "(function(){var c=document.getElementById('__pwfx_canvas_vhs');if(c)c.remove();})();"),
+            VfxEffect("nightvision","🌙","Night Vision",
+                "Military-style green night vision filter. High contrast with teal hue shift and boosted saturation.",
+                "#39D353","filter",
+                "document.body.style.filter='brightness(1.2) contrast(1.4) hue-rotate(90deg) saturate(2)';",
+                "document.body.style.filter='';"),
+            VfxEffect("thermal","🔥","Thermal Vision",
+                "Simulates thermal imaging — hue-rotated colours give a heat-sensor infrared look.",
+                "#FF4500","filter",
+                "document.body.style.filter='hue-rotate(180deg) saturate(3) contrast(1.5) brightness(1.2)';",
+                "document.body.style.filter='';"),
+            VfxEffect("xray","🩻","X-Ray Mode",
+                "Near-negative with high brightness. Mimics the washed-out look of an X-ray image.",
+                "#B0E0FF","filter",
+                "document.body.style.filter='invert(0.8) brightness(1.5) contrast(1.3)';",
+                "document.body.style.filter='';"),
+            VfxEffect("mirror","🪞","Mirror Mode",
+                "Flips the entire page horizontally — everything is mirrored left-to-right.",
+                "#80DEEA","transform",
+                "document.body.style.transform='scaleX(-1)';document.body.style.transformOrigin='center center';",
+                "document.body.style.transform='';document.body.style.transformOrigin='';"),
+            VfxEffect("upsidedown","🔄","Upside Down",
+                "Rotates the entire page 180°. Use for pranks or to see if you can read upside-down.",
+                "#FFB347","transform",
+                "document.body.style.transform='rotate(180deg)';document.body.style.transformOrigin='center center';",
+                "document.body.style.transform='';document.body.style.transformOrigin='';"),
+            VfxEffect("sketch","✏️","Sketch Mode",
+                "Pencil-sketch effect via CSS filters. Converts images and text into a high-contrast greyscale drawing.",
+                "#E0D7C8","none",
+                "(function(){var s=document.getElementById('__pwfx_style_sketch');if(!s){s=document.createElement('style');s.id='__pwfx_style_sketch';s.textContent='*{filter:grayscale(1) contrast(1.5) brightness(1.1)!important}img,video{filter:grayscale(1) contrast(2) brightness(1.2)!important}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_sketch');if(s)s.remove();})();"),
+            VfxEffect("vintage","📷","Vintage Photo",
+                "Old photograph look — warm sepia body filter with desaturated, slightly darkened images.",
+                "#C8A96E","none",
+                "(function(){var s=document.getElementById('__pwfx_style_vintage');if(!s){s=document.createElement('style');s.id='__pwfx_style_vintage';s.textContent='body{filter:sepia(0.6) contrast(0.9) brightness(0.9) saturate(0.7);background:#8b7355!important}img,video{filter:sepia(0.8) contrast(1.1) brightness(0.8)!important}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_vintage');if(s)s.remove();})();"),
+            VfxEffect("cartoon","🎨","Cartoon Mode",
+                "Bold oversaturated colours, no border-radius, Comic Sans font — full cartoon comic style.",
+                "#FFD700","none",
+                "(function(){var s=document.getElementById('__pwfx_style_cartoon');if(!s){s=document.createElement('style');s.id='__pwfx_style_cartoon';s.textContent='*{filter:saturate(2) contrast(1.3) brightness(1.1);border-radius:0!important;font-family:cursive!important}img,video{filter:saturate(2.5) contrast(1.5) brightness(1.2)!important}button,a{border:3px solid #000!important;background:#ffdd00!important;color:#000!important}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_cartoon');if(s)s.remove();})();"),
+            VfxEffect("matrix","💚","Matrix Mode",
+                "Green on black with falling Matrix rain characters overlaid on the page. Enter the simulation.",
+                "#00FF41","none",
+                "(function(){var s=document.getElementById('__pwfx_style_matrix');if(!s){s=document.createElement('style');s.id='__pwfx_style_matrix';s.textContent='*{color:#0f0!important;text-shadow:0 0 10px #0f0!important}body{background:#000!important}';document.head.appendChild(s);}var cv=document.getElementById('__pwfx_canvas_matrix');if(cv)cv.remove();cv=document.createElement('canvas');cv.id='__pwfx_canvas_matrix';cv.style.cssText='position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999999;opacity:0.3;';document.body.appendChild(cv);var x=cv.getContext('2d'),w,h;function rz(){w=cv.width=window.innerWidth;h=cv.height=window.innerHeight;}rz();window.addEventListener('resize',rz);var cols=Math.floor(w/16),drops=Array(cols).fill(1),chs='0123456789ABCDEFGHIJKLMNOPQRSTUVWXYZ';function mt(){if(!document.getElementById('__pwfx_canvas_matrix'))return;x.fillStyle='rgba(0,0,0,0.04)';x.fillRect(0,0,w,h);x.fillStyle='#0f0';x.font='16px monospace';for(var i=0;i<drops.length;i++){x.fillText(chs[Math.floor(Math.random()*chs.length)],i*16,drops[i]*16);if(drops[i]*16>h&&Math.random()>0.975)drops[i]=0;drops[i]++;}requestAnimationFrame(mt);}mt();})();",
+                "(function(){var s=document.getElementById('__pwfx_style_matrix');if(s)s.remove();var c=document.getElementById('__pwfx_canvas_matrix');if(c)c.remove();})();"),
+            VfxEffect("pastel","🌸","Pastel Mode",
+                "Soft desaturated colours — lower contrast, slightly brightened. Calm and gentle aesthetic.",
+                "#FFB5E8","filter",
+                "document.body.style.filter='saturate(0.6) brightness(1.2) contrast(0.8)';",
+                "document.body.style.filter='';"),
+            VfxEffect("noir","🖤","Noir Mode",
+                "Dark film-noir — heavy greyscale, high contrast, very dark with off-white text. Cinematic.",
+                "#9E9E9E","filter",
+                "(function(){document.body.style.filter='grayscale(1) contrast(1.8) brightness(0.6)';var s=document.getElementById('__pwfx_style_noir');if(!s){s=document.createElement('style');s.id='__pwfx_style_noir';s.textContent='body{background:#111!important}*{color:#ddd!important}';document.head.appendChild(s);}})();",
+                "(function(){document.body.style.filter='';var s=document.getElementById('__pwfx_style_noir');if(s)s.remove();})();"),
+            VfxEffect("rainbowborder","🌈","Rainbow Border",
+                "Animated rainbow-coloured borders on every element. Adds a border cycling through the full spectrum.",
+                "#FF0099","none",
+                "(function(){var s=document.getElementById('__pwfx_style_rainbowborder');if(!s){s=document.createElement('style');s.id='__pwfx_style_rainbowborder';s.textContent='*{animation:__pwfxRB 2s linear infinite!important;border-width:2px!important;border-style:solid!important}@keyframes __pwfxRB{0%{border-color:#ff0000}17%{border-color:#ff8800}33%{border-color:#ffff00}50%{border-color:#00ff00}67%{border-color:#0088ff}83%{border-color:#8800ff}100%{border-color:#ff0000}}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_rainbowborder');if(s)s.remove();})();"),
+            VfxEffect("solarize","☀️","Solarize",
+                "Extreme overexposure. Very bright, high contrast, half-desaturated — blown-out photo effect.",
+                "#FFF176","filter",
+                "document.body.style.filter='brightness(1.8) contrast(2) saturate(0.5)';",
+                "document.body.style.filter='';"),
+            VfxEffect("doublevision","👻","Double Vision",
+                "Ghosting effect — each element appears twice with a red/cyan offset creating a chromatic aberration look.",
+                "#FF6B9D","none",
+                "(function(){var s=document.getElementById('__pwfx_style_doublevision');if(!s){s=document.createElement('style');s.id='__pwfx_style_doublevision';s.textContent='*{text-shadow:4px 0 rgba(255,0,0,0.3),-4px 0 rgba(0,255,255,0.3)!important;filter:blur(0.5px)}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_doublevision');if(s)s.remove();})();"),
+            VfxEffect("anaglyph","🔴","3D Anaglyph",
+                "Classic red-blue 3D effect. Put on your red-cyan 3D glasses for the full experience!",
+                "#FF3333","none",
+                "(function(){var s=document.getElementById('__pwfx_style_anaglyph');if(!s){s=document.createElement('style');s.id='__pwfx_style_anaglyph';s.textContent='*{text-shadow:2px 0 rgba(255,0,0,0.5),-2px 0 rgba(0,0,255,0.5)!important;filter:blur(0.3px)}img{filter:grayscale(1)!important}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_anaglyph');if(s)s.remove();})();"),
+            VfxEffect("motionblur","💨","Motion Blur",
+                "Every element oscillates slightly with blur — the whole page looks like it's constantly moving.",
+                "#78C8FF","none",
+                "(function(){var s=document.getElementById('__pwfx_style_motionblur');if(!s){s=document.createElement('style');s.id='__pwfx_style_motionblur';s.textContent='*{animation:__pwfxMB 0.3s ease-in-out infinite alternate!important}@keyframes __pwfxMB{0%{filter:blur(0px);transform:translateX(-2px)}100%{filter:blur(2px);transform:translateX(2px)}}';document.head.appendChild(s);}})();",
+                "(function(){var s=document.getElementById('__pwfx_style_motionblur');if(s)s.remove();})();"),
+            VfxEffect("galaxy","🌌","Galaxy Mode",
+                "Deep space look — purple hue shift, dark radial gradient background, lavender glowing text.",
+                "#C8A0FF","filter",
+                "(function(){document.body.style.filter='hue-rotate(240deg) saturate(2) brightness(0.8)';var s=document.getElementById('__pwfx_style_galaxy');if(!s){s=document.createElement('style');s.id='__pwfx_style_galaxy';s.textContent='body{background:radial-gradient(ellipse at center,#1a0033,#000011)!important}*{color:#c8a0ff!important;text-shadow:0 0 20px rgba(200,160,255,0.3)!important}';document.head.appendChild(s);}})();",
+                "(function(){document.body.style.filter='';var s=document.getElementById('__pwfx_style_galaxy');if(s)s.remove();})();"),
+            VfxEffect("candy","🍭","Candy Mode",
+                "Hyper-saturated candy colours — hot pink text, rainbow buttons, Comic Sans. Sweet visual overload.",
+                "#FF69B4","filter",
+                "(function(){document.body.style.filter='saturate(3) brightness(1.2) contrast(1.3)';var s=document.getElementById('__pwfx_style_candy');if(!s){s=document.createElement('style');s.id='__pwfx_style_candy';s.textContent='*{color:#ff69b4!important;text-shadow:0 0 20px rgba(255,105,180,0.5)!important;font-family:cursive!important}a{color:#ffdd00!important}button{background:linear-gradient(45deg,#ff69b4,#ffdd00,#00ff88)!important;border:3px solid #ff69b4!important}';document.head.appendChild(s);}})();",
+                "(function(){document.body.style.filter='';var s=document.getElementById('__pwfx_style_candy');if(s)s.remove();})();"),
+            VfxEffect("disco","🪩","Disco Mode",
+                "Flashing background colour cycling through the full spectrum at disco speed. Seizure warning.",
+                "#FF9EFF","none",
+                "clearInterval(window.__pwfx_int_disco);var _dh=0;window.__pwfx_int_disco=setInterval(function(){_dh=(_dh+5)%360;document.body.style.background='hsl('+_dh+',100%,50%)';document.body.style.transition='background 0.1s';},150);",
+                "clearInterval(window.__pwfx_int_disco);document.body.style.background='';document.body.style.transition='';")
+        )
     }
 
     @SuppressLint("ClickableViewAccessibility")
@@ -2668,6 +2844,255 @@ class MainActivity : AppCompatActivity() {
                         "document.getElementById('__vLock')?.remove();", null)
                     Toast.makeText(this, "🔓 Player unlocked", Toast.LENGTH_SHORT).show()
                 }
+            })
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: Visual Effects
+        // ═══════════════════════════════════════════════════════════════════════
+        if (showSec("visualeffects")) {
+            container.addView(sectionLabel("VISUAL EFFECTS ✨"))
+
+            // ── Active effects count badge row ────────────────────────────────
+            val activeCount = activeVisualEffects.size
+            if (activeCount > 0) {
+                val badgeRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setBackgroundColor(Color.argb(30, 124, 111, 247))
+                    setPadding(16.dp(), 8.dp(), 16.dp(), 8.dp())
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                badgeRow.addView(TextView(this).apply {
+                    text = "✨  $activeCount effect${if (activeCount > 1) "s" else ""} active"
+                    textSize = 11.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.parseColor("#A89CF8"))
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                badgeRow.addView(TextView(this).apply {
+                    text = "Clear all"
+                    textSize = 11f
+                    setTextColor(Color.parseColor("#FF6B6B"))
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(10.dp(), 5.dp(), 10.dp(), 5.dp())
+                    background = GradientDrawable().apply {
+                        setColor(Color.argb(40, 255, 107, 107))
+                        cornerRadius = 14.dp().toFloat()
+                    }
+                    setOnClickListener {
+                        vfxAllEffects.filter { activeVisualEffects.contains(it.id) }.forEach { fx ->
+                            binding.webView.evaluateJavascript(fx.disableJs, null)
+                        }
+                        activeVisualEffects.clear()
+                        prefs.edit().putString(PREF_VISUAL_EFFECTS, "").apply()
+                        binding.root.post { refreshPanelContent() }
+                    }
+                })
+                container.addView(badgeRow)
+            }
+            container.addView(div())
+
+            // ── Search bar ────────────────────────────────────────────────────
+            val searchWrapper = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(cBg)
+                setPadding(12.dp(), 8.dp(), 12.dp(), 6.dp())
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            val searchField = android.widget.EditText(this).apply {
+                hint = "🔍  Search effects…"
+                textSize = 13f
+                setTextColor(cText)
+                setHintTextColor(Color.parseColor("#6060A0"))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#211E45"))
+                    cornerRadius = 20.dp().toFloat()
+                    setStroke(1, Color.parseColor("#302D60"))
+                }
+                setPadding(14.dp(), 9.dp(), 14.dp(), 9.dp())
+                setSingleLine(true)
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_SEARCH
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT)
+            }
+            searchWrapper.addView(searchField)
+            container.addView(searchWrapper)
+
+            // ── Effect cards container ────────────────────────────────────────
+            val effectsContainer = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cBg)
+                setPadding(10.dp(), 4.dp(), 10.dp(), 4.dp())
+            }
+            container.addView(effectsContainer)
+
+            // ── Build cards for a filtered query ─────────────────────────────
+            fun buildEffectCards(query: String) {
+                effectsContainer.removeAllViews()
+                val q = query.trim()
+                val filtered = if (q.isBlank()) vfxAllEffects
+                               else vfxAllEffects.filter {
+                                   it.name.contains(q, ignoreCase = true) ||
+                                   it.desc.contains(q, ignoreCase = true)
+                               }
+                if (filtered.isEmpty()) {
+                    effectsContainer.addView(TextView(this@MainActivity).apply {
+                        text = "No effects match \"$q\""
+                        textSize = 12f
+                        setTextColor(cSub)
+                        gravity = Gravity.CENTER
+                        setPadding(16.dp(), 24.dp(), 16.dp(), 24.dp())
+                    })
+                    return
+                }
+                for (vfx in filtered) {
+                    val fxColor = Color.parseColor(vfx.colorHex)
+                    val isOn = activeVisualEffects.contains(vfx.id)
+
+                    // Card background + border
+                    val cardBgColor = if (isOn)
+                        Color.argb(28, Color.red(fxColor), Color.green(fxColor), Color.blue(fxColor))
+                    else Color.parseColor("#1D1A3D")
+
+                    val cardView = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        background = GradientDrawable().apply {
+                            setColor(cardBgColor)
+                            cornerRadius = 14.dp().toFloat()
+                            setStroke(
+                                if (isOn) 1.dp() else 1,
+                                if (isOn) Color.argb(140, Color.red(fxColor), Color.green(fxColor), Color.blue(fxColor))
+                                else Color.parseColor("#2A2755")
+                            )
+                        }
+                        elevation = if (isOn) 4.dp().toFloat() else 0f
+                        val lp = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { setMargins(0, 5.dp(), 0, 5.dp()) }
+                        layoutParams = lp
+                    }
+
+                    // Left accent bar
+                    cardView.addView(View(this@MainActivity).apply {
+                        background = GradientDrawable().apply {
+                            setColor(if (isOn) fxColor else Color.TRANSPARENT)
+                            val r = 14f * resources.displayMetrics.density
+                            cornerRadii = floatArrayOf(r, r, 0f, 0f, 0f, 0f, r, r)
+                        }
+                        layoutParams = LinearLayout.LayoutParams(4.dp(), LinearLayout.LayoutParams.MATCH_PARENT)
+                    })
+
+                    // Emoji icon circle
+                    cardView.addView(TextView(this@MainActivity).apply {
+                        text = vfx.emoji
+                        textSize = 20f
+                        gravity = Gravity.CENTER
+                        val sz = 44.dp()
+                        layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                            leftMargin = 10.dp(); rightMargin = 4.dp()
+                        }
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(Color.argb(if (isOn) 50 else 30,
+                                Color.red(fxColor), Color.green(fxColor), Color.blue(fxColor)))
+                            if (isOn) setStroke(1.dp(),
+                                Color.argb(120, Color.red(fxColor), Color.green(fxColor), Color.blue(fxColor)))
+                        }
+                    })
+
+                    // Labels column
+                    val labelsCol = LinearLayout(this@MainActivity).apply {
+                        orientation = LinearLayout.VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                        setPadding(2.dp(), 12.dp(), 0, 12.dp())
+                    }
+                    labelsCol.addView(TextView(this@MainActivity).apply {
+                        text = vfx.name
+                        textSize = 13f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(if (isOn) fxColor else cText)
+                    })
+                    labelsCol.addView(TextView(this@MainActivity).apply {
+                        // Short one-line desc (truncate at first full stop)
+                        val shortDesc = vfx.desc.substringBefore('.').trimEnd()
+                        text = shortDesc
+                        textSize = 10.5f
+                        setTextColor(if (isOn) Color.argb(200, Color.red(fxColor), Color.green(fxColor), Color.blue(fxColor))
+                                     else cSub)
+                        setPadding(0, 2.dp(), 0, 0)
+                    })
+                    cardView.addView(labelsCol)
+
+                    // ⓘ info button
+                    cardView.addView(TextView(this@MainActivity).apply {
+                        text = "ⓘ"
+                        textSize = 15f
+                        setTextColor(cAccent2)
+                        gravity = Gravity.CENTER
+                        val sz = 30.dp()
+                        layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 4.dp() }
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("${vfx.emoji}  ${vfx.name}")
+                                .setMessage(vfx.desc +
+                                    (if (vfx.conflictGroup == "filter") "\n\n⚠ Only one filter-based effect can be active at a time."
+                                     else if (vfx.conflictGroup == "transform") "\n\n⚠ Only one transform effect can be active at a time."
+                                     else ""))
+                                .setPositiveButton("Got it", null)
+                                .show()
+                        }
+                    })
+
+                    // Toggle switch
+                    val sw = android.widget.Switch(this@MainActivity).apply {
+                        isChecked = isOn
+                        thumbTintList = android.content.res.ColorStateList.valueOf(
+                            if (isOn) fxColor else Color.parseColor("#6B6B8F"))
+                        trackTintList = android.content.res.ColorStateList.valueOf(
+                            if (isOn) Color.argb(100, Color.red(fxColor), Color.green(fxColor), Color.blue(fxColor))
+                            else Color.parseColor("#30FFFFFF"))
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { rightMargin = 10.dp() }
+                        setOnCheckedChangeListener { _, wantOn ->
+                            if (wantOn) {
+                                // Conflict: disable all other effects in same group
+                                if (vfx.conflictGroup != "none") {
+                                    vfxAllEffects
+                                        .filter { it.conflictGroup == vfx.conflictGroup && it.id != vfx.id && activeVisualEffects.contains(it.id) }
+                                        .forEach { conflict ->
+                                            activeVisualEffects.remove(conflict.id)
+                                            binding.webView.evaluateJavascript(conflict.disableJs, null)
+                                        }
+                                }
+                                activeVisualEffects.add(vfx.id)
+                                binding.webView.evaluateJavascript(vfx.enableJs, null)
+                            } else {
+                                activeVisualEffects.remove(vfx.id)
+                                binding.webView.evaluateJavascript(vfx.disableJs, null)
+                            }
+                            prefs.edit().putString(PREF_VISUAL_EFFECTS, activeVisualEffects.joinToString(",")).apply()
+                            binding.root.post { buildEffectCards(searchField.text?.toString() ?: "") }
+                        }
+                    }
+                    cardView.addView(sw)
+
+                    effectsContainer.addView(cardView)
+                }
+            }
+
+            // Initial render + search listener
+            buildEffectCards("")
+            searchField.addTextChangedListener(object : android.text.TextWatcher {
+                override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+                override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                    buildEffectCards(s?.toString() ?: "")
+                }
+                override fun afterTextChanged(s: android.text.Editable?) {}
             })
         }
 
