@@ -217,7 +217,7 @@ class DownloadService : Service() {
         val file = File(dir, state.fileName)
 
         var lastNotifyMs = 0L
-        val ctx = coroutineContext   // capture before entering inline lambdas
+        val ctx = currentCoroutineContext()   // capture before entering inline lambdas
 
         conn.inputStream.use { input ->
             val out = if (resumeFrom > 0) FileOutputStream(file, true) else FileOutputStream(file)
