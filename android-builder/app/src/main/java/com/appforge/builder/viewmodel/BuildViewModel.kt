@@ -224,13 +224,12 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 val buildGradle = client.getFile(owner, repo, PatchUtils.PATH_BUILD_GRADLE)
                 val workflow = client.getFile(owner, repo, PatchUtils.PATH_WORKFLOW)
 
-                // Patch files
-                val oldDomain = "sciencelesson.in"
-                val patchedMain = PatchUtils.patchMainActivity(mainActivity.content, form.homeUrl, oldDomain, domain)
+                // Patch files (PatchUtils auto-detects the old domain from HOME_URL)
+                val patchedMain = PatchUtils.patchMainActivity(mainActivity.content, domain)
                 val patchedService = PatchUtils.patchDownloadService(downloadService.content, domain)
                 val patchedStrings = PatchUtils.patchStrings(strings.content, form.appName)
                 val patchedGradle = PatchUtils.patchBuildGradle(buildGradle.content, form.appId)
-                val patchedWorkflow = PatchUtils.patchWorkflow(workflow.content, form.branch, form.appName, oldDomain, domain)
+                val patchedWorkflow = PatchUtils.patchWorkflow(workflow.content, form.branch, form.appName, domain)
 
                 // STEP 2: Generate icons
                 step(2, "Generating icons…", 0.2f)

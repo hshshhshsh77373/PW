@@ -1,0 +1,27 @@
+<?xml version="1.0" encoding="utf-8"?>
+<vector xmlns:android="http://schemas.android.com/apk/res/android"
+    android:width="108dp"
+    android:height="108dp"
+    android:viewportWidth="108"
+    android:viewportHeight="108">
+
+    <!-- Hammer head -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M62,28 L80,28 L80,38 L62,38 Z"
+        android:strokeWidth="0" />
+
+    <!-- Hammer handle -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M56,36 L62,36 L62,80 L56,80 Z"
+        android:strokeWidth="0" />
+
+    <!-- Flame top left -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:alpha="0.7"
+        android:pathData="M30,72 C28,66 32,60 34,56 C34,56 36,62 33,65 C38,63 40,57 41,52 C43,57 42,64 39,68 C44,64 48,56 46,48 C52,55 52,65 48,72 Z"
+        android:strokeWidth="0" />
+
+</vector>

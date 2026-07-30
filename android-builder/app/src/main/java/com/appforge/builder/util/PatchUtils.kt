@@ -1,70 +1,87 @@
 package com.appforge.builder.util
 
 /**
- * Replicates the exact patching logic from the web app.
- * All 5 target files are patched the same way as the server-side JS.
+ * Replicates the exact patching logic from the web app (server.mjs / index.html).
+ * All 5 target files are patched the same way as the web interface.
  */
 object PatchUtils {
 
-    // File paths in the target repo
-    const val PATH_MAIN_ACTIVITY = "app/src/main/java/in/sciencelesson/pw/MainActivity.kt"
-    const val PATH_DOWNLOAD_SERVICE = "app/src/main/java/in/sciencelesson/pw/DownloadService.kt"
-    const val PATH_STRINGS = "app/src/main/res/values/strings.xml"
-    const val PATH_BUILD_GRADLE = "app/build.gradle"
-    const val PATH_WORKFLOW = ".github/workflows/build.yml"
+    // ── File paths in the target repo (neet-ctrl/PW) ─────────────────────────
+    const val PATH_MAIN_ACTIVITY    = "app/src/main/java/com/pwlive/app/MainActivity.kt"
+    const val PATH_DOWNLOAD_SERVICE = "app/src/main/java/com/pwlive/app/DownloadService.kt"
+    const val PATH_STRINGS          = "app/src/main/res/values/strings.xml"
+    const val PATH_BUILD_GRADLE     = "app/build.gradle"
+    const val PATH_WORKFLOW         = ".github/workflows/build.yml"
 
-    // Icon paths (mipmap-{density}/ic_launcher{suffix}.png)
+    // ── Icon paths: mipmap-{density}/ic_launcher{suffix}.png ─────────────────
     val ICON_PATHS: Map<String, Int> = mapOf(
-        "app/src/main/res/mipmap-mdpi/ic_launcher.png" to 48,
-        "app/src/main/res/mipmap-mdpi/ic_launcher_round.png" to 48,
-        "app/src/main/res/mipmap-hdpi/ic_launcher.png" to 72,
-        "app/src/main/res/mipmap-hdpi/ic_launcher_round.png" to 72,
-        "app/src/main/res/mipmap-xhdpi/ic_launcher.png" to 96,
-        "app/src/main/res/mipmap-xhdpi/ic_launcher_round.png" to 96,
-        "app/src/main/res/mipmap-xxhdpi/ic_launcher.png" to 144,
+        "app/src/main/res/mipmap-mdpi/ic_launcher.png"         to 48,
+        "app/src/main/res/mipmap-mdpi/ic_launcher_round.png"   to 48,
+        "app/src/main/res/mipmap-hdpi/ic_launcher.png"         to 72,
+        "app/src/main/res/mipmap-hdpi/ic_launcher_round.png"   to 72,
+        "app/src/main/res/mipmap-xhdpi/ic_launcher.png"        to 96,
+        "app/src/main/res/mipmap-xhdpi/ic_launcher_round.png"  to 96,
+        "app/src/main/res/mipmap-xxhdpi/ic_launcher.png"       to 144,
         "app/src/main/res/mipmap-xxhdpi/ic_launcher_round.png" to 144,
-        "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png" to 192,
+        "app/src/main/res/mipmap-xxxhdpi/ic_launcher.png"      to 192,
         "app/src/main/res/mipmap-xxxhdpi/ic_launcher_round.png" to 192
     )
 
     fun isRoundIcon(path: String) = path.endsWith("_round.png")
 
     /**
-     * Patch MainActivity.kt:
-     * - Replace HOME_URL constant with new URL
-     * - Replace old domain with new domain (catches URL whitelist patterns too)
+     * Patch MainActivity.kt — mirrors the web app's patchMainActivity:
+     * 1. Replace HOME_URL constant
+     * 2. Replace URL whitelist (detects current domain from HOME_URL, replaces everywhere)
+     * 3. Replace Reset toast message
      */
-    fun patchMainActivity(content: String, homeUrl: String, oldDomain: String, newDomain: String): String {
+    fun patchMainActivity(content: String, newDomain: String): String {
         var result = content
 
-        // Replace HOME_URL value
+        // Detect the current domain from HOME_URL so we know what to replace
+        val currentDomain = Regex("""HOME_URL\s*=\s*"https?://(?:www\.)?([^/"]+)""")
+            .find(result)?.groupValues?.getOrElse(1) { "" } ?: ""
+
+        // 1. Replace HOME_URL constant (matches both 'private const val' and 'const val')
         result = result.replace(
-            Regex("""(val\s+HOME_URL\s*=\s*")[^"]*""""),
-            """${"$"}1$homeUrl""""
+            Regex("""(private\s+const\s+val\s+HOME_URL\s*=\s*")[^"]*""""),
+            """${"$"}1https://$newDomain/""""
+        )
+        // Fallback if no 'private':
+        result = result.replace(
+            Regex("""(?<!private\s)(const\s+val\s+HOME_URL\s*=\s*")[^"]*""""),
+            """${"$"}1https://$newDomain/""""
         )
 
-        // Replace all occurrences of the old domain (URL whitelist, shouldOverrideUrlLoading, etc.)
-        if (oldDomain.isNotEmpty() && oldDomain != newDomain) {
-            result = result.replace(oldDomain, newDomain)
+        // 2. Replace all domain occurrences (catches URL whitelist, Referer, shouldOverride, etc.)
+        if (currentDomain.isNotEmpty() && currentDomain != newDomain) {
+            result = result.replace(currentDomain, newDomain)
         }
+
+        // 3. Replace Reset toast (matches even if currentDomain was already replaced above)
+        result = result.replace(
+            Regex("""(Toast\.makeText\(this[^,]*,\s*"Reset to )[^"]*""""),
+            """${"$"}1$newDomain home""""
+        )
 
         return result
     }
 
     /**
      * Patch DownloadService.kt:
-     * - Replace the Referer header value with the new domain URL
+     * Replace the Referer header value with the new domain URL.
+     * Mirrors web: setRequestProperty("Referer", "https://<domain>/")
      */
     fun patchDownloadService(content: String, newDomain: String): String {
         return content.replace(
-            Regex("""("Referer"\s*,\s*"https?://)[^"]*""""),
+            Regex("""(setRequestProperty\("Referer"\s*,\s*"https?://)[^"]*""""),
             """${"$"}1$newDomain/""""
         )
     }
 
     /**
      * Patch strings.xml:
-     * - Replace app_name string value
+     * Replace app_name string value.
      */
     fun patchStrings(content: String, appName: String): String {
         return content.replace(
@@ -74,73 +91,87 @@ object PatchUtils {
     }
 
     /**
-     * Patch build.gradle (Groovy DSL):
-     * - Replace applicationId value only
+     * Patch app/build.gradle (Groovy DSL):
+     * Replace applicationId only — namespace must stay as 'com.pwlive.app' to
+     * avoid breaking ViewBinding imports (ActivityMainBinding etc.).
      */
     fun patchBuildGradle(content: String, appId: String): String {
-        // Handle both Groovy DSL: applicationId "..." and KTS DSL: applicationId = "..."
         return content.replace(
-            Regex("""(applicationId\s*=?\s*["'])[^"']*(["'])"""),
+            Regex("""(applicationId\s*["'])[^"']*(["'])"""),
             """${"$"}1$appId${"$"}2"""
         )
     }
 
     /**
-     * Patch build.yml workflow:
-     * - Add new branch to push trigger (alongside main)
-     * - Add new branch to release/dispatch condition
-     * - Replace APK filename prefix
-     * - Replace release artifact name prefix
-     * - Update favicon URLs to new domain
+     * Patch .github/workflows/build.yml — mirrors patchBuildYml in the web app:
+     * - Add new branch to push trigger branches list
+     * - Update release condition to include new branch
+     * - Update favicon URL list in Python script
+     * - Replace PW fallback icon text with app-name initials
+     * - Replace artifact & release names (PW-Live → safeName)
+     * - Replace domain references in release body
      */
     fun patchWorkflow(
         content: String,
         branch: String,
         appName: String,
-        oldDomain: String,
         newDomain: String
     ): String {
         var result = content
-        val safeName = appName.replace(Regex("[^a-zA-Z0-9]"), "-").trim('-')
+        val safeName   = appName.replace(Regex("[^a-zA-Z0-9]+"), "-").trim('-')
+        val firstTwo   = appName.take(2).uppercase()
 
-        // Add branch to push trigger branches list
-        // Handles: branches: [ main ] or branches: [main] or multi-line
+        // 0. Add branch to push trigger: branches: [ main ] → branches: [ main, '<branch>' ]
         result = result.replace(
-            Regex("""(branches:\s*\[\s*main\s*)(\])"""),
-            """${"$"}1, '$branch'${"$"}2"""
+            Regex("""(on:\s*\n\s*push:\s*\n\s*branches:\s*\[)([^\]]*?)(\])""") { mr ->
+                val existing = mr.groupValues[2]
+                    .split(",").map { it.trim().trim('\'', '"') }.filter { it.isNotEmpty() }
+                val merged = if (branch in existing) existing else existing + branch
+                val branchList = merged.joinToString(", ") { " $it" }
+                "${mr.groupValues[1]}$branchList ${mr.groupValues[3]}"
+            }
         )
-        // Also handle: branches:\n  - main  (multi-line YAML)
-        if (!result.contains("- '$branch'") && result.contains("- main\n")) {
-            result = result.replace(
-                Regex("""(branches:\n\s*- main\n)"""),
-                """${"$"}1      - '$branch'\n"""
-            )
+
+        // 1. Update release-step condition to also fire on new branch
+        result = result.replace(
+            "github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.release == 'true')",
+            "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/$branch') && (github.event_name == 'push' || github.event.inputs.release == 'true')"
+        )
+
+        // 2. Replace icon fetch URLs array (Python list literal inside heredoc)
+        result = result.replace(
+            Regex("""urls\s*=\s*\[[\s\S]*?\]""")
+        ) {
+            """urls = [
+              'https://$newDomain/apple-touch-icon.png',
+              'https://www.$newDomain/apple-touch-icon.png',
+              'https://$newDomain/favicon-192.png',
+              'https://www.$newDomain/favicon-192.png',
+              'https://$newDomain/logo192.png',
+              'https://$newDomain/favicon.ico',
+              'https://www.$newDomain/favicon.ico',
+          ]"""
         }
 
-        // Update condition for release/dispatch: add branch check
-        // github.ref == 'refs/heads/main' → include new branch too
-        result = result.replace(
-            Regex("""(github\.ref\s*==\s*'refs/heads/main')"""),
-            """(${"$"}1 || github.ref == 'refs/heads/$branch')"""
-        )
+        // 3. Replace PW fallback icon text with app-name initials
+        result = result.replace(Regex("""draw\.text\(\(x,\s*y\),\s*'PW'"""), "draw.text((x, y), '$firstTwo'")
+        result = result.replace(Regex("""draw\.textbbox\(\(0,0\),\s*'PW'"""), "draw.textbbox((0,0), '$firstTwo'")
+        result = result.replace("print('Generating PW fallback icon')", "print('Generating $appName fallback icon')")
 
-        // Update APK naming: replace "PW-Live-v" with "${safeName}-v"
-        result = result.replace("PW-Live-v", "$safeName-v")
-        // Update artifact name: replace "PW-Live-APK" with "${safeName}-APK"
-        result = result.replace("PW-Live-APK", "$safeName-APK")
-        // Also handle generic "PW" in release/artifact names (title, body)
-        result = result.replace(
-            Regex("""(name:\s*"?)PW(\s+Live)"""),
-            """${"$"}1$appName${"$"}2"""
-        )
+        // 4. APK artifact/release names: PW-Live → safeName
+        result = result.replace("PW-Live", safeName)
 
-        // Replace old domain with new domain in favicon URLs
-        if (oldDomain.isNotEmpty() && oldDomain != newDomain) {
-            result = result.replace(oldDomain, newDomain)
-        }
+        // 5. Release title line
+        result = result.replace(Regex("""name:\s*"PW Live App v"""), """name: "$appName v""")
+
+        // 6. Release body domain references
+        result = result.replace("pw.live", newDomain)
+        result = result.replace("PW Live Android App", "$appName Android App")
 
         return result
     }
+
+    // ── Helpers ───────────────────────────────────────────────────────────────
 
     private fun escapeXml(text: String): String = text
         .replace("&", "&amp;")

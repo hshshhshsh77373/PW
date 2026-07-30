@@ -9,7 +9,7 @@ on:
   workflow_dispatch:
     inputs:
       release:
-        description: 'Create a release'
+        description: 'Create a GitHub Release'
         required: false
         default: 'true'
         type: boolean
@@ -32,16 +32,67 @@ jobs:
         with:
           java-version: '17'
           distribution: 'temurin'
+          cache: gradle
 
-      - name: Setup Gradle
-        uses: gradle/actions/setup-gradle@v3
-        with:
-          gradle-version: "8.7"
+      - name: Restore keystore from hardcoded base64
+        run: |
+          mkdir -p keystore
+          cat << 'EOF' | base64 -d > keystore/my-release-key.jks
+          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
+          EOF
+          echo "Keystore restored ($(wc -c < keystore/my-release-key.jks) bytes)"
 
       - name: Generate Gradle Wrapper
         working-directory: android-builder
         run: |
-          gradle wrapper --gradle-version 8.7 --distribution-type bin
+          if [ ! -f gradlew ]; then
+            gradle wrapper --gradle-version 8.7 --distribution-type bin
+          fi
           chmod +x gradlew
 
       - name: Cache Gradle packages
@@ -50,34 +101,30 @@ jobs:
           path: |
             ~/.gradle/caches
             ~/.gradle/wrapper
-          key: ${{ runner.os }}-gradle-${{ hashFiles('**/*.gradle.kts', '**/gradle-wrapper.properties', '**/libs.versions.toml') }}
+          key: ${{ runner.os }}-gradle-af-${{ hashFiles('android-builder/**/*.gradle', 'android-builder/**/gradle-wrapper.properties') }}
           restore-keys: |
-            ${{ runner.os }}-gradle-
-
-      - name: Decode Keystore
-        run: |
-          echo "${{ secrets.KEYSTORE_BASE64 }}" | base64 -d > android-builder/app/keystore.jks
-        env:
-          KEYSTORE_BASE64: ${{ secrets.KEYSTORE_BASE64 }}
+            ${{ runner.os }}-gradle-af-
 
       - name: Get Date
         id: date
-        run: echo "date=$(date +'%Y%m%d')" >> $GITHUB_OUTPUT
+        run: echo "date=$(date +'%Y%m%d-%H%M')" >> $GITHUB_OUTPUT
 
       - name: Build Release APK
         working-directory: android-builder
         run: ./gradlew assembleRelease --no-daemon --stacktrace
         env:
-          KEYSTORE_PATH: ${{ github.workspace }}/android-builder/app/keystore.jks
-          KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-          KEY_ALIAS: ${{ secrets.KEY_ALIAS }}
-          KEY_PASSWORD: ${{ secrets.KEY_PASSWORD }}
+          KEYSTORE_FILE: ${{ github.workspace }}/keystore/my-release-key.jks
+          KEYSTORE_PASSWORD: "Sh@090609"
+          KEY_ALIAS: "my-key"
+          KEY_PASSWORD: "Sh@090609"
 
       - name: Copy and Rename APK
         run: |
           mkdir -p output
           cp android-builder/app/build/outputs/apk/release/*.apk \
-            output/AppForge-v${{ github.run_number }}-${{ steps.date.outputs.date }}-signed.apk
+            "output/AppForge-v${{ github.run_number }}-${{ steps.date.outputs.date }}-signed.apk"
+          echo "APK_FILE=AppForge-v${{ github.run_number }}-${{ steps.date.outputs.date }}-signed.apk" >> $GITHUB_ENV
+          ls -lh output/
 
       - name: Upload APK Artifact
         uses: actions/upload-artifact@v4
@@ -87,26 +134,31 @@ jobs:
           retention-days: 30
 
       - name: Create GitHub Release
-        if: github.ref == 'refs/heads/main' || github.event.inputs.release == 'true'
+        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.release == 'true')
         uses: softprops/action-gh-release@v2
         with:
-          tag_name: v${{ github.run_number }}
+          tag_name: appforge-v${{ github.run_number }}
           name: "AppForge v${{ github.run_number }} — ${{ steps.date.outputs.date }}"
           body: |
-            ## AppForge v${{ github.run_number }}
+            ## 📱 AppForge v${{ github.run_number }}
 
-            Native Android APK builder — build Android WebView APKs directly from your device.
+            **Native Android APK builder — build WebView APKs from your phone, no server required.**
 
-            ### What's in this release
-            - Build APKs from any website URL
-            - Real-time build monitoring with full logs
-            - Persistent build history
-            - Premium Material 3 dark UI
+            ### How to install
+            1. Tap the `.apk` file below to download
+            2. **Settings → Security → Install unknown apps** → allow your browser/Files app
+            3. Open the downloaded `.apk` → tap **Install**
 
-            ### Installation
-            1. Download the APK below
-            2. Enable **Install from unknown sources** for your browser/Files app
-            3. Open the downloaded APK and tap Install
+            ### Features
+            - 🔧 Build any WebView APK directly from your Android device
+            - 📡 Real-time build monitoring with full CI logs
+            - 💾 Permanent build history — nothing lost on restart
+            - 🎨 Premium Material 3 dark UI
+            - ⬇️ Download APK — opens in browser automatically
+
+            > Build #${{ github.run_number }} · Signed release APK
           files: output/*.apk
           draft: false
           prerelease: false
+        env:
+          GITHUB_TOKEN: ${{ secrets.GITHUB_TOKEN }}
