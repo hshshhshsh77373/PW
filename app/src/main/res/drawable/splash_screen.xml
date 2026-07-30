@@ -1,0 +1,22 @@
+<?xml version="1.0" encoding="utf-8"?>
+<!--
+    Splash / launch-screen window background.
+    White canvas with the PW launcher icon centred.
+    Applied via android:windowBackground in Theme.PW.Fullscreen.
+-->
+<layer-list xmlns:android="http://schemas.android.com/apk/res/android">
+
+    <!-- Solid white background fills the whole window -->
+    <item>
+        <color android:color="#FFFFFF"/>
+    </item>
+
+    <!-- PW icon, centred on the white canvas -->
+    <item android:gravity="center">
+        <bitmap
+            android:src="@mipmap/ic_launcher"
+            android:gravity="center"
+            android:tileMode="disabled"/>
+    </item>
+
+</layer-list>

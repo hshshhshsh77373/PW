@@ -24,8 +24,8 @@
         <item name="android:navigationBarColor">@android:color/transparent</item>
         <item name="android:windowTranslucentStatus">false</item>
         <item name="android:windowTranslucentNavigation">false</item>
-        <!-- White window background so no black flash on launch -->
-        <item name="android:windowBackground">@android:color/white</item>
+        <!-- Splash: white canvas with PW logo centred, shown until WebView paints -->
+        <item name="android:windowBackground">@drawable/splash_screen</item>
         <item name="android:windowContentOverlay">@null</item>
     </style>
 
