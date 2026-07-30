@@ -29,4 +29,20 @@
         <item name="android:windowContentOverlay">@null</item>
     </style>
 
+
+    <!-- Dialog theme for the "Open Link" choice sheet -->
+    <style name="OpenLinkDialogTheme" parent="ThemeOverlay.MaterialComponents.Dialog.Alert">
+        <item name="android:windowBackground">@android:color/transparent</item>
+        <item name="android:colorBackground">#0F172A</item>
+        <item name="colorSurface">#0F172A</item>
+        <item name="android:textColorPrimary">#F1F5F9</item>
+        <item name="android:textColorSecondary">#94A3B8</item>
+        <item name="buttonBarNegativeButtonStyle">@style/OpenLinkDialogTheme.Button</item>
+        <item name="buttonBarPositiveButtonStyle">@style/OpenLinkDialogTheme.Button</item>
+    </style>
+
+    <style name="OpenLinkDialogTheme.Button" parent="Widget.MaterialComponents.Button.TextButton.Dialog">
+        <item name="android:textColor">#7C3AED</item>
+    </style>
+
 </resources>

@@ -474,6 +474,7 @@ class MainActivity : AppCompatActivity() {
                     url.startsWith("https://cdn.pw.live") ||
                     url.startsWith("https://learn.pw.live") -> false
 
+                    // System-level schemes — open directly, no dialog needed
                     url.startsWith("mailto:") || url.startsWith("tel:") ||
                     url.startsWith("whatsapp:") || url.startsWith("intent:") -> {
                         try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
@@ -481,13 +482,166 @@ class MainActivity : AppCompatActivity() {
                         true
                     }
 
+                    // All other external URLs — ask user first
                     else -> {
-                        try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
-                        catch (e: Exception) { view.loadUrl(url) }
+                        showOpenChoiceDialog(view, url)
                         true
                     }
                 }
             }
+
+            private fun showOpenChoiceDialog(view: WebView, url: String) {
+                // Build a short human-readable label from the URL
+                val displayUrl = try {
+                    val u = Uri.parse(url)
+                    val host = u.host?.removePrefix("www.") ?: url
+                    val path = u.path?.trimStart('/')?.take(48)?.let { if (it.isNotEmpty()) "/$it" else "" } ?: ""
+                    "$host$path"
+                } catch (_: Exception) { url.take(72) }
+
+                // ── Outer container ───────────────────────────────────────────
+                val ctx = this@MainActivity
+                val root = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(0, 0, 0, 0)
+                }
+
+                // ── Icon + title row ──────────────────────────────────────────
+                val titleRow = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dpToPx(24), dpToPx(24), dpToPx(24), dpToPx(4))
+                }
+                val iconView = TextView(ctx).apply {
+                    text = "🔗"
+                    textSize = 24f
+                    setPadding(0, 0, dpToPx(12), 0)
+                }
+                val titleText = TextView(ctx).apply {
+                    text = "Open Link"
+                    textSize = 18f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.WHITE)
+                }
+                titleRow.addView(iconView)
+                titleRow.addView(titleText)
+                root.addView(titleRow)
+
+                // ── URL label ─────────────────────────────────────────────────
+                val urlLabel = TextView(ctx).apply {
+                    text = displayUrl
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(dpToPx(24), dpToPx(4), dpToPx(24), dpToPx(20))
+                    maxLines = 2
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                }
+                root.addView(urlLabel)
+
+                // ── Divider ───────────────────────────────────────────────────
+                val div = View(ctx).apply {
+                    setBackgroundColor(Color.parseColor("#1E293B"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1))
+                }
+                root.addView(div)
+
+                // ── Option: Open in App ───────────────────────────────────────
+                val optInApp = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(18))
+                    isClickable = true
+                    isFocusable = true
+                    background = android.util.TypedValue().also { ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId.let { ContextCompat.getDrawable(ctx, it) }
+                }
+                val inAppTexts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                TextView(ctx).apply {
+                    text = "Open in App"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#7C3AED"))
+                }.also { inAppTexts.addView(it) }
+                TextView(ctx).apply {
+                    text = "Load inside this app — stay signed in"
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#64748B"))
+                    setPadding(0, dpToPx(2), 0, 0)
+                }.also { inAppTexts.addView(it) }
+                val inAppIcon = TextView(ctx).apply {
+                    text = "📱"
+                    textSize = 22f
+                    setPadding(0, 0, dpToPx(16), 0)
+                }
+                optInApp.addView(inAppIcon)
+                optInApp.addView(inAppTexts)
+                root.addView(optInApp)
+
+                // ── Divider ───────────────────────────────────────────────────
+                root.addView(View(ctx).apply {
+                    setBackgroundColor(Color.parseColor("#0F172A"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, dpToPx(1))
+                })
+
+                // ── Option: Open in Browser ───────────────────────────────────
+                val optBrowser = LinearLayout(ctx).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(dpToPx(24), dpToPx(18), dpToPx(24), dpToPx(18))
+                    isClickable = true
+                    isFocusable = true
+                    background = android.util.TypedValue().also { ctx.theme.resolveAttribute(android.R.attr.selectableItemBackground, it, true) }.resourceId.let { ContextCompat.getDrawable(ctx, it) }
+                }
+                val browserTexts = LinearLayout(ctx).apply { orientation = LinearLayout.VERTICAL }
+                TextView(ctx).apply {
+                    text = "Open in Browser"
+                    textSize = 15f
+                    setTypeface(null, Typeface.BOLD)
+                    setTextColor(Color.parseColor("#2563EB"))
+                }.also { browserTexts.addView(it) }
+                TextView(ctx).apply {
+                    text = "Use Chrome or default browser"
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#64748B"))
+                    setPadding(0, dpToPx(2), 0, 0)
+                }.also { browserTexts.addView(it) }
+                val browserIcon = TextView(ctx).apply {
+                    text = "🌐"
+                    textSize = 22f
+                    setPadding(0, 0, dpToPx(16), 0)
+                }
+                optBrowser.addView(browserIcon)
+                optBrowser.addView(browserTexts)
+                root.addView(optBrowser)
+
+                // ── Build dialog ──────────────────────────────────────────────
+                val dialog = AlertDialog.Builder(ctx, R.style.OpenLinkDialogTheme)
+                    .setView(root)
+                    .create()
+
+                dialog.window?.apply {
+                    setBackgroundDrawable(GradientDrawable().apply {
+                        setColor(Color.parseColor("#0F172A"))
+                        cornerRadius = dpToPx(20).toFloat()
+                    })
+                }
+
+                optInApp.setOnClickListener {
+                    dialog.dismiss()
+                    view.loadUrl(url)
+                }
+                optBrowser.setOnClickListener {
+                    dialog.dismiss()
+                    try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url))) }
+                    catch (e: Exception) { view.loadUrl(url) }
+                }
+
+                dialog.show()
+            }
+
+            private fun dpToPx(dp: Int): Int =
+                (dp * this@MainActivity.resources.displayMetrics.density + 0.5f).toInt()
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 binding.progressBar.visibility = View.VISIBLE
