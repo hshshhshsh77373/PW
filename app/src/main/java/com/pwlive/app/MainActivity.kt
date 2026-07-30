@@ -76,7 +76,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
-    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools")
+    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "videoplayer")
 
     // ── Live feature flags ────────────────────────────────────────────────────
     private var volumeLocked         = false
@@ -90,6 +90,11 @@ class MainActivity : AppCompatActivity() {
     private var isConsoleMode        = false
     private var chipBarWrapper       : LinearLayout? = null
     private var consoleView          : LinearLayout? = null
+
+    // ── VideoPlayer panel state ───────────────────────────────────────────────
+    private var videoPlayerLocked    = false
+    private var dtSeekEnabled        = false
+    private var videoPlaybackRate    = 1.0f
 
     companion object {
         private const val HOME_URL          = "https://www.pw.live/"
@@ -174,7 +179,7 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "display", "downloads", "tools")
+            val defaults = listOf("all", "controls", "display", "downloads", "tools", "videoplayer")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { ordered.add(it) }
@@ -1027,11 +1032,12 @@ class MainActivity : AppCompatActivity() {
             LinearLayout.LayoutParams.WRAP_CONTENT))
 
         val chipLabels = mapOf(
-            "all"       to "All",
-            "controls"  to "Controls",
-            "display"   to "Display",
-            "downloads" to "Downloads",
-            "tools"     to "Tools"
+            "all"         to "All",
+            "controls"    to "Controls",
+            "display"     to "Display",
+            "downloads"   to "Downloads",
+            "tools"       to "Tools",
+            "videoplayer" to "VideoPlayer"
         )
 
         fun chipBg(active: Boolean): android.graphics.drawable.Drawable =
@@ -1739,6 +1745,340 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: VideoPlayer
+        // ═══════════════════════════════════════════════════════════════════════
+        if (showSec("videoplayer")) {
+            container.addView(sectionLabel("VIDEO PLAYER"))
+
+            // ── 1. Video Status Card ──────────────────────────────────────────
+            val statusCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+            }
+            val statusHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            statusHeader.addView(TextView(this).apply {
+                text = "🎬"
+                textSize = 17f
+                val sz = 38.dp()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(40, 168, 156, 248))
+                    cornerRadius = 19.dp().toFloat()
+                }
+            })
+            val statusLabelBox = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val statusTitle = TextView(this).apply {
+                text = "Video Status"
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+            }
+            val statusSub = TextView(this).apply {
+                text = "Tap ↻ to detect video"
+                textSize = 11f
+                setTextColor(cSub)
+                setPadding(0, 2.dp(), 0, 0)
+            }
+            statusLabelBox.addView(statusTitle)
+            statusLabelBox.addView(statusSub)
+            statusHeader.addView(statusLabelBox)
+            val refreshBtn = TextView(this).apply {
+                text = "↻"
+                textSize = 16f
+                setTextColor(cAccent2)
+                gravity = Gravity.CENTER
+                setPadding(12.dp(), 7.dp(), 12.dp(), 7.dp())
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(40, 124, 111, 247))
+                    cornerRadius = 20.dp().toFloat()
+                }
+            }
+            statusHeader.addView(refreshBtn)
+            statusCard.addView(statusHeader)
+            val statusDetail = TextView(this).apply {
+                textSize = 11f
+                setTextColor(Color.parseColor("#A89CF8"))
+                setPadding(50.dp(), 6.dp(), 0, 0)
+                visibility = View.GONE
+            }
+            statusCard.addView(statusDetail)
+            fun refreshVideoStatus() {
+                binding.webView.evaluateJavascript("""
+                    (function(){
+                      const v=document.querySelector('video');
+                      if(!v)return JSON.stringify({found:false});
+                      const fmt=s=>{if(isNaN(s))return'--:--';const m=Math.floor(s/60),ss=Math.floor(s%60);return m+':'+(ss<10?'0':'')+ss;};
+                      const buf=v.buffered.length>0?Math.round(v.buffered.end(v.buffered.length-1)/v.duration*100):0;
+                      return JSON.stringify({found:true,paused:v.paused,rate:v.playbackRate,current:fmt(v.currentTime),duration:fmt(v.duration),buffered:buf});
+                    })()
+                """.trimIndent()) { result ->
+                    runOnUiThread {
+                        try {
+                            val clean = result?.trim()
+                                ?.removePrefix("\"")?.removeSuffix("\"")
+                                ?.replace("\\\"", "\"") ?: return@runOnUiThread
+                            val obj = org.json.JSONObject(clean)
+                            if (!obj.getBoolean("found")) {
+                                statusSub.text = "No video detected on this page"
+                                statusDetail.visibility = View.GONE
+                            } else {
+                                val state = if (obj.getBoolean("paused")) "⏸ Paused" else "▶ Playing"
+                                val rate  = obj.getDouble("rate")
+                                statusSub.text  = "$state  ·  ${rate}× speed"
+                                statusDetail.text = "⏱ ${obj.getString("current")} / ${obj.getString("duration")}   ·   📦 Buffered ${obj.getInt("buffered")}%"
+                                statusDetail.visibility = View.VISIBLE
+                            }
+                        } catch (_: Exception) {
+                            statusSub.text = "Could not read video"
+                        }
+                    }
+                }
+            }
+            refreshBtn.setOnClickListener { refreshVideoStatus() }
+            refreshVideoStatus()
+            container.addView(statusCard)
+            container.addView(div())
+
+            // ── 2. Playback Speed ─────────────────────────────────────────────
+            val speedCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 14.dp(), 16.dp(), 12.dp())
+            }
+
+            // Header row
+            val speedHeader = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            speedHeader.addView(TextView(this).apply {
+                text = "🎚"
+                textSize = 17f
+                val sz = 38.dp()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
+                gravity = Gravity.CENTER
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(40, 124, 111, 247))
+                    cornerRadius = 19.dp().toFloat()
+                }
+            })
+            val speedLabelCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            val speedTitleRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            speedTitleRow.addView(TextView(this@MainActivity).apply {
+                text = "Playback Speed"
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+            })
+            // ✏ pencil button for manual entry
+            speedTitleRow.addView(TextView(this@MainActivity).apply {
+                text = "  ✏"
+                textSize = 13f
+                setTextColor(cAccent2)
+                setOnClickListener {
+                    val input = android.widget.EditText(this@MainActivity).apply {
+                        hint = "e.g. 1.75"
+                        inputType = android.text.InputType.TYPE_CLASS_NUMBER or
+                                android.text.InputType.TYPE_NUMBER_FLAG_DECIMAL
+                        setText(videoPlaybackRate.toBigDecimal().stripTrailingZeros().toPlainString())
+                        selectAll()
+                        setTextColor(cText)
+                        setHintTextColor(cSub)
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#211E45"))
+                            cornerRadius = 8.dp().toFloat()
+                            setStroke(1, Color.argb(80, 168, 156, 248))
+                        }
+                        setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
+                    }
+                    val wrap = android.widget.FrameLayout(this@MainActivity).apply {
+                        setPadding(20.dp(), 8.dp(), 20.dp(), 0)
+                        addView(input)
+                    }
+                    AlertDialog.Builder(this@MainActivity)
+                        .setTitle("Set Playback Speed")
+                        .setMessage("Enter a value between 0.25 and 5.0")
+                        .setView(wrap)
+                        .setPositiveButton("Apply") { _, _ ->
+                            val v = input.text.toString().toFloatOrNull()
+                            if (v != null && v in 0.25f..5f) {
+                                videoPlaybackRate = v
+                                binding.webView.evaluateJavascript(
+                                    "const v=document.querySelector('video');if(v)v.playbackRate=$v;", null)
+                                Toast.makeText(this@MainActivity, "Speed → ${v}×", Toast.LENGTH_SHORT).show()
+                                refreshPanelContent()
+                            } else {
+                                Toast.makeText(this@MainActivity, "Use 0.25 – 5.0", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                        .setNegativeButton("Cancel", null)
+                        .show()
+                }
+            })
+            speedLabelCol.addView(speedTitleRow)
+            speedLabelCol.addView(TextView(this@MainActivity).apply {
+                text = "Slide or ✏ to enter precisely"
+                textSize = 11f
+                setTextColor(cSub)
+                setPadding(0, 2.dp(), 0, 0)
+            })
+            speedHeader.addView(speedLabelCol)
+
+            // Current speed badge
+            val fmtRate: (Float) -> String = { r ->
+                if (r == r.toLong().toFloat()) "${r.toLong()}.0×" else "${r}×"
+            }
+            val speedBadge = TextView(this).apply {
+                text = fmtRate(videoPlaybackRate)
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                minWidth = 52.dp()
+                setPadding(10.dp(), 6.dp(), 10.dp(), 6.dp())
+                background = GradientDrawable().apply {
+                    setColor(cAccent)
+                    cornerRadius = 16.dp().toFloat()
+                }
+            }
+            speedHeader.addView(speedBadge)
+            speedCard.addView(speedHeader)
+
+            // SeekBar  (0–20 → 0.0–5.0 in 0.25 steps)
+            val seekBar = android.widget.SeekBar(this).apply {
+                max = 20
+                progress = (videoPlaybackRate / 0.25f).toInt().coerceIn(0, 20)
+                progressTintList = android.content.res.ColorStateList.valueOf(cAccent)
+                thumbTintList    = android.content.res.ColorStateList.valueOf(cAccent)
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = 14.dp(); bottomMargin = 2.dp() }
+                setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: android.widget.SeekBar?, prog: Int, fromUser: Boolean) {
+                        if (!fromUser) return
+                        val rate = prog * 0.25f
+                        videoPlaybackRate = rate
+                        speedBadge.text = fmtRate(rate)
+                        binding.webView.evaluateJavascript(
+                            "const v=document.querySelector('video');if(v)v.playbackRate=$rate;", null)
+                    }
+                    override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
+                    override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
+                })
+            }
+            speedCard.addView(seekBar)
+
+            // Tick labels row: bold at whole numbers, dim at halves
+            val tickRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = 4.dp(); rightMargin = 4.dp(); topMargin = 2.dp() }
+            }
+            // 21 positions (0..20), bold ticks every 4 steps (0,4,8,12,16,20 = 0×,1×,2×,3×,4×,5×)
+            val tickLabels = listOf("0×","¼","½","¾","1×","","","","2×","","","","3×","","","","4×","","","","5×")
+            tickLabels.forEachIndexed { i, label ->
+                tickRow.addView(TextView(this).apply {
+                    text = label
+                    textSize = if (i % 4 == 0) 10f else 8f
+                    typeface = if (i % 4 == 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    setTextColor(if (i % 4 == 0) cAccent2 else Color.argb(80, 168, 156, 248))
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+            }
+            speedCard.addView(tickRow)
+            container.addView(speedCard)
+            container.addView(div())
+
+            // ── 3. Player Lock ────────────────────────────────────────────────
+            container.addView(toggleRow(
+                icon = "🔒", title = "Player Lock",
+                sub  = if (videoPlayerLocked) "Tap 🔒 on the video to unlock"
+                       else "Lock video — all taps & swipes blocked",
+                iconColor = cWarn,
+                checked = videoPlayerLocked
+            ) { isOn ->
+                videoPlayerLocked = isOn
+                if (isOn) {
+                    binding.webView.evaluateJavascript("""
+                        (function(){
+                          const p=document.querySelector('.video-js')||document.getElementById('vjs_video_3')||document.querySelector('video')?.parentElement;
+                          if(!p||document.getElementById('__vLock'))return;
+                          p.style.position='relative';
+                          const o=document.createElement('div');o.id='__vLock';
+                          Object.assign(o.style,{position:'absolute',inset:'0',background:'transparent',zIndex:'999999',touchAction:'none'});
+                          const ic=document.createElement('div');ic.innerHTML='&#x1F512;';
+                          Object.assign(ic.style,{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'66px',height:'66px',borderRadius:'50%',background:'rgba(0,0,0,.72)',color:'#fff',fontSize:'30px',display:'none',alignItems:'center',justifyContent:'center',cursor:'pointer'});
+                          o.appendChild(ic);
+                          let t;
+                          o.addEventListener('pointerdown',function(e){e.preventDefault();e.stopPropagation();ic.style.display='flex';clearTimeout(t);t=setTimeout(function(){ic.style.display='none';},950);},true);
+                          ic.addEventListener('click',function(e){e.stopPropagation();o.remove();try{AndroidConsole.onVideoUnlocked();}catch(_){}});
+                          p.appendChild(o);
+                        })();
+                    """.trimIndent(), null)
+                    Toast.makeText(this, "🔒 Player locked", Toast.LENGTH_SHORT).show()
+                } else {
+                    binding.webView.evaluateJavascript(
+                        "document.getElementById('__vLock')?.remove();", null)
+                    Toast.makeText(this, "🔓 Player unlocked", Toast.LENGTH_SHORT).show()
+                }
+            })
+            container.addView(div())
+
+            // ── 4. Double-tap Seek ±10 s ──────────────────────────────────────
+            container.addView(toggleRow(
+                icon = "⏩", title = "Double-tap Seek",
+                sub  = if (dtSeekEnabled) "Double-tap left → −10 s  ·  right → +10 s"
+                       else "Enable ±10 s double-tap on the video",
+                iconColor = cSuccess,
+                checked = dtSeekEnabled
+            ) { isOn ->
+                dtSeekEnabled = isOn
+                if (isOn) {
+                    binding.webView.evaluateJavascript("""
+                        (function(){
+                          if(window.__dtSeek)return;window.__dtSeek=true;
+                          const v=document.querySelector('video');if(!v)return;
+                          const el=v.closest('.video-js')||v.parentElement||v;
+                          let last=0;
+                          el.addEventListener('click',function(e){
+                            if(e.target.id==='__vLock'||e.target.closest&&e.target.closest('#__vLock'))return;
+                            const now=Date.now();
+                            if(now-last<350){
+                              const rect=el.getBoundingClientRect();
+                              const lx=e.clientX-rect.left;
+                              v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+(lx>rect.width/2?10:-10)));
+                              last=0;
+                            } else {last=now;}
+                          },true);
+                        })();
+                    """.trimIndent(), null)
+                } else {
+                    binding.webView.evaluateJavascript("window.__dtSeek=false;", null)
+                }
+            })
+        }
+
         // Bottom padding
         container.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -2104,6 +2444,19 @@ class MainActivity : AppCompatActivity() {
          * Uses a CountDownLatch to hop to the UI thread and back safely — no deadlock risk
          * because the JS thread is separate from the Android main thread.
          */
+        /**
+         * Called by the video lock overlay when the user taps the 🔒 icon directly on the
+         * video to unlock it — syncs the Kotlin-side flag so the settings panel reflects
+         * the correct state next time it is opened.
+         */
+        @android.webkit.JavascriptInterface
+        fun onVideoUnlocked() {
+            runOnUiThread {
+                videoPlayerLocked = false
+                Toast.makeText(this@MainActivity, "🔓 Player unlocked", Toast.LENGTH_SHORT).show()
+            }
+        }
+
         @android.webkit.JavascriptInterface
         fun getClipboard(): String {
             var result = ""
