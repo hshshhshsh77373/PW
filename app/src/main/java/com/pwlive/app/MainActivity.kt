@@ -447,19 +447,8 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setupSwipeRefresh() {
-        binding.swipeRefresh.setOnRefreshListener { binding.webView.reload() }
-        binding.swipeRefresh.setColorSchemeResources(
-            android.R.color.holo_blue_bright,
-            android.R.color.holo_orange_light
-        )
-        // Only allow pull-to-refresh when WebView is scrolled all the way to the top.
-        // Without this, any downward swipe mid-page triggers a refresh instead of scrolling.
-        // canScrollVertically(-1) returns true if there is content ABOVE the current viewport,
-        // meaning the WebView can still scroll up → block the pull-to-refresh gesture.
-        // This works correctly even when the page uses JS/CSS scrolling (scrollY is always 0 there).
-        binding.swipeRefresh.setOnChildScrollUpCallback { _, _ ->
-            binding.webView.canScrollVertically(-1)
-        }
+        // Pull-to-refresh disabled — conflicts with normal upward page scrolling.
+        binding.swipeRefresh.isEnabled = false
     }
 
     private fun showNoInternetPage(view: WebView) {
