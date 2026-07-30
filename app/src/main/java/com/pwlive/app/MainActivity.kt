@@ -210,28 +210,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 binding.progressBar.visibility = View.VISIBLE
-                // Patch URL.createObjectURL early so blob data is captured *before*
-                // the page can revoke the URL — fixes "Failed to fetch" on Android 16+
-                view.evaluateJavascript("""
-                    (function(){
-                        if(window.__blobStoreInstalled) return;
-                        window.__blobStoreInstalled = true;
-                        var _create = URL.createObjectURL.bind(URL);
-                        var store = {};
-                        window.__blobStore = store;
-                        URL.createObjectURL = function(obj){
-                            var url = _create(obj);
-                            if(obj instanceof Blob){
-                                try {
-                                    var r = new FileReader();
-                                    r.onloadend = function(){ store[url] = { data: r.result, type: obj.type }; };
-                                    r.readAsDataURL(obj);
-                                } catch(e){}
-                            }
-                            return url;
-                        };
-                    })();
-                """.trimIndent(), null)
+                injectBlobHooks(view)
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -362,8 +341,10 @@ class MainActivity : AppCompatActivity() {
             val downloadId = DownloadService.nextId()
 
             if (url.startsWith("blob:")) {
-                // blob: URLs live only in the WebView JS sandbox.
-                // Try fetch() first; fall back to XHR (works in more WebView builds).
+                // blob: URLs live only in the WebView JS sandbox and may be revoked
+                // immediately after the download is triggered.
+                // Strategy: check __blobStore (populated by our createObjectURL patch +
+                // click interceptor) with a short poll so the async FileReader can finish.
                 val safeFile = fileName.replace("'", "\\'")
                 val safeMime = mimetype.replace("'", "\\'")
                 val js = """
@@ -383,43 +364,43 @@ class MainActivity : AppCompatActivity() {
                                     if(!b64){ err('FileReader produced empty result'); return; }
                                     AndroidDownload.receiveBlob(b64, blob.type||mhint, fname, dlId);
                                 };
-                                reader.onerror = function(e){ err('FileReader error: '+e); };
+                                reader.onerror = function(){ err('FileReader error'); };
                                 reader.readAsDataURL(blob);
                             } catch(e){ err('FileReader exception: '+e.message); }
                         }
 
-                        // Fast path: use pre-captured blob store (survives URL revocation)
-                        if(window.__blobStore && window.__blobStore[blobUrl]){
-                            var stored = window.__blobStore[blobUrl];
-                            var b64 = stored.data ? stored.data.split(',')[1] : '';
-                            if(b64){ AndroidDownload.receiveBlob(b64, stored.type||mhint, fname, dlId); return; }
+                        function tryFetchXhr(){
+                            fetch(blobUrl)
+                                .then(function(r){ return r.blob(); })
+                                .then(processBlob)
+                                .catch(function(fetchErr){
+                                    try {
+                                        var xhr = new XMLHttpRequest();
+                                        xhr.open('GET', blobUrl, true);
+                                        xhr.responseType = 'blob';
+                                        xhr.onload = function(){
+                                            if(xhr.status===200||xhr.status===0) processBlob(xhr.response);
+                                            else err('HTTP '+xhr.status);
+                                        };
+                                        xhr.onerror = function(){ err('fetch+XHR both failed'); };
+                                        xhr.send();
+                                    } catch(xhrEx){ err(xhrEx.message); }
+                                });
                         }
 
-                        // Primary: fetch()
-                        fetch(blobUrl)
-                            .then(function(r){ return r.blob(); })
-                            .then(processBlob)
-                            .catch(function(fetchErr){
-                                // Fallback: XMLHttpRequest (succeeds in some WebView builds where fetch fails)
-                                try {
-                                    var xhr = new XMLHttpRequest();
-                                    xhr.open('GET', blobUrl, true);
-                                    xhr.responseType = 'blob';
-                                    xhr.onload = function(){
-                                        if(xhr.status === 200 || xhr.status === 0){
-                                            processBlob(xhr.response);
-                                        } else {
-                                            err('fetch: '+fetchErr.message+' | XHR status: '+xhr.status);
-                                        }
-                                    };
-                                    xhr.onerror = function(){
-                                        err('fetch: '+fetchErr.message+' | XHR: network error');
-                                    };
-                                    xhr.send();
-                                } catch(xhrEx){
-                                    err('fetch: '+fetchErr.message+' | XHR exception: '+xhrEx.message);
-                                }
-                            });
+                        // Poll __blobStore up to 2 s (click interceptor / createObjectURL patch
+                        // reads the blob async; it's usually ready within a few ms)
+                        var tries = 0;
+                        function poll(){
+                            var entry = window.__blobStore && window.__blobStore[blobUrl];
+                            if(entry && entry.ready){
+                                var b64 = entry.data ? entry.data.split(',')[1] : '';
+                                if(b64){ AndroidDownload.receiveBlob(b64, entry.type||mhint, fname, dlId); return; }
+                            }
+                            if(++tries < 40){ setTimeout(poll, 50); }   // 40 × 50 ms = 2 s max
+                            else { tryFetchXhr(); }                      // last resort
+                        }
+                        poll();
                     })();
                 """.trimIndent()
                 webView.evaluateJavascript(js, null)
@@ -590,6 +571,100 @@ class MainActivity : AppCompatActivity() {
         }
         if (missing.isNotEmpty())
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), PERMISSION_REQUEST_CODE)
+    }
+
+    /**
+     * Injected on every page load. Two mechanisms to capture blob data before
+     * the page can revoke the URL:
+     *
+     * 1. createObjectURL patch — stores base64 data as soon as a Blob URL is created.
+     * 2. Click interceptor (capture phase) — fires synchronously on the user's tap,
+     *    before the page's own handler can call revokeObjectURL. Reads the blob
+     *    immediately and sends it to Android, bypassing setDownloadListener entirely.
+     */
+    private fun injectBlobHooks(view: WebView) {
+        view.evaluateJavascript("""
+            (function(){
+                if(window.__pwBlobHookInstalled) return;
+                window.__pwBlobHookInstalled = true;
+
+                /* ── 1. Patch createObjectURL ─────────────────────── */
+                var _create = URL.createObjectURL.bind(URL);
+                var store   = {};
+                window.__blobStore = store;
+
+                URL.createObjectURL = function(obj){
+                    var url = _create(obj);
+                    if(obj instanceof Blob){
+                        store[url] = { data: null, type: obj.type, ready: false };
+                        try {
+                            var r = new FileReader();
+                            r.onloadend = function(){
+                                var e = store[url];
+                                if(e){ e.data = r.result; e.ready = true; }
+                            };
+                            r.readAsDataURL(obj);
+                        } catch(ex){}
+                    }
+                    return url;
+                };
+
+                /* ── 2. Click interceptor (capture phase) ────────── */
+                document.addEventListener('click', function(e){
+                    /* Walk up the DOM to find an <a download> element */
+                    var a = e.target;
+                    while(a && a.nodeName !== 'A') a = a.parentElement;
+                    if(!a) return;
+                    var href = a.getAttribute('href') || '';
+                    if(!href.startsWith('blob:')) return;
+                    if(!a.hasAttribute('download') && a.target !== '_blank') return;
+
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
+
+                    var fname = (a.getAttribute('download') || '').trim() || href.split('/').pop() || 'download';
+                    var mhint = a.type || '';
+                    var dlId  = (Date.now() % 2000000) + Math.floor(Math.random()*1000);
+
+                    function send(b64, type){
+                        AndroidDownload.receiveBlob(b64, type||mhint, fname, dlId);
+                    }
+                    function sendErr(msg){
+                        AndroidDownload.receiveBlob('','','ERR:'+msg, dlId);
+                    }
+                    function readBlob(blob){
+                        var fr = new FileReader();
+                        fr.onloadend = function(){
+                            var b64 = fr.result ? fr.result.split(',')[1] : '';
+                            if(b64) send(b64, blob.type); else sendErr('FileReader empty');
+                        };
+                        fr.onerror = function(){ sendErr('FileReader error'); };
+                        fr.readAsDataURL(blob);
+                    }
+
+                    /* Check store first (data may already be ready from patch above) */
+                    var entry = store[href];
+                    if(entry && entry.ready && entry.data){
+                        var b64 = entry.data.split(',')[1];
+                        if(b64){ send(b64, entry.type); return; }
+                    }
+
+                    /* Fetch directly — we're in the same tick as the user gesture */
+                    fetch(href)
+                        .then(function(r){ return r.blob(); })
+                        .then(readBlob)
+                        .catch(function(){
+                            /* If fetch failed but store entry has data now, use it */
+                            entry = store[href];
+                            if(entry && entry.ready && entry.data){
+                                var b64 = entry.data.split(',')[1];
+                                if(b64){ send(b64, entry.type); return; }
+                            }
+                            sendErr('fetch failed and blob store empty');
+                        });
+                }, true);   /* true = capture phase, runs before page handlers */
+            })();
+        """.trimIndent(), null)
     }
 
     override fun onBackPressed() {
