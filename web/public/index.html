@@ -727,9 +727,47 @@ function renderStepper() {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// RUN STATE PERSISTENCE — survives page refresh while a build is in progress
+// ═══════════════════════════════════════════════════════════════════════════
+const RUN_KEY = 'apkb_run';
+
+function saveRun() {
+  try {
+    localStorage.setItem(RUN_KEY, JSON.stringify({
+      runId:     S.runId,
+      runUrl:    S.runUrl,
+      owner:     S.owner,
+      repo:      S.repo,
+      branch:    S.branch,
+      commitSha: S.commitSha,
+      appName:   S.appName,
+      targetUrl: S.targetUrl,
+      appId:     S.appId,
+      savedAt:   Date.now(),
+    }));
+  } catch {}
+}
+
+function loadRun() {
+  try {
+    const raw = localStorage.getItem(RUN_KEY);
+    if (!raw) return null;
+    const r = JSON.parse(raw);
+    // Discard saved runs older than 6 hours — GitHub artifacts expire
+    if (!r.runId || Date.now() - (r.savedAt||0) > 6 * 3600 * 1000) { clearRun(); return null; }
+    return r;
+  } catch { return null; }
+}
+
+function clearRun() {
+  try { localStorage.removeItem(RUN_KEY); } catch {}
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // STEP: CONFIGURE
 // ═══════════════════════════════════════════════════════════════════════════
 function renderConfigure() {
+  clearRun(); // leaving monitor/complete → clear saved run
   const cfg = (() => { try { return JSON.parse(localStorage.getItem('apkb_cfg')||'{}'); } catch { return {}; } })();
   const el = $('#step-configure');
   el.innerHTML = `
@@ -1046,6 +1084,7 @@ async function runApply() {
     }
 
     await sleep(1200);
+    saveRun(); // persist so a page refresh reconnects to this build
     goStep('monitor');
 
   } catch(err) {
@@ -1124,6 +1163,7 @@ async function pollMonitor() {
 
       if (run.status === 'completed') {
         _monitorStop = true;
+        clearRun(); // build finished — no need to reconnect on refresh
         updateRunHeader(run);
         await sleep(3000);
         if (run.conclusion === 'success') {
@@ -1408,7 +1448,54 @@ function renderPatBar(login) {
     renderPatBar(login);
     showMainApp();
     renderStepper();
-    renderConfigure();
+
+    // ── Reconnect to an in-progress build after a page refresh ──────────────
+    const saved = loadRun();
+    if (saved) {
+      // Restore state from localStorage
+      Object.assign(S, {
+        runId:     saved.runId,
+        runUrl:    saved.runUrl,
+        owner:     saved.owner,
+        repo:      saved.repo,
+        branch:    saved.branch,
+        commitSha: saved.commitSha,
+        appName:   saved.appName,
+        targetUrl: saved.targetUrl,
+        appId:     saved.appId,
+      });
+      // Verify the run is still in-progress before jumping to monitor
+      try {
+        const run = await fetch('/api/github', {
+          method: 'POST',
+          headers: { 'Content-Type': 'application/json' },
+          body: JSON.stringify({ endpoint: `/repos/${S.owner}/${S.repo}/actions/runs/${S.runId}` }),
+        }).then(r => r.json());
+
+        if (run && run.status === 'completed') {
+          // Build finished while we were away — go to complete or show result
+          clearRun();
+          if (run.conclusion === 'success') {
+            await fetchRelease();
+            await goStep('complete');
+          } else {
+            // Build failed — show monitor so user can see the error
+            await goStep('monitor');
+          }
+        } else if (run && run.id) {
+          // Still running — jump straight to live monitor
+          await goStep('monitor');
+        } else {
+          clearRun();
+          renderConfigure();
+        }
+      } catch {
+        // Can't check — still jump to monitor (will show error in UI if API fails)
+        await goStep('monitor');
+      }
+    } else {
+      renderConfigure();
+    }
   } else {
     showPatSetup();
   }
