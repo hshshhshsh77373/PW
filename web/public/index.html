@@ -212,6 +212,7 @@ const S = {
   targetUrl: '',
   appName: '',
   branch: '',
+  appId: '',
   owner: 'neet-ctrl',
   repo: 'PW',
   faviconDataUrl: null,
@@ -232,6 +233,20 @@ function suggestBranch(url) {
     const slug = host.replace(/\./g, '-').replace(/[^a-z0-9-]/gi, '').toLowerCase();
     return `build/${slug}`;
   } catch { return 'build/rebrand'; }
+}
+
+/** Suggest an Android applicationId from a URL, e.g. "com.sciencelesson.app" */
+function suggestAppId(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    const parts = host.split('.').reverse(); // e.g. ['in','sciencelesson']
+    const clean = parts
+      .map(p => p.replace(/[^a-zA-Z0-9]/g, '').toLowerCase())
+      .filter(Boolean);
+    if (clean.length >= 2) return `com.${clean[1]}.app`;
+    if (clean.length === 1) return `com.${clean[0]}.app`;
+    return 'com.myapp.app';
+  } catch { return 'com.myapp.app'; }
 }
 
 const STEPS = [
@@ -382,6 +397,20 @@ function patchStringsXml(content, appName) {
   );
 }
 
+function patchBuildGradle(content, appId) {
+  // Patch namespace (code namespace declaration)
+  content = content.replace(
+    /namespace\s+['"][^'"]+['"]/,
+    `namespace '${appId}'`
+  );
+  // Patch applicationId (the one Android uses for app identity)
+  content = content.replace(
+    /applicationId\s+["'][^"']+["']/,
+    `applicationId "${appId}"`
+  );
+  return content;
+}
+
 function patchBuildYml(content, domain, appName, branch) {
   const sName = safeName(appName);
   const firstTwo = appName.slice(0,2).toUpperCase();
@@ -495,6 +524,15 @@ function buildChanges(domain, appName) {
         { del: `urls = ['https://www.pw.live/favicon.ico', …]`, add: `urls = ['https://${domain}/favicon.ico', …]` },
         { del: `APK_NAME="PW-Live-v…"`,                         add: `APK_NAME="${sName}-v…"` },
         { del: `name: "PW Live App v…"`,                        add: `name: "${appName} v…"` },
+      ]
+    },
+    {
+      file: 'app/build.gradle',
+      desc: 'Application ID (package name) — makes this APK independent from all others',
+      severity: '🔴',
+      diffs: [
+        { del: `namespace 'com.pwlive.app'`,      add: `namespace '${S.appId}'` },
+        { del: `applicationId "com.pwlive.app"`,  add: `applicationId "${S.appId}"` },
       ]
     },
     {
@@ -659,12 +697,34 @@ function renderConfigure() {
           <input id="f-branch" type="text" placeholder="build/my-app" value="${esc(cfg.branch||suggestBranch(cfg.targetUrl||'https://sciencelesson.in/'))}" autocomplete="off"/>
           <div class="field-hint">A fresh branch is created — <strong>main is never touched.</strong> Suggested from your URL.</div>
         </div>
+        <div class="field">
+          <label>Application ID (Package Name)</label>
+          <input id="f-appid" type="text" placeholder="com.myapp.app" value="${esc(cfg.appId||suggestAppId(cfg.targetUrl||'https://sciencelesson.in/'))}" autocomplete="off"/>
+          <div class="field-hint">Unique Android identity — lets multiple rebrands coexist on the same device. Auto-suggested from URL.</div>
+        </div>
       </div>
       <div id="cfg-error" class="alert alert-err hidden" style="margin-top:4px"></div>
       <div class="btn-row">
         <button class="btn btn-primary" id="btn-preview">Preview Changes →</button>
       </div>
     </div>`;
+
+  // Auto-update branch + appId suggestions when URL changes (only if not manually edited)
+  $('#f-url').addEventListener('input', () => {
+    const url = $('#f-url').value.trim();
+    const branchEl = $('#f-branch');
+    const appIdEl  = $('#f-appid');
+    const suggested_branch = suggestBranch(cfg.targetUrl || 'https://sciencelesson.in/');
+    const suggested_appid  = suggestAppId(cfg.targetUrl  || 'https://sciencelesson.in/');
+    if (!branchEl._manualEdit || branchEl.value === suggested_branch) {
+      branchEl.value = suggestBranch(url);
+    }
+    if (!appIdEl._manualEdit || appIdEl.value === suggested_appid) {
+      appIdEl.value = suggestAppId(url);
+    }
+  });
+  $('#f-branch').addEventListener('input', () => { $('#f-branch')._manualEdit = true; });
+  $('#f-appid' ).addEventListener('input', () => { $('#f-appid')._manualEdit  = true; });
 
   $('#btn-preview').onclick = async () => {
     const urlVal  = $('#f-url').value.trim();
@@ -687,16 +747,22 @@ function renderConfigure() {
     }
 
     const branchVal = ($('#f-branch').value.trim()) || suggestBranch(urlVal);
+    const appIdVal  = ($('#f-appid').value.trim())  || suggestAppId(urlVal);
     if (!/^[a-zA-Z0-9._\-\/]+$/.test(branchVal)) {
       errEl.textContent = '⚠ Branch name can only contain letters, numbers, hyphens, slashes and dots.';
+      errEl.classList.remove('hidden'); return;
+    }
+    if (!/^[a-z][a-z0-9_]*(\.[a-z][a-z0-9_]*){2,}$/.test(appIdVal)) {
+      errEl.textContent = '⚠ Application ID must be at least 3 dot-separated segments, all lowercase (e.g. com.myapp.app).';
       errEl.classList.remove('hidden'); return;
     }
 
     S.targetUrl = urlVal;
     S.appName   = nameVal;
     S.branch    = branchVal;
+    S.appId     = appIdVal;
     [S.owner, S.repo] = repoVal.split('/');
-    localStorage.setItem('apkb_cfg', JSON.stringify({ targetUrl:S.targetUrl, appName:S.appName, owner:S.owner, repo:S.repo, branch:S.branch }));
+    localStorage.setItem('apkb_cfg', JSON.stringify({ targetUrl:S.targetUrl, appName:S.appName, owner:S.owner, repo:S.repo, branch:S.branch, appId:S.appId }));
     await goStep('preview');
   };
 }
@@ -831,14 +897,15 @@ async function runApply() {
 
   try {
     // ── 1. Fetch all files ──────────────────────────────────────────────
-    setProgressItem('fetch', 'running', 'Downloading 4 source files…');
-    const [maFile, dsFile, sxFile, wfFile] = await Promise.all([
+    setProgressItem('fetch', 'running', 'Downloading 5 source files…');
+    const [maFile, dsFile, sxFile, wfFile, bgFile] = await Promise.all([
       getFile('app/src/main/java/com/pwlive/app/MainActivity.kt'),
       getFile('app/src/main/java/com/pwlive/app/DownloadService.kt'),
       getFile('app/src/main/res/values/strings.xml'),
       getFile('.github/workflows/build.yml'),
+      getFile('app/build.gradle'),
     ]);
-    setProgressItem('fetch', 'done', '4 files downloaded');
+    setProgressItem('fetch', 'done', '5 files downloaded');
 
     // ── 2. Patch & generate icons ───────────────────────────────────────
     setProgressItem('patch', 'running', 'Applying text patches…');
@@ -847,8 +914,10 @@ async function runApply() {
     const patchedDS = patchDownloadService(dsFile.content, domain);
     const patchedSX = patchStringsXml(sxFile.content, S.appName);
     const patchedWF = patchBuildYml(wfFile.content, domain, S.appName, S.branch);
+    const patchedBG = patchBuildGradle(bgFile.content, S.appId);
 
     if (patchedMA === maFile.content) throw new Error('MainActivity.kt — home URL pattern not found. Repo structure may have changed.');
+    if (patchedBG === bgFile.content) throw new Error('app/build.gradle — applicationId pattern not found. Repo structure may have changed.');
 
     setProgressItem('patch', 'running', 'Generating app icons from favicon…');
     const srcDataUrl = S.faviconDataUrl || generateLetterIcon(S.appName.charAt(0));
@@ -866,13 +935,14 @@ async function runApply() {
 
     // ── 3. Atomic commit ────────────────────────────────────────────────
     setProgressItem('commit', 'running', `Creating blobs & tree → branch: ${S.branch}…`);
-    const commitMsg = `feat: rebrand to ${S.appName} (${domain})\n\n- Update home URL, whitelist & Referer\n- Update app name in strings.xml\n- Update CI icon URLs & release name\n- Replace all ${ICON_DEFS.length * 2} launcher icons`;
+    const commitMsg = `feat: rebrand to ${S.appName} (${domain})\n\n- Update home URL, whitelist & Referer\n- Update app name in strings.xml\n- Update applicationId to ${S.appId}\n- Update CI icon URLs & release name\n- Replace all ${ICON_DEFS.length * 2} launcher icons`;
 
     const allFiles = [
       { path:'app/src/main/java/com/pwlive/app/MainActivity.kt',  content:patchedMA },
       { path:'app/src/main/java/com/pwlive/app/DownloadService.kt', content:patchedDS },
       { path:'app/src/main/res/values/strings.xml',                content:patchedSX },
       { path:'.github/workflows/build.yml',                        content:patchedWF },
+      { path:'app/build.gradle',                                   content:patchedBG },
       ...iconFiles,
     ];
 
