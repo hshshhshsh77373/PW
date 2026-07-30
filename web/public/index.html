@@ -211,6 +211,7 @@ const S = {
   step: 'configure',
   targetUrl: '',
   appName: '',
+  branch: '',
   owner: 'neet-ctrl',
   repo: 'PW',
   faviconDataUrl: null,
@@ -223,6 +224,15 @@ const S = {
   apkVersion: null,
   commitSha: null,
 };
+
+/** Suggest a branch name from a URL, e.g. "build/sciencelesson-in" */
+function suggestBranch(url) {
+  try {
+    const host = new URL(url).hostname.replace(/^www\./, '');
+    const slug = host.replace(/\./g, '-').replace(/[^a-z0-9-]/gi, '').toLowerCase();
+    return `build/${slug}`;
+  } catch { return 'build/rebrand'; }
+}
 
 const STEPS = [
   { id:'configure', label:'Configure' },
@@ -612,6 +622,13 @@ function renderConfigure() {
           <label>GitHub Repo</label>
           <input id="f-repo" type="text" placeholder="owner/repo" value="${esc((cfg.owner||'neet-ctrl')+'/'+(cfg.repo||'PW'))}" autocomplete="off"/>
           <div class="field-hint">e.g. neet-ctrl/PW</div>
+        </div>
+      </div>
+      <div class="field-row">
+        <div class="field">
+          <label>New Branch Name</label>
+          <input id="f-branch" type="text" placeholder="build/my-app" value="${esc(cfg.branch||suggestBranch(cfg.targetUrl||'https://sciencelesson.in/'))}" autocomplete="off"/>
+          <div class="field-hint">A fresh branch is created — <strong>main is never touched.</strong> Suggested from your URL.</div>
         </div>
       </div>
       <div id="cfg-error" class="alert alert-err hidden" style="margin-top:4px"></div>
