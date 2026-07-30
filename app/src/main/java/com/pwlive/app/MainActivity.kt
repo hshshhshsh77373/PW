@@ -69,9 +69,10 @@ class MainActivity : AppCompatActivity() {
     private var isMinimized = false
 
     // Saved position/size across opens
-    private var panelTransX = Float.MIN_VALUE
-    private var panelTransY = Float.MIN_VALUE
-    private var panelWidth  = 0      // 0 = use default
+    private var panelTransX      = Float.MIN_VALUE
+    private var panelTransY      = Float.MIN_VALUE
+    private var panelWidth       = 0      // 0 = use default
+    private var panelScrollHeight = 0     // 0 = use default (55 % screen)
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
@@ -804,15 +805,16 @@ class MainActivity : AppCompatActivity() {
         val scroll = ScrollView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
-            val maxH = (dm.heightPixels * 0.55f).toInt()
+            val defaultH = (dm.heightPixels * 0.55f).toInt()
+            val initH = if (panelScrollHeight > 0) panelScrollHeight else defaultH
             layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT, maxH)
+                LinearLayout.LayoutParams.MATCH_PARENT, initH)
         }
         scroll.addView(contentList)
         card.addView(scroll)
         panelScrollView = scroll
 
-        // ── Mini pill (shown when minimized) ─────────────────────────────────
+        // ── Mini pill (shown when minimized, freely draggable) ───────────────
         val pill = TextView(this).apply {
             text = "⚙"
             textSize = 22f
@@ -824,18 +826,47 @@ class MainActivity : AppCompatActivity() {
                 setStroke(2.dp(), Color.parseColor("#A89CF8"))
             }
             val sz = 54.dp()
-            layoutParams = FrameLayout.LayoutParams(sz, sz).apply { gravity = Gravity.CENTER }
+            layoutParams = FrameLayout.LayoutParams(sz, sz)
             elevation = 28.dp().toFloat()
             visibility = View.GONE
-            setOnClickListener {
-                isMinimized = false
-                visibility = View.GONE
-                panelCard?.visibility = View.VISIBLE
-                panelScrollView?.visibility = View.VISIBLE
-                panelResizeHandle?.visibility = View.VISIBLE
-                refreshPanelContent()
-            }
         }
+
+        // Drag the panelWrap via the pill; tap (< 12 dp move) expands again
+        var pillDx = 0f; var pillDy = 0f
+        var pillDownRawX = 0f; var pillDownRawY = 0f
+        pill.setOnTouchListener { v, ev ->
+            when (ev.action) {
+                MotionEvent.ACTION_DOWN -> {
+                    pillDx        = panelWrap.translationX - ev.rawX
+                    pillDy        = panelWrap.translationY - ev.rawY
+                    pillDownRawX  = ev.rawX
+                    pillDownRawY  = ev.rawY
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    panelWrap.translationX = ev.rawX + pillDx
+                    panelWrap.translationY = ev.rawY + pillDy
+                    panelTransX = panelWrap.translationX
+                    panelTransY = panelWrap.translationY
+                }
+                MotionEvent.ACTION_UP -> {
+                    val moved = Math.hypot(
+                        (ev.rawX - pillDownRawX).toDouble(),
+                        (ev.rawY - pillDownRawY).toDouble()
+                    )
+                    if (moved < 12 * dp) {
+                        // Tap → expand back
+                        isMinimized = false
+                        v.visibility = View.GONE
+                        panelCard?.visibility = View.VISIBLE
+                        panelScrollView?.visibility = View.VISIBLE
+                        panelResizeHandle?.visibility = View.VISIBLE
+                        refreshPanelContent()
+                    }
+                }
+            }
+            true
+        }
+
         panelWrap.addView(pill)
         miniPillView = pill
 
@@ -854,19 +885,34 @@ class MainActivity : AppCompatActivity() {
         card.addView(resizeContainer)
         panelResizeHandle = resizeContainer
 
-        var rStartX = 0f; var rStartY = 0f; var rStartW = 0; var rStartH = 0
+        var rStartX = 0f; var rStartY = 0f; var rStartW = 0; var rStartScrollH = 0
         resizeHandle.setOnTouchListener { _, ev ->
             when (ev.action) {
                 MotionEvent.ACTION_DOWN -> {
-                    rStartX = ev.rawX; rStartY = ev.rawY
-                    rStartW = panelWrap.width; rStartH = panelWrap.height
+                    rStartX       = ev.rawX
+                    rStartY       = ev.rawY
+                    rStartW       = panelWrap.width
+                    rStartScrollH = panelScrollView?.height ?: (dm.heightPixels * 0.55f).toInt()
                 }
                 MotionEvent.ACTION_MOVE -> {
+                    // ── Horizontal resize ──────────────────────────────────────
                     val newW = (rStartW + (ev.rawX - rStartX)).toInt()
                         .coerceIn(220.dp(), screenW - 16.dp())
                     (panelWrap.layoutParams as FrameLayout.LayoutParams).width = newW
-                    panelWrap.requestLayout()
                     panelWidth = newW
+
+                    // ── Vertical resize (ScrollView height) ───────────────────
+                    val minScrollH = 120.dp()
+                    val maxScrollH = (dm.heightPixels * 0.75f).toInt()
+                    val newH = (rStartScrollH + (ev.rawY - rStartY)).toInt()
+                        .coerceIn(minScrollH, maxScrollH)
+                    panelScrollView?.let { sv ->
+                        (sv.layoutParams as? LinearLayout.LayoutParams)?.height = newH
+                        sv.requestLayout()
+                    }
+                    panelScrollHeight = newH
+
+                    panelWrap.requestLayout()
                 }
             }
             true
