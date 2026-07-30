@@ -3,12 +3,12 @@ package com.pwlive.app
 import android.Manifest
 import android.annotation.SuppressLint
 import android.app.Activity
-import android.app.DownloadManager
 import android.content.ActivityNotFoundException
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Bitmap
+import android.media.MediaScannerConnection
 import android.net.ConnectivityManager
 import android.net.NetworkCapabilities
 import android.net.Uri
@@ -27,8 +27,16 @@ import androidx.core.content.ContextCompat
 import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
+import androidx.lifecycle.lifecycleScope
 import androidx.swiperefreshlayout.widget.SwipeRefreshLayout
 import com.pwlive.app.databinding.ActivityMainBinding
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
+import java.io.File
+import java.io.FileOutputStream
+import java.net.HttpURLConnection
+import java.net.URL
 
 class MainActivity : AppCompatActivity() {
 
@@ -316,48 +324,40 @@ class MainActivity : AppCompatActivity() {
             }
         }
 
-        // Download listener — cookies MUST be forwarded or authenticated URLs will fail
+        // Download listener — manual HttpURLConnection download (same process = cookies always work)
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             val fileName = URLUtil.guessFileName(url, contentDisposition, mimetype)
-            // Ensure storage permission on older Android
-            if (Build.VERSION.SDK_INT < Build.VERSION_CODES.Q &&
-                ContextCompat.checkSelfPermission(this@MainActivity,
-                    Manifest.permission.WRITE_EXTERNAL_STORAGE) != PackageManager.PERMISSION_GRANTED) {
-                ActivityCompat.requestPermissions(this@MainActivity,
-                    arrayOf(Manifest.permission.WRITE_EXTERNAL_STORAGE), PERMISSION_REQUEST_CODE)
-                Toast.makeText(this@MainActivity,
-                    "Storage permission needed — please try again", Toast.LENGTH_SHORT).show()
-                return@setDownloadListener
-            }
-            try {
-                val request = DownloadManager.Request(Uri.parse(url)).apply {
-                    setMimeType(mimetype)
-                    // 1. Forward the same User-Agent so server doesn't reject
-                    addRequestHeader("User-Agent", userAgent)
-                    // 2. Forward session cookies — THIS is the key fix for authenticated downloads
-                    val cookies = CookieManager.getInstance().getCookie(url)
-                    if (!cookies.isNullOrEmpty()) {
-                        addRequestHeader("Cookie", cookies)
-                    }
-                    // 3. Referer header — some CDNs require it
-                    addRequestHeader("Referer", "https://www.pw.live/")
-                    addRequestHeader("Accept", "*/*")
-                    setTitle(fileName)
-                    setDescription("Downloading $fileName…")
-                    allowScanningByMediaScanner()
-                    setNotificationVisibility(DownloadManager.Request.VISIBILITY_VISIBLE_NOTIFY_COMPLETED)
-                    setDestinationInExternalPublicDir(Environment.DIRECTORY_DOWNLOADS, fileName)
-                }
-                (getSystemService(Context.DOWNLOAD_SERVICE) as DownloadManager).enqueue(request)
-                Toast.makeText(this@MainActivity,
-                    "⬇️ Downloading: $fileName", Toast.LENGTH_SHORT).show()
-            } catch (e: Exception) {
-                // Fallback: open URL in the default browser so the user can download from there
+            val cookies = CookieManager.getInstance().getCookie(url) ?: ""
+
+            Toast.makeText(this@MainActivity, "⬇️ Downloading $fileName…", Toast.LENGTH_SHORT).show()
+
+            lifecycleScope.launch {
                 try {
-                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
-                } catch (ex: Exception) {
+                    val destFile = withContext(Dispatchers.IO) {
+                        val conn = URL(url).openConnection() as HttpURLConnection
+                        conn.setRequestProperty("User-Agent", userAgent)
+                        conn.setRequestProperty("Cookie", cookies)
+                        conn.setRequestProperty("Referer", "https://www.pw.live/")
+                        conn.setRequestProperty("Accept", "*/*")
+                        conn.connect()
+
+                        val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
+                        dir.mkdirs()
+                        val file = File(dir, fileName)
+                        conn.inputStream.use { input ->
+                            FileOutputStream(file).use { output -> input.copyTo(output) }
+                        }
+                        conn.disconnect()
+                        file
+                    }
+                    // Tell the media scanner so the file shows up in Files app
+                    MediaScannerConnection.scanFile(this@MainActivity,
+                        arrayOf(destFile.absolutePath), null, null)
                     Toast.makeText(this@MainActivity,
-                        "Download failed — try opening in browser", Toast.LENGTH_LONG).show()
+                        "✅ Saved to Downloads: $fileName", Toast.LENGTH_LONG).show()
+                } catch (e: Exception) {
+                    Toast.makeText(this@MainActivity,
+                        "Download failed: ${e.message}", Toast.LENGTH_LONG).show()
                 }
             }
         }

@@ -65,4 +65,7 @@ dependencies {
     implementation 'androidx.webkit:webkit:1.11.0'
     // WindowCompat for safe fullscreen across all API levels
     implementation 'androidx.core:core:1.13.1'
+    // Coroutines for background downloads
+    implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
+    implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.3'
 }
