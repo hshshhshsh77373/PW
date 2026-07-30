@@ -76,11 +76,11 @@ jobs:
                   print(f'Skip {url}: {e}')
 
           if icon_img is None:
-              print('Generating PW fallback icon')
+              print('Generating fallback icon')
               size = 512
               img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
               draw = ImageDraw.Draw(img)
-              draw.ellipse([0, 0, size-1, size-1], fill=(91, 79, 207, 255))
+              draw.ellipse([0, 0, size-1, size-1], fill=(255, 255, 255, 255))
               try:
                   font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 200)
               except:
@@ -89,7 +89,7 @@ jobs:
               tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
               x = (size - tw) // 2 - bbox[0]
               y = (size - th) // 2 - bbox[1]
-              draw.text((x, y), 'PW', font=font, fill=(255, 255, 255, 255))
+              draw.text((x, y), 'PW', font=font, fill=(30, 30, 30, 255))
               icon_img = img
 
           res_base = 'app/src/main/res'
@@ -97,7 +97,7 @@ jobs:
               out_dir = os.path.join(res_base, density)
               os.makedirs(out_dir, exist_ok=True)
               sq = icon_img.resize((px, px), Image.LANCZOS)
-              bg = Image.new('RGB', (px, px), (91, 79, 207))
+              bg = Image.new('RGB', (px, px), (255, 255, 255))
               if sq.mode == 'RGBA':
                   bg.paste(sq, mask=sq.split()[3])
               else:
@@ -105,7 +105,7 @@ jobs:
               bg.save(os.path.join(out_dir, 'ic_launcher.png'), 'PNG')
               mask = Image.new('L', (px, px), 0)
               ImageDraw.Draw(mask).ellipse([0, 0, px-1, px-1], fill=255)
-              rounded = Image.new('RGB', (px, px), (91, 79, 207))
+              rounded = Image.new('RGB', (px, px), (255, 255, 255))
               rounded.paste(bg, mask=mask)
               rounded.save(os.path.join(out_dir, 'ic_launcher_round.png'), 'PNG')
               print(f'{density}: {px}x{px}px done')
