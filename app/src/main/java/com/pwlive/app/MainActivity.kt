@@ -82,6 +82,8 @@ class MainActivity : AppCompatActivity() {
     private var volumeLocked         = false
     private var keepScreenOnEnabled  = true
     private var desktopSiteEnabled   = false
+    private var showStatusBarEnabled = false
+    private var darkModeEnabled      = false
     private var mobileUserAgent      = ""
 
     // ── JS Console ────────────────────────────────────────────────────────────
@@ -112,6 +114,8 @@ class MainActivity : AppCompatActivity() {
         const val PREF_ACTIVE_CHIP          = "active_chip_filter"
         const val PREF_DESKTOP_SITE         = "desktop_site"
         const val PREF_DEFAULT_PAGE_URL     = "default_page_url"
+        const val PREF_SHOW_STATUS_BAR      = "show_status_bar"
+        const val PREF_DARK_MODE            = "dark_mode_enabled"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -176,9 +180,11 @@ class MainActivity : AppCompatActivity() {
         super.onCreate(savedInstanceState)
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        volumeLocked        = prefs.getBoolean(PREF_VOL_LOCK, false)
-        keepScreenOnEnabled = prefs.getBoolean(PREF_KEEP_SCREEN, true)
-        desktopSiteEnabled  = prefs.getBoolean(PREF_DESKTOP_SITE, false)
+        volumeLocked         = prefs.getBoolean(PREF_VOL_LOCK, false)
+        keepScreenOnEnabled  = prefs.getBoolean(PREF_KEEP_SCREEN, true)
+        desktopSiteEnabled   = prefs.getBoolean(PREF_DESKTOP_SITE, false)
+        showStatusBarEnabled = prefs.getBoolean(PREF_SHOW_STATUS_BAR, false)
+        darkModeEnabled      = prefs.getBoolean(PREF_DARK_MODE, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -217,6 +223,15 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun makeFullScreen() {
+        if (showStatusBarEnabled) {
+            applyShowStatusBar()
+        } else {
+            hideSystemUI()
+        }
+    }
+
+    /** Hide both status bar + nav bar (original full-screen behaviour). */
+    private fun hideSystemUI() {
         try {
             WindowCompat.setDecorFitsSystemWindows(window, false)
             insetsController = WindowInsetsControllerCompat(window, binding.root).also { ctrl ->
@@ -234,6 +249,105 @@ class MainActivity : AppCompatActivity() {
                 or View.SYSTEM_UI_FLAG_LAYOUT_FULLSCREEN
                 or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
             )
+        }
+    }
+
+    /** Show status bar only; nav bar stays hidden. */
+    private fun applyShowStatusBar() {
+        try {
+            WindowCompat.setDecorFitsSystemWindows(window, false)
+            insetsController = WindowInsetsControllerCompat(window, binding.root).also { ctrl ->
+                ctrl.show(WindowInsetsCompat.Type.statusBars())
+                ctrl.hide(WindowInsetsCompat.Type.navigationBars())
+                ctrl.systemBarsBehavior =
+                    WindowInsetsControllerCompat.BEHAVIOR_SHOW_TRANSIENT_BARS_BY_SWIPE
+            }
+        } catch (e: Exception) {
+            @Suppress("DEPRECATION")
+            window.decorView.systemUiVisibility = (
+                View.SYSTEM_UI_FLAG_HIDE_NAVIGATION
+                or View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY
+                or View.SYSTEM_UI_FLAG_LAYOUT_STABLE
+                or View.SYSTEM_UI_FLAG_LAYOUT_HIDE_NAVIGATION
+            )
+        }
+        syncStatusBarColor()
+    }
+
+    /**
+     * Sample the page background colour via JS and apply it to the status bar.
+     * Falls back to black (good default for most sites with dark headers).
+     * Respects darkModeEnabled: if dark mode is on the bar stays black.
+     */
+    private fun syncStatusBarColor() {
+        if (!showStatusBarEnabled) return
+        if (darkModeEnabled) {
+            window.statusBarColor = Color.BLACK
+            insetsController?.isAppearanceLightStatusBars = false
+            return
+        }
+        binding.webView.evaluateJavascript("""
+            (function() {
+                try {
+                    var el = document.elementFromPoint(window.innerWidth/2, 1) || document.body;
+                    var bg = window.getComputedStyle(el).backgroundColor;
+                    return bg || 'rgb(0,0,0)';
+                } catch(e) { return 'rgb(0,0,0)'; }
+            })()
+        """.trimIndent()) { raw ->
+            // raw is a JS string like "\"rgb(18, 18, 18)\""
+            val parsed = raw.trim().removeSurrounding("\"")
+            val color  = parseRgbString(parsed) ?: Color.BLACK
+            runOnUiThread {
+                window.statusBarColor = color
+                val brightness = (Color.red(color) * 299 + Color.green(color) * 587 +
+                                  Color.blue(color) * 114) / 1000
+                insetsController?.isAppearanceLightStatusBars = brightness > 128
+            }
+        }
+    }
+
+    /** Parse "rgb(r,g,b)" or "rgba(r,g,b,a)" from JS getComputedStyle. */
+    private fun parseRgbString(s: String): Int? {
+        return try {
+            val nums = s.removePrefix("rgb(").removePrefix("rgba(").removeSuffix(")")
+                .split(",").map { it.trim().toFloat() }
+            if (nums.size < 3) null
+            else Color.rgb(nums[0].toInt(), nums[1].toInt(), nums[2].toInt())
+        } catch (e: Exception) { null }
+    }
+
+    /** Toggle dark-mode CSS inversion on the WebView. */
+    private fun applyDarkMode(enable: Boolean) {
+        darkModeEnabled = enable
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putBoolean(PREF_DARK_MODE, enable).apply()
+        injectDarkModeCSS(binding.webView, enable)
+        // Keep status bar in sync
+        if (showStatusBarEnabled) syncStatusBarColor()
+    }
+
+    private fun injectDarkModeCSS(view: WebView, enable: Boolean) {
+        if (enable) {
+            view.evaluateJavascript("""
+                (function(){
+                    if (document.getElementById('__dm_style')) return;
+                    var s = document.createElement('style');
+                    s.id = '__dm_style';
+                    s.textContent =
+                        'html { filter: invert(1) hue-rotate(180deg) !important; background:#000 !important; }' +
+                        'img, video, canvas, iframe, svg image, picture, embed, object' +
+                        '{ filter: invert(1) hue-rotate(180deg) !important; }';
+                    (document.head || document.documentElement).appendChild(s);
+                })();
+            """.trimIndent(), null)
+        } else {
+            view.evaluateJavascript("""
+                (function(){
+                    var s = document.getElementById('__dm_style');
+                    if (s) s.remove();
+                })();
+            """.trimIndent(), null)
         }
     }
 
@@ -312,6 +426,14 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
+
+                // ── Dark mode: re-inject CSS on every new page ─────────────
+                if (darkModeEnabled) injectDarkModeCSS(view, true)
+
+                // ── Status bar colour sync after page paint ────────────────
+                if (showStatusBarEnabled) {
+                    view.postDelayed({ syncStatusBarColor() }, 300)
+                }
 
                 // ── Desktop viewport override ──────────────────────────────
                 // Changing the UA alone is not enough; the site's own viewport
@@ -1496,6 +1618,35 @@ class MainActivity : AppCompatActivity() {
         // ═══════════════════════════════════════════════════════════════════════
         if (showSec("display")) {
             container.addView(sectionLabel("DISPLAY"))
+
+            // ── Show Status Bar toggle ───────────────────────────────────
+            container.addView(toggleRow(
+                icon      = "📶",
+                title     = "Show Status Bar",
+                sub       = if (showStatusBarEnabled) "Status bar visible, colour matches site" else "Full-screen immersive mode",
+                iconColor = cAccent,
+                checked   = showStatusBarEnabled
+            ) { isOn ->
+                showStatusBarEnabled = isOn
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit().putBoolean(PREF_SHOW_STATUS_BAR, isOn).apply()
+                if (isOn) applyShowStatusBar() else hideSystemUI()
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
+
+            // ── Dark Mode toggle ─────────────────────────────────────────
+            container.addView(toggleRow(
+                icon      = "🌙",
+                title     = "Dark Mode",
+                sub       = if (darkModeEnabled) "Colours inverted — dark background" else "Using website's original colours",
+                iconColor = cAccent2,
+                checked   = darkModeEnabled
+            ) { isOn ->
+                applyDarkMode(isOn)
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
 
             // 4. Text Zoom
             val savedZoom = prefs.getInt(PREF_TEXT_ZOOM, 100)
