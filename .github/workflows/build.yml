@@ -16,7 +16,7 @@ on:
 jobs:
   build:
     runs-on: ubuntu-latest
-    
+
     steps:
       - name: Checkout code
         uses: actions/checkout@v4
@@ -28,71 +28,103 @@ jobs:
           distribution: 'temurin'
           cache: gradle
 
-      - name: Download PW.live favicon as app icon
-        run: |
-          sudo apt-get install -y imagemagick curl
-          mkdir -p app/src/main/res/mipmap-mdpi
-          mkdir -p app/src/main/res/mipmap-hdpi
-          mkdir -p app/src/main/res/mipmap-xhdpi
-          mkdir -p app/src/main/res/mipmap-xxhdpi
-          mkdir -p app/src/main/res/mipmap-xxxhdpi
-          
-          # Try multiple favicon sources from pw.live
-          ICON_DOWNLOADED=false
-          
-          for URL in \
-            "https://www.pw.live/favicon.ico" \
-            "https://www.pw.live/apple-touch-icon.png" \
-            "https://www.pw.live/favicon-192.png" \
-            "https://www.pw.live/icons/icon-512x512.png" \
-            "https://www.pw.live/logo192.png" \
-            "https://cdn.pw.live/favicon.ico"; do
-            
-            if curl -sL --connect-timeout 10 --max-time 30 -o /tmp/pw_icon_raw "$URL" 2>/dev/null && \
-               file /tmp/pw_icon_raw | grep -qE 'image|bitmap|PNG|JPEG|ICO|GIF|Web'; then
-              echo "✅ Downloaded icon from: $URL"
-              ICON_DOWNLOADED=true
-              break
-            fi
-          done
-          
-          if [ "$ICON_DOWNLOADED" = "false" ]; then
-            # Create a fallback PW icon using ImageMagick
-            echo "⚠️ Generating fallback PW icon"
-            convert -size 512x512 xc:"#5B4FCF" \
-              -fill white -font /usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf \
-              -pointsize 200 -gravity center -annotate 0 "PW" \
-              /tmp/pw_icon_raw
-          fi
-          
-          # Convert and resize for all densities
-          convert /tmp/pw_icon_raw -resize 48x48   app/src/main/res/mipmap-mdpi/ic_launcher.png
-          convert /tmp/pw_icon_raw -resize 72x72   app/src/main/res/mipmap-hdpi/ic_launcher.png
-          convert /tmp/pw_icon_raw -resize 96x96   app/src/main/res/mipmap-xhdpi/ic_launcher.png
-          convert /tmp/pw_icon_raw -resize 144x144 app/src/main/res/mipmap-xxhdpi/ic_launcher.png
-          convert /tmp/pw_icon_raw -resize 192x192 app/src/main/res/mipmap-xxxhdpi/ic_launcher.png
-          
-          # Round icons (circle crop)
-          for DENSITY in mdpi hdpi xhdpi xxhdpi xxxhdpi; do
-            SIZE=$(identify -format "%wx%h" app/src/main/res/mipmap-${DENSITY}/ic_launcher.png)
-            W=$(echo $SIZE | cut -dx -f1)
-            H=$(echo $SIZE | cut -dx -f2)
-            R=$((W/2))
-            convert app/src/main/res/mipmap-${DENSITY}/ic_launcher.png \
-              \( +clone -alpha extract \
-                 -draw "fill black polygon 0,0 0,${H} ${R},${H} fill white circle ${R},${R} ${R},0" \
-                 \( +clone -flip \) -compose Multiply -composite \
-                 \( +clone -flop \) -compose Multiply -composite \
-              \) -alpha off -compose CopyOpacity -composite \
-              app/src/main/res/mipmap-${DENSITY}/ic_launcher_round.png
-          done
-          
-          echo "✅ App icons generated for all densities"
+      - name: Set up Python for icon generation
+        uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
 
-      - name: Grant execute permission for gradlew
+      - name: Install Pillow
+        run: pip install Pillow requests
+
+      - name: Fetch & generate app icons
         run: |
-          # Generate gradle wrapper if not present
+          python3 << 'PYEOF'
+          import os, io, struct, zlib
+          from PIL import Image, ImageDraw, ImageFont
+
+          densities = {
+              'mipmap-mdpi':    48,
+              'mipmap-hdpi':    72,
+              'mipmap-xhdpi':   96,
+              'mipmap-xxhdpi':  144,
+              'mipmap-xxxhdpi': 192,
+          }
+
+          icon_img = None
+
+          # Try to fetch PW.live favicon
+          import requests
+          urls = [
+              'https://www.pw.live/favicon.ico',
+              'https://www.pw.live/apple-touch-icon.png',
+              'https://www.pw.live/favicon-192.png',
+              'https://www.pw.live/logo192.png',
+              'https://cdn.pw.live/favicon.ico',
+              'https://www.pw.live/favicon.png',
+          ]
+          for url in urls:
+              try:
+                  r = requests.get(url, timeout=15)
+                  if r.status_code == 200 and len(r.content) > 100:
+                      img = Image.open(io.BytesIO(r.content)).convert('RGBA')
+                      icon_img = img.resize((512, 512), Image.LANCZOS)
+                      print(f'✅ Got real icon from {url} ({img.size})')
+                      break
+              except Exception as e:
+                  print(f'  Skip {url}: {e}')
+
+          if icon_img is None:
+              print('⚠️  Generating PW fallback icon with Pillow')
+              # Create a 512x512 purple circle with "PW" text
+              size = 512
+              img = Image.new('RGBA', (size, size), (0, 0, 0, 0))
+              draw = ImageDraw.Draw(img)
+              # Purple background circle
+              draw.ellipse([0, 0, size-1, size-1], fill=(91, 79, 207, 255))
+              # White "PW" text
+              try:
+                  font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 200)
+              except:
+                  font = ImageFont.load_default()
+              bbox = draw.textbbox((0,0), 'PW', font=font)
+              tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
+              x = (size - tw) // 2 - bbox[0]
+              y = (size - th) // 2 - bbox[1]
+              draw.text((x, y), 'PW', font=font, fill=(255, 255, 255, 255))
+              icon_img = img
+              print('✅ Fallback PW icon created')
+
+          res_base = 'app/src/main/res'
+          for density, px in densities.items():
+              out_dir = os.path.join(res_base, density)
+              os.makedirs(out_dir, exist_ok=True)
+
+              # Square icon
+              square = icon_img.resize((px, px), Image.LANCZOS)
+              bg = Image.new('RGBA', (px, px), (91, 79, 207, 255))
+              bg.paste(square, mask=square.split()[3] if square.mode == 'RGBA' else None)
+              bg.convert('RGB').save(os.path.join(out_dir, 'ic_launcher.png'), 'PNG', optimize=True)
+
+              # Round icon (circular crop)
+              mask = Image.new('L', (px, px), 0)
+              d = ImageDraw.Draw(mask)
+              d.ellipse([0, 0, px-1, px-1], fill=255)
+              rounded = Image.new('RGBA', (px, px), (0, 0, 0, 0))
+              sq_rgba = square.convert('RGBA')
+              rounded.paste(sq_rgba, mask=mask)
+              bg_round = Image.new('RGBA', (px, px), (91, 79, 207, 255))
+              bg_round.paste(rounded, mask=rounded.split()[3])
+              bg_round.convert('RGB').save(os.path.join(out_dir, 'ic_launcher_round.png'), 'PNG', optimize=True)
+
+              print(f'  ✅ {density}: {px}x{px}px')
+
+          print('🎉 All icons generated!')
+          PYEOF
+
+      - name: Grant execute permission / generate Gradle wrapper
+        run: |
           if [ ! -f gradlew ]; then
+            echo "Generating Gradle wrapper..."
             gradle wrapper --gradle-version 8.7
           fi
           chmod +x gradlew
@@ -109,17 +141,17 @@ jobs:
 
       - name: Build Debug APK
         run: ./gradlew assembleDebug --no-daemon --stacktrace
-        
-      - name: Rename APK
+
+      - name: Rename & stage APK
         run: |
           mkdir -p output
           DATE=$(date +'%Y%m%d-%H%M')
-          cp app/build/outputs/apk/debug/app-debug.apk output/PW-Live-v${{ github.run_number }}-${DATE}.apk
-          echo "APK_PATH=output/PW-Live-v${{ github.run_number }}-${DATE}.apk" >> $GITHUB_ENV
-          echo "APK_NAME=PW-Live-v${{ github.run_number }}-${DATE}.apk" >> $GITHUB_ENV
+          APK_NAME="PW-Live-v${{ github.run_number }}-${DATE}.apk"
+          cp app/build/outputs/apk/debug/app-debug.apk "output/${APK_NAME}"
+          echo "APK_NAME=${APK_NAME}" >> $GITHUB_ENV
           ls -lh output/
 
-      - name: Upload APK as Artifact
+      - name: Upload APK as artifact
         uses: actions/upload-artifact@v4
         with:
           name: PW-Live-APK-${{ github.run_number }}
@@ -131,25 +163,28 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: PW Live App v${{ github.run_number }}
+          name: "PW Live App v${{ github.run_number }}"
           body: |
-            ## 📱 PW Live Android App
-            
-            ### Installation
-            1. Download the APK file below
-            2. On your Android phone: **Settings → Security → Install unknown apps** → enable for your browser/file manager
-            3. Open the downloaded APK and tap **Install**
-            
-            ### What's inside
-            - 🌐 Full-screen WebView wrapping **pw.live**
-            - ⬇️ Downloads work (PDFs, videos, etc.)
-            - ⬆️ File uploads work (camera, gallery, documents)
-            - 🔗 External links open in default browser
-            - 📹 Live video & camera support
-            - 📍 Location access for region features
-            - 🔔 Notification support
-            
-            **Build:** #${{ github.run_number }} | **Date:** ${{ github.run_id }}
+            ## 📱 PW Live Android App — v${{ github.run_number }}
+
+            **Download the APK below and install it directly on your phone.**
+
+            ### How to install
+            1. Tap the `.apk` file to download it
+            2. On your phone: **Settings → Security → Install unknown apps** → enable for your browser/Files app
+            3. Open the downloaded `.apk` → tap **Install**
+
+            ### What works
+            - 🌐 Full-screen pw.live experience (no browser bar)
+            - ⬇️ Downloads work — PDFs, notes, videos save to your phone
+            - ⬆️ File uploads work — pick from gallery or take photo
+            - 🔗 External links open in your default browser
+            - 📹 Camera & microphone — live classes work
+            - 📍 Location, notifications, all permissions pre-requested
+            - 🎥 Fullscreen video player
+            - 🔄 Pull down to refresh
+
+            > Build #${{ github.run_number }} · Triggered by push to `main`
           files: output/*.apk
           draft: false
           prerelease: false
