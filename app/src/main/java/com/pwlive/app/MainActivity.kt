@@ -95,6 +95,10 @@ class MainActivity : AppCompatActivity() {
     private var videoPlayerLocked    = false
     private var dtSeekEnabled        = false
     private var videoPlaybackRate    = 1.0f
+    // One-shot gate used to fire a video-detection JS call before the panel opens.
+    private var videoDetectDone      = false
+    // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
+    private var refreshChipStates: (() -> Unit)? = null
 
     companion object {
         private const val HOME_URL          = "https://www.pw.live/"
@@ -681,6 +685,25 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun openSettingsPanel() {
+        // ── Auto-detect video, switch chip, then open ──────────────────────────
+        // On the first call we fire a JS query and return; the callback re-invokes
+        // this function with videoDetectDone=true so the panel actually opens.
+        if (!videoDetectDone) {
+            videoDetectDone = true
+            binding.webView.evaluateJavascript("!!document.querySelector('video')") { res ->
+                runOnUiThread {
+                    if (res?.trim() == "true" && activeFilterChip != "videoplayer") {
+                        activeFilterChip = "videoplayer"
+                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                            .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
+                    }
+                    openSettingsPanel()   // second call — videoDetectDone is true
+                }
+            }
+            return
+        }
+        videoDetectDone = false   // reset for the next Vol-combo press
+
         val rootView = binding.root as FrameLayout
         val dm = resources.displayMetrics
         val dp = dm.density
@@ -697,6 +720,7 @@ class MainActivity : AppCompatActivity() {
             panelScrollView?.visibility = View.VISIBLE
             panelResizeHandle?.visibility = View.VISIBLE
             miniPillView?.visibility = View.GONE
+            refreshChipStates?.invoke()   // sync chip-bar highlight after auto-chip switch
             refreshPanelContent()
             floatingPanel!!.bringToFront()
             return
@@ -1083,6 +1107,9 @@ class MainActivity : AppCompatActivity() {
                 c.background = chipBg(active)
             }
         }
+        // Expose to the outer class so openSettingsPanel() can update the highlight
+        // after auto-switching the active chip via video detection.
+        this@MainActivity.refreshChipStates = { refreshActiveStates() }
 
         // ── Touch: click + manual scroll + long-press drag ────────────────────
         var isDragging      = false
