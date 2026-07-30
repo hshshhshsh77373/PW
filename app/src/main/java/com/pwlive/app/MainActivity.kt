@@ -79,6 +79,9 @@ class MainActivity : AppCompatActivity() {
     private var activeFilterChip = "all"
     private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "videoplayer")
 
+    // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
+    private var popupDialog: android.app.Dialog? = null
+
     // ── Live feature flags ────────────────────────────────────────────────────
     private var volumeLocked         = false
     private var keepScreenOnEnabled  = true
@@ -760,21 +763,116 @@ class MainActivity : AppCompatActivity() {
             override fun onCreateWindow(
                 view: WebView, isDialog: Boolean, isUserGesture: Boolean, resultMsg: Message
             ): Boolean {
-                val newWebView = WebView(this@MainActivity)
-                newWebView.webViewClient = object : WebViewClient() {
-                    override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val popupWebView = WebView(this@MainActivity)
+
+                // ── Copy all critical settings from the main WebView ──────────
+                // Without this, sessionStorage is inaccessible → Google Sign-In fails
+                popupWebView.settings.apply {
+                    javaScriptEnabled                  = true
+                    domStorageEnabled                  = true   // ← KEY FIX: sessionStorage
+                    databaseEnabled                    = true
+                    allowFileAccess                    = true
+                    allowContentAccess                 = true
+                    setSupportMultipleWindows(true)
+                    javaScriptCanOpenWindowsAutomatically = true
+                    mixedContentMode                   = WebSettings.MIXED_CONTENT_ALWAYS_ALLOW
+                    useWideViewPort                    = true
+                    loadWithOverviewMode               = true
+                    mediaPlaybackRequiresUserGesture   = false
+                    userAgentString                    = view.settings.userAgentString
+                }
+
+                // ── Accept cookies (including third-party) on popup ──────────
+                CookieManager.getInstance().apply {
+                    setAcceptCookie(true)
+                    setAcceptThirdPartyCookies(popupWebView, true)
+                }
+
+                // ── Build a fullscreen dialog to host the popup ──────────────
+                val dialog = android.app.Dialog(
+                    this@MainActivity,
+                    android.R.style.Theme_Black_NoTitleBar_Fullscreen
+                )
+                val dm = resources.displayMetrics.density
+                fun Int.dp() = (this * dm + 0.5f).toInt()
+
+                val container = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = ViewGroup.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT,
+                        ViewGroup.LayoutParams.MATCH_PARENT
+                    )
+                }
+
+                // Close bar at the top
+                val closeBar = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    setBackgroundColor(Color.parseColor("#0F172A"))
+                    gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, 48.dp()
+                    )
+                }
+                val closeBtn = TextView(this@MainActivity).apply {
+                    text = "✕  Close"
+                    textSize = 13f
+                    setTextColor(Color.parseColor("#94A3B8"))
+                    setPadding(16.dp(), 0, 16.dp(), 0)
+                    gravity = Gravity.CENTER_VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                        LinearLayout.LayoutParams.MATCH_PARENT
+                    )
+                    isClickable = true
+                    isFocusable = true
+                }
+                closeBtn.setOnClickListener { dialog.dismiss() }
+                closeBar.addView(closeBtn)
+                container.addView(closeBar)
+
+                popupWebView.layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f
+                )
+                container.addView(popupWebView)
+
+                // ── Wire up popup's WebViewClient ────────────────────────────
+                popupWebView.webViewClient = object : WebViewClient() {
+                    override fun shouldOverrideUrlLoading(
+                        view: WebView, request: WebResourceRequest
+                    ): Boolean {
                         val url = request.url.toString()
-                        if (forceInAppEnabled &&
-                            (url.startsWith("http://") || url.startsWith("https://"))) {
-                            // Force-in-app: load in the main WebView instead of external browser
+                        // When OAuth redirects back to host site, close popup and
+                        // load the callback URL in the main WebView
+                        if (url.startsWith("https://www.pw.live") ||
+                            url.startsWith("https://pw.live")     ||
+                            url.startsWith("https://api.pw.live") ||
+                            url.startsWith("https://learn.pw.live")) {
+                            dialog.dismiss()
                             binding.webView.loadUrl(url)
-                        } else {
-                            startActivity(Intent(Intent.ACTION_VIEW, request.url))
+                            return true
                         }
-                        return true
+                        return false // let popup handle it normally
                     }
                 }
-                (resultMsg.obj as WebView.WebViewTransport).webView = newWebView
+
+                popupWebView.webChromeClient = object : WebChromeClient() {
+                    override fun onCloseWindow(window: WebView?) {
+                        dialog.dismiss()
+                    }
+                }
+
+                dialog.setContentView(container)
+                dialog.setOnDismissListener {
+                    popupWebView.stopLoading()
+                    popupWebView.destroy()
+                    popupDialog = null
+                }
+
+                popupDialog?.dismiss() // dismiss any previous popup
+                popupDialog = dialog
+                dialog.show()
+
+                (resultMsg.obj as WebView.WebViewTransport).webView = popupWebView
                 resultMsg.sendToTarget()
                 return true
             }
