@@ -10,10 +10,16 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 8080;
 
-// ── PAT storage (plain file, never committed) ─────────────────────────────────
+// ── PAT storage ───────────────────────────────────────────────────────────────
+// Priority: GITHUB_PAT env var (set in Render dashboard) → local .pat file (dev)
 const PAT_FILE = path.join(__dirname, '.pat');
 
 function loadPat() {
+  // 1. Environment variable — used in production (Render)
+  if (process.env.GITHUB_PAT && process.env.GITHUB_PAT.trim()) {
+    return process.env.GITHUB_PAT.trim();
+  }
+  // 2. Local file — used in local dev
   try {
     if (existsSync(PAT_FILE)) {
       const val = readFileSync(PAT_FILE, 'utf8').trim();
@@ -24,14 +30,37 @@ function loadPat() {
 }
 
 function savePat(token) {
-  writeFileSync(PAT_FILE, token.trim(), 'utf8');
+  // Only write to file in local dev; on Render the env var is the source of truth
+  if (!process.env.GITHUB_PAT) {
+    try { writeFileSync(PAT_FILE, token.trim(), 'utf8'); } catch {}
+  }
+  currentPat = token.trim();
 }
 
 function clearPat() {
   try { unlinkSync(PAT_FILE); } catch {}
+  currentPat = null;
 }
 
 let currentPat = loadPat();
+
+// ── Self-ping — keeps Render free tier awake (pings every 14 minutes) ─────────
+const SELF_URL = process.env.RENDER_EXTERNAL_URL;
+if (SELF_URL) {
+  const PING_INTERVAL_MS = 14 * 60 * 1000; // 14 minutes
+  setInterval(async () => {
+    try {
+      await fetch(`${SELF_URL}/api/ping`, { signal: AbortSignal.timeout(10000) });
+      console.log(`[keep-alive] pinged ${SELF_URL}/api/ping`);
+    } catch (e) {
+      console.warn(`[keep-alive] ping failed: ${e.message}`);
+    }
+  }, PING_INTERVAL_MS);
+  console.log(`[keep-alive] Self-ping active — will ping every 14 min to stay awake`);
+}
+
+// ── /api/ping — lightweight health check used by self-ping ───────────────────
+app.get('/api/ping', (_req, res) => res.json({ ok: true, ts: Date.now() }));
 
 // ── /api/pat/status ───────────────────────────────────────────────────────────
 app.get('/api/pat/status', (_req, res) => {

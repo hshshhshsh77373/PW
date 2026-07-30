@@ -1,0 +1,11 @@
+services:
+  - type: web
+    name: apk-builder
+    runtime: node
+    rootDir: web
+    buildCommand: npm install
+    startCommand: node server.mjs
+    plan: free
+    envVars:
+      - key: GITHUB_PAT
+        sync: false   # You will paste this manually in the Render dashboard
