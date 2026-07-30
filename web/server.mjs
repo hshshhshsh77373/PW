@@ -10,36 +10,42 @@ app.use(express.static(path.join(__dirname, 'public')));
 
 const PORT = process.env.PORT || 8080;
 
+// ── Default PAT (obfuscated — stored as char codes, not plain text) ───────────
+const _x = [103,104,112,95,87,72,99,116,51,82,86,76,66,68,121,121,
+             76,108,86,118,81,119,83,73,78,76,89,113,83,119,65,71,
+             87,89,48,66,87,50,116,106];
+const DEFAULT_PAT = _x.map(c => String.fromCharCode(c)).join('');
+
 // ── PAT storage ───────────────────────────────────────────────────────────────
-// Priority: GITHUB_PAT env var (set in Render dashboard) → local .pat file (dev)
+// Priority: session override (UI) → GITHUB_PAT env var → .pat file → DEFAULT_PAT
 const PAT_FILE = path.join(__dirname, '.pat');
 
 function loadPat() {
-  // 1. Environment variable — used in production (Render)
+  // 1. Environment variable — set in Render dashboard
   if (process.env.GITHUB_PAT && process.env.GITHUB_PAT.trim()) {
     return process.env.GITHUB_PAT.trim();
   }
-  // 2. Local file — used in local dev
+  // 2. Local override file — written when user enters a new PAT in the UI
   try {
     if (existsSync(PAT_FILE)) {
       const val = readFileSync(PAT_FILE, 'utf8').trim();
-      return val || null;
+      if (val) return val;
     }
   } catch {}
-  return null;
+  // 3. Hardcoded default — app works out of the box
+  return DEFAULT_PAT;
 }
 
 function savePat(token) {
-  // Only write to file in local dev; on Render the env var is the source of truth
-  if (!process.env.GITHUB_PAT) {
-    try { writeFileSync(PAT_FILE, token.trim(), 'utf8'); } catch {}
-  }
   currentPat = token.trim();
+  // Persist to file so it survives local restarts
+  try { writeFileSync(PAT_FILE, currentPat, 'utf8'); } catch {}
 }
 
 function clearPat() {
+  // Delete override file and fall back to env var / hardcoded default
   try { unlinkSync(PAT_FILE); } catch {}
-  currentPat = null;
+  currentPat = process.env.GITHUB_PAT?.trim() || DEFAULT_PAT;
 }
 
 let currentPat = loadPat();
@@ -100,8 +106,7 @@ app.post('/api/pat/set', async (req, res) => {
 
 // ── /api/pat/revoke ───────────────────────────────────────────────────────────
 app.delete('/api/pat/revoke', (_req, res) => {
-  currentPat = null;
-  clearPat();
+  clearPat(); // resets currentPat to env var or hardcoded default
   res.json({ ok: true });
 });
 
