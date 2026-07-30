@@ -10,7 +10,7 @@ android {
 
     defaultConfig {
         applicationId "com.appforge.builder"
-        minSdk 24
+        minSdk 26
         targetSdk 34
         versionCode 1
         versionName "1.0.0"
@@ -73,6 +73,12 @@ dependencies {
     implementation 'androidx.compose.material:material-icons-extended'
     debugImplementation 'androidx.compose.ui:ui-tooling'
     debugImplementation 'androidx.compose.ui:ui-test-manifest'
+
+    // Material Components (provides Theme.MaterialComponents.* for XML themes)
+    implementation 'com.google.android.material:material:1.12.0'
+
+    // Splash screen (provides Theme.SplashScreen + windowSplashScreen* attrs)
+    implementation 'androidx.core:core-splashscreen:1.0.1'
 
     // Core
     implementation 'androidx.core:core-ktx:1.13.1'
