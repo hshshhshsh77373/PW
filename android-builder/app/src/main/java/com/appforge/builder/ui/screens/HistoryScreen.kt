@@ -87,7 +87,7 @@ fun HistoryScreen(
                             DropdownMenu(
                                 expanded = showSortMenu,
                                 onDismissRequest = { showSortMenu = false },
-                                containerColor = SurfaceVariant
+                                modifier = Modifier.background(SurfaceVariant)
                             ) {
                                 SortOrder.entries.forEach { order ->
                                     DropdownMenuItem(
