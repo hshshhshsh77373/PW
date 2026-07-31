@@ -103,6 +103,25 @@ body{min-height:100%;background:
 .diff-gap{display:block;height:4px}
 
 /* ── Real diff viewer ── */
+/* ── Apply-success result UI ── */
+.apply-success-banner{display:flex;align-items:center;gap:14px;background:rgba(16,185,129,.08);border:1px solid rgba(16,185,129,.25);border-radius:12px;padding:14px 18px}
+.apply-success-icon{font-size:28px;line-height:1;flex-shrink:0}
+.apply-success-title{font-size:15px;font-weight:700;color:var(--ok)}
+.apply-success-sub{font-size:12px;color:var(--muted);margin-top:2px}
+.apply-diffs-section{margin-top:18px;display:flex;flex-direction:column;gap:10px}
+.apply-diffs-label{font-size:12px;font-weight:700;color:var(--subtle);letter-spacing:.4px;text-transform:uppercase;margin-bottom:4px}
+.apply-diff-card{background:var(--bg);border:1px solid rgba(255,255,255,.06);border-radius:10px;overflow:hidden}
+.apply-diff-header{display:flex;align-items:center;gap:10px;padding:10px 14px}
+.apply-diff-name{flex:1;min-width:0}
+.apply-diff-file{font-size:13px;font-weight:600;color:var(--info);display:block;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apply-diff-desc{font-size:11px;color:var(--muted);display:block;margin-top:1px;white-space:nowrap;overflow:hidden;text-overflow:ellipsis}
+.apply-diff-counts{display:flex;gap:5px;flex-shrink:0}
+.apply-diff-counts .diff-stat-add{font-family:monospace;font-size:12px;font-weight:700;color:var(--ok)}
+.apply-diff-counts .diff-stat-del{font-family:monospace;font-size:12px;font-weight:700;color:var(--err)}
+.apply-monitor-btn{width:100%;margin-top:20px;padding:14px 24px;font-size:15px;font-weight:700;border-radius:12px;background:var(--grad);border:none;color:#fff;cursor:pointer;display:flex;align-items:center;justify-content:center;gap:10px;letter-spacing:.2px;box-shadow:0 4px 24px rgba(124,58,237,.35);transition:opacity .15s,transform .1s}
+.apply-monitor-btn:hover{opacity:.9;transform:translateY(-1px)}
+.apply-monitor-btn:active{transform:translateY(0);opacity:1}
+/* ── Diff table ── */
 .diff-table-wrap{background:#030814;overflow-x:auto;max-height:300px;overflow-y:auto;border-top:1px solid rgba(255,255,255,.05)}
 .diff-table{width:100%;border-collapse:collapse;font-family:'SF Mono','Fira Code',monospace;font-size:11px;line-height:1.65}
 .diff-ln{width:42px;min-width:42px;padding:2px 8px;color:var(--dim);text-align:right;user-select:none;font-size:10px;white-space:nowrap;border-right:1px solid rgba(255,255,255,.04);vertical-align:top}
@@ -1337,19 +1356,96 @@ async function runApply() {
       setProgressItem('verify', 'done', 'Push succeeded — run ID not found (check GitHub Actions)');
     }
 
-    // Show commit summary
-    if (resEl) {
-      resEl.className = 'commit-box';
-      resEl.innerHTML = `
-        <div class="cb-row"><span class="cb-key">Commit</span><span class="cb-val cb-sha">${esc(S.commitSha)}</span></div>
-        <div class="cb-row"><span class="cb-key">Branch</span><span class="cb-val" style="color:var(--info)">${esc(S.branch)}</span></div>
-        <div class="cb-row"><span class="cb-key">Files</span><span class="cb-val">${allFiles.length} (text + icons — single push)</span></div>
-        <div class="cb-row"><span class="cb-key">Run ID</span><span class="cb-val">${S.runId ? `#${S.runId}` : 'detecting…'}</span></div>`;
-    }
+    // ── Persist run immediately so page refresh reconnects ────────────────
+    saveRun();
 
-    await sleep(1200);
-    saveRun(); // persist so a page refresh reconnects to this build
-    goStep('monitor');
+    // ── Build per-file diff data for the success card ──────────────────────
+    const textPatches = [
+      { label:'MainActivity.kt',    icon:'🔴', desc:'Startup URL, whitelist & toast',       old: maFile.content, patched: patchedMA },
+      { label:'DownloadService.kt', icon:'🔴', desc:'HTTP Referer header',                  old: dsFile.content, patched: patchedDS },
+      { label:'strings.xml',        icon:'🟡', desc:'App name string',                      old: sxFile.content, patched: patchedSX },
+      { label:'build.yml',          icon:'🟡', desc:'CI icon URLs, APK name, release title', old: wfFile.content, patched: patchedWF },
+      { label:'build.gradle',       icon:'🔴', desc:'Application ID (package name)',         old: bgFile.content, patched: patchedBG },
+    ];
+
+    // ── Show full commit-success UI with diffs + proceed button ────────────
+    if (resEl) {
+      resEl.className = '';
+      resEl.innerHTML = `
+        <!-- ✅ Success banner -->
+        <div class="apply-success-banner">
+          <div class="apply-success-icon">✅</div>
+          <div>
+            <div class="apply-success-title">Committed Successfully</div>
+            <div class="apply-success-sub">${allFiles.length} files pushed to branch <strong style="color:var(--info)">${esc(S.branch)}</strong></div>
+          </div>
+        </div>
+
+        <!-- Commit meta -->
+        <div class="commit-box" style="margin-top:14px">
+          <div class="cb-row">
+            <span class="cb-key">Commit</span>
+            <span class="cb-val cb-sha">${esc(S.commitSha)}</span>
+          </div>
+          <div class="cb-row">
+            <span class="cb-key">Branch</span>
+            <span class="cb-val" style="color:var(--info)">${esc(S.branch)}</span>
+          </div>
+          <div class="cb-row">
+            <span class="cb-key">Run ID</span>
+            <span class="cb-val" style="${S.runId ? 'color:var(--ok);font-weight:700' : 'color:var(--muted)'}">${S.runId ? `#${S.runId}` : '— (not found)'}</span>
+          </div>
+          <div class="cb-row">
+            <span class="cb-key">Files</span>
+            <span class="cb-val">${allFiles.length} total &nbsp;·&nbsp; 5 source files + ${iconFiles.length} icons</span>
+          </div>
+        </div>
+
+        <!-- File-by-file diffs -->
+        <div class="apply-diffs-section">
+          <div class="apply-diffs-label">📄 All Changes in This Commit</div>
+
+          ${textPatches.map(p => {
+            const ops  = computeLineDiff(p.old, p.patched);
+            const adds = ops.filter(o => o.type === 'add').length;
+            const dels = ops.filter(o => o.type === 'del').length;
+            return `
+            <div class="apply-diff-card">
+              <div class="apply-diff-header">
+                <span style="font-size:16px">${p.icon}</span>
+                <div class="apply-diff-name">
+                  <span class="apply-diff-file">${esc(p.label)}</span>
+                  <span class="apply-diff-desc">${esc(p.desc)}</span>
+                </div>
+                <div class="apply-diff-counts">
+                  ${adds ? `<span class="diff-stat-add">+${adds}</span>` : ''}
+                  ${dels ? `<span class="diff-stat-del">−${dels}</span>` : ''}
+                </div>
+              </div>
+              ${renderFileDiffHtml(p.old, p.patched)}
+            </div>`;
+          }).join('')}
+
+          <!-- Icons row (binary — no text diff) -->
+          <div class="apply-diff-card">
+            <div class="apply-diff-header">
+              <span style="font-size:16px">🟡</span>
+              <div class="apply-diff-name">
+                <span class="apply-diff-file">App Icons — ${iconFiles.length} PNG files</span>
+                <span class="apply-diff-desc">mipmap-mdpi / hdpi / xhdpi / xxhdpi / xxxhdpi &nbsp;·&nbsp; square + round variants</span>
+              </div>
+              <div class="apply-diff-counts">
+                <span class="diff-stat-add">+${iconFiles.length}</span>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <!-- CTA — proceed to build log -->
+        <button class="apply-monitor-btn" onclick="goStep('monitor')">
+          📡 &nbsp;View Full Build Log &nbsp;→
+        </button>`; // end innerHTML
+    }
 
   } catch(err) {
     const running = S.progressItems.find(x => x.status === 'running');
