@@ -83,7 +83,9 @@ data class BuildUiState(
     val form: FormState = FormState(),
     val previewBitmap: Bitmap? = null,
     val monitorState: MonitorState? = null,
-    val error: String? = null
+    val error: String? = null,
+    val isCancelling: Boolean = false,
+    val pollCountdownSecs: Int = 0
 )
 
 // ─── ViewModel ───────────────────────────────────────────────────────────────
@@ -601,11 +603,22 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         return@launch
                     }
 
-                    delay(5000)
+                    // Countdown 5 → 0 before next poll so the UI can show it
+                    for (remaining in 5 downTo 1) {
+                        if (!isActive) return@launch
+                        _uiState.update { it.copy(pollCountdownSecs = remaining) }
+                        delay(1000)
+                    }
+                    _uiState.update { it.copy(pollCountdownSecs = 0) }
                 } catch (e: CancellationException) { return@launch }
                 catch (e: Exception) {
                     Log.w("BuildViewModel", "Monitor error: ${e.message}")
-                    delay(10000)
+                    for (remaining in 10 downTo 1) {
+                        if (!isActive) return@launch
+                        _uiState.update { it.copy(pollCountdownSecs = remaining) }
+                        delay(1000)
+                    }
+                    _uiState.update { it.copy(pollCountdownSecs = 0) }
                 }
             }
         }
@@ -677,9 +690,51 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun cancelBuild() {
-        buildJob?.cancel()
+        val monitor = _uiState.value.monitorState
+        if (_uiState.value.isCancelling) return   // already in-flight
+
+        // 1. Immediately show cancelling state and stop polling
+        _uiState.update { it.copy(isCancelling = true, pollCountdownSecs = 0) }
         monitorJob?.cancel()
-        _uiState.update { it.copy(phase = BuildPhase.Failed("Build cancelled")) }
+        monitorJob = null
+        buildJob?.cancel()
+        buildJob = null
+
+        // 2. Fire GitHub API cancel in background, then finalize UI & DB
+        viewModelScope.launch {
+            if (monitor != null && monitor.runId > 0) {
+                try {
+                    val pat = prefsStore.pat.first() ?: ""
+                    if (pat.isNotEmpty()) {
+                        val parts = monitor.repo.split("/", limit = 2)
+                        if (parts.size == 2) {
+                            val client = GitHubClient(pat)
+                            client.cancelWorkflowRun(parts[0].trim(), parts[1].trim(), monitor.runId)
+                        }
+                    }
+                } catch (e: Exception) {
+                    Log.w("BuildViewModel", "Cancel API call failed: ${e.message}")
+                }
+            }
+
+            // 3. Persist cancelled status
+            val buildId = monitor?.buildId
+                ?: (_uiState.value.phase as? BuildPhase.Building)?.buildId
+            if (buildId != null) {
+                buildDao.getBuildById(buildId)?.let { record ->
+                    buildDao.update(record.copy(
+                        status = BuildStatus.CANCELLED,
+                        errorMessage = "Cancelled by user"
+                    ))
+                }
+            }
+
+            // 4. Update UI to cancelled state
+            _uiState.update { it.copy(
+                phase = BuildPhase.Failed("Cancelled by user"),
+                isCancelling = false
+            )}
+        }
     }
 }
 

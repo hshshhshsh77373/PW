@@ -1,5 +1,8 @@
 package com.appforge.builder.ui.screens
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import android.content.Context
 import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.*
@@ -50,7 +53,11 @@ fun MonitorScreen(
     val uiState by buildVm.uiState.collectAsStateWithLifecycle()
     val phase = uiState.phase
     val monitorState = uiState.monitorState
+    val isCancelling = uiState.isCancelling
+    val pollCountdown = uiState.pollCountdownSecs
     val context = LocalContext.current
+
+    var showCancelDialog by remember { mutableStateOf(false) }
 
     // Attach to this build on first composition
     LaunchedEffect(buildId) { buildVm.attachBuild(buildId) }
@@ -91,8 +98,18 @@ fun MonitorScreen(
                             fontWeight = FontWeight.SemiBold,
                             color = OnBackground
                         )
-                        if (displayedElapsed > 0) {
-                            ElapsedTimeText(displayedElapsed, color = OnSurfaceVariant)
+                        when {
+                            isCancelling -> Text(
+                                "Cancelling…",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Red400.copy(alpha = 0.8f)
+                            )
+                            phase is BuildPhase.Building && pollCountdown > 0 -> Text(
+                                "Refreshing in ${pollCountdown}s",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = OnSurfaceVariant.copy(alpha = 0.6f)
+                            )
+                            displayedElapsed > 0 -> ElapsedTimeText(displayedElapsed, color = OnSurfaceVariant)
                         }
                     }
                 },
@@ -102,12 +119,28 @@ fun MonitorScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = { buildVm.refreshBuild(buildId) }) {
-                        Icon(Icons.Filled.Refresh, "Refresh", tint = OnSurfaceVariant)
+                    if (phase !is BuildPhase.Building && !isCancelling) {
+                        IconButton(onClick = { buildVm.refreshBuild(buildId) }) {
+                            Icon(Icons.Filled.Refresh, "Refresh", tint = OnSurfaceVariant)
+                        }
                     }
-                    if (phase is BuildPhase.Building) {
-                        IconButton(onClick = { buildVm.cancelBuild() }) {
-                            Icon(Icons.Filled.Stop, "Cancel Build", tint = Red400)
+                    when {
+                        isCancelling -> {
+                            Box(
+                                modifier = androidx.compose.ui.Modifier.size(48.dp),
+                                contentAlignment = Alignment.Center
+                            ) {
+                                CircularProgressIndicator(
+                                    modifier = androidx.compose.ui.Modifier.size(20.dp),
+                                    color = Red400,
+                                    strokeWidth = 2.dp
+                                )
+                            }
+                        }
+                        phase is BuildPhase.Building -> {
+                            IconButton(onClick = { showCancelDialog = true }) {
+                                Icon(Icons.Filled.Stop, "Cancel Build", tint = Red400)
+                            }
                         }
                     }
                     if (runUrl.isNotEmpty()) {
@@ -117,10 +150,13 @@ fun MonitorScreen(
                             Icon(Icons.Outlined.OpenInBrowser, "Open in GitHub", tint = OnSurfaceVariant)
                         }
                     }
-                    when (phase) {
-                        is BuildPhase.Building -> BuildStatusChip("Building", Blue400, spinning = true)
-                        is BuildPhase.Complete -> BuildStatusChip("Success", Green400)
-                        is BuildPhase.Failed   -> BuildStatusChip("Failed", Red400)
+                    when {
+                        isCancelling -> BuildStatusChip("Cancelling", Red400, spinning = true)
+                        phase is BuildPhase.Building -> BuildStatusChip("Building", Blue400, spinning = true)
+                        phase is BuildPhase.Complete -> BuildStatusChip("Success", Green400)
+                        phase is BuildPhase.Failed && phase.message.contains("Cancelled", ignoreCase = true) ->
+                            BuildStatusChip("Cancelled", Amber400)
+                        phase is BuildPhase.Failed -> BuildStatusChip("Failed", Red400)
                         else -> {}
                     }
                 },

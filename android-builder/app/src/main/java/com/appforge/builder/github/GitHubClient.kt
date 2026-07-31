@@ -271,6 +271,22 @@ class GitHubClient(private val pat: String) {
         }
     }
 
+    /** Sends a cancellation request to GitHub Actions for the given run. Returns silently on any error. */
+    suspend fun cancelWorkflowRun(owner: String, repo: String, runId: Long) = withContext(Dispatchers.IO) {
+        try {
+            val response = client.newCall(
+                Request.Builder()
+                    .url("https://api.github.com/repos/$owner/$repo/actions/runs/$runId/cancel")
+                    .githubAuth()
+                    .post("{}".toRequestBody(mediaTypeJson))
+                    .build()
+            ).execute()
+            response.close() // 202 Accepted = queued; ignore other codes
+        } catch (e: Exception) {
+            Log.w("GitHubClient", "cancelWorkflowRun failed: ${e.message}")
+        }
+    }
+
     suspend fun getJobLogs(owner: String, repo: String, jobId: Long): String = withContext(Dispatchers.IO) {
         val request = Request.Builder()
             .url("https://api.github.com/repos/$owner/$repo/actions/jobs/$jobId/logs")
