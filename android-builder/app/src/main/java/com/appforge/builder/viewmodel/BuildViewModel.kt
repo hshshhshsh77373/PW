@@ -564,11 +564,24 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                             val release = try { client.getLatestRelease(owner, repo) } catch (e: Exception) { null }
                             val apkAsset = release?.assets?.firstOrNull { it.name.endsWith(".apk") }
 
+                            // Resolve the full redirect chain server-side so the browser
+                            // receives a pre-signed CDN URL with no GitHub auth required.
+                            // Falls back to browserDownloadUrl if resolution fails.
+                            val resolvedApkUrl: String? = apkAsset?.let { asset ->
+                                val startUrl = asset.apiUrl.ifEmpty { asset.browserDownloadUrl }
+                                try {
+                                    client.resolveAssetDownloadUrl(startUrl)
+                                } catch (e: Exception) {
+                                    Log.w("BuildViewModel", "resolveAssetDownloadUrl failed: ${e.message}")
+                                    asset.browserDownloadUrl
+                                }
+                            }
+
                             _uiState.update { state ->
                                 state.copy(
                                     phase = BuildPhase.Complete(buildId),
                                     monitorState = state.monitorState?.copy(
-                                        apkUrl = apkAsset?.browserDownloadUrl,
+                                        apkUrl = resolvedApkUrl,
                                         releaseUrl = release?.htmlUrl,
                                         elapsedMs = elapsed
                                     )
@@ -578,7 +591,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                             buildDao.getBuildById(buildId)?.let { record ->
                                 buildDao.update(record.copy(
                                     status = BuildStatus.SUCCESS,
-                                    apkUrl = apkAsset?.browserDownloadUrl,
+                                    apkUrl = resolvedApkUrl,
                                     apkName = apkAsset?.name,
                                     releaseUrl = release?.htmlUrl,
                                     releaseTag = release?.tagName,

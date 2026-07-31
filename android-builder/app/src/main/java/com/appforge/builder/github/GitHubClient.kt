@@ -323,7 +323,10 @@ class GitHubClient(private val pat: String) {
                 ReleaseAsset(
                     name = a.getString("name"),
                     browserDownloadUrl = a.getString("browser_download_url"),
-                    size = a.getLong("size")
+                    size = a.getLong("size"),
+                    // `url` is the API endpoint — used by resolveAssetDownloadUrl
+                    // to walk the full redirect chain with auth, yielding a CDN URL
+                    apiUrl = a.optString("url", "")
                 )
             }
             Release(
@@ -334,6 +337,52 @@ class GitHubClient(private val pat: String) {
                 assets = assets
             )
         } catch (e: Exception) { null }
+    }
+
+    /**
+     * Walks the GitHub redirect chain for a release asset and returns the final
+     * pre-signed CDN URL (objects.githubusercontent.com) that can be opened in
+     * any browser without GitHub authentication.
+     *
+     * Auth header logic (mirrors the documented pattern):
+     *  - Hop 0: api.github.com  → Bearer token sent → 302 to github.com
+     *  - Hop 1: github.com      → Bearer token sent → 302 to objects.githubusercontent.com
+     *  - Hop 2+: CDN/S3 host   → NO auth header   → final URL (no more redirects)
+     *
+     * Sending the Authorization header to objects.githubusercontent.com causes
+     * AWS to return 400 ("Only one auth mechanism allowed"), so we guard it.
+     */
+    suspend fun resolveAssetDownloadUrl(assetUrl: String): String = withContext(Dispatchers.IO) {
+        val noRedirect = OkHttpClient.Builder()
+            .followRedirects(false)
+            .followSslRedirects(false)
+            .connectTimeout(15, TimeUnit.SECONDS)
+            .readTimeout(15, TimeUnit.SECONDS)
+            .build()
+
+        var currentUrl = assetUrl
+        var hops = 0
+
+        while (hops < 5) {
+            val isGitHubHost = currentUrl.contains("://api.github.com") ||
+                               currentUrl.contains("://github.com/")
+
+            val reqBuilder = Request.Builder()
+                .url(currentUrl)
+                .header("Accept", "application/octet-stream")
+                .header("X-GitHub-Api-Version", "2022-11-28")
+                .header("User-Agent", "WebToApp/1.0")
+            if (isGitHubHost) reqBuilder.header("Authorization", "Bearer $pat")
+
+            val location = noRedirect.newCall(reqBuilder.build()).execute().use { resp ->
+                resp.header("Location")
+            } ?: break   // no Location header → we've reached the final URL
+
+            currentUrl = location
+            hops++
+        }
+
+        currentUrl
     }
 
     suspend fun fetchFaviconBytes(domain: String): ByteArray? = withContext(Dispatchers.IO) {

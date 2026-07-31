@@ -2,6 +2,8 @@ import express from 'express';
 import path from 'path';
 import { fileURLToPath } from 'url';
 import { readFileSync, writeFileSync, unlinkSync, existsSync } from 'fs';
+import { request as httpsRequest } from 'node:https';
+import { URL as NodeURL } from 'node:url';
 
 const __dirname = path.dirname(fileURLToPath(import.meta.url));
 const app = express();
@@ -64,6 +66,78 @@ if (SELF_URL) {
   }, PING_INTERVAL_MS);
   console.log(`[keep-alive] Self-ping active — will ping every 14 min to stay awake`);
 }
+
+// ── resolveGitHubRedirects ────────────────────────────────────────────────────
+// Manually follows up to 5 redirect hops. Sends the Bearer token only to
+// *.github.com hosts — never to CDN/S3 (objects.githubusercontent.com), because
+// AWS pre-signed URLs reject extra Authorization headers with 400.
+function resolveGitHubRedirects(startUrl, pat) {
+  return new Promise((resolve, reject) => {
+    let currentUrl = startUrl;
+    let hops = 0;
+
+    function follow(urlStr) {
+      if (hops >= 5) { resolve(currentUrl); return; }
+      let parsedUrl;
+      try { parsedUrl = new NodeURL(urlStr); } catch (e) { return reject(e); }
+
+      const isGitHubHost =
+        parsedUrl.hostname === 'api.github.com' ||
+        parsedUrl.hostname === 'github.com';
+
+      const headers = {
+        'Accept': 'application/octet-stream',
+        'X-GitHub-Api-Version': '2022-11-28',
+        'User-Agent': 'APK-Builder-Web/1.0',
+      };
+      if (isGitHubHost && pat) headers['Authorization'] = `Bearer ${pat}`;
+
+      const req = httpsRequest(
+        {
+          hostname: parsedUrl.hostname,
+          path: parsedUrl.pathname + parsedUrl.search,
+          method: 'GET',
+          headers,
+        },
+        (res) => {
+          const location = res.headers['location'];
+          res.destroy(); // we only need the redirect Location, not the body
+          if (
+            [301, 302, 303, 307, 308].includes(res.statusCode) &&
+            location
+          ) {
+            hops++;
+            currentUrl = location.startsWith('http')
+              ? location
+              : new NodeURL(location, urlStr).toString();
+            follow(currentUrl);
+          } else {
+            resolve(currentUrl); // no more redirects — this is the final URL
+          }
+        }
+      );
+      req.on('error', reject);
+      req.end();
+    }
+
+    follow(startUrl);
+  });
+}
+
+// ── /api/resolve ──────────────────────────────────────────────────────────────
+// Walks the GitHub redirect chain and returns the final (CDN) URL as JSON.
+// The browser can then open that URL directly — no GitHub login required.
+app.get('/api/resolve', async (req, res) => {
+  if (!currentPat) return res.status(401).json({ error: 'No PAT configured.' });
+  const { url } = req.query;
+  if (!url) return res.status(400).json({ error: 'url required' });
+  try {
+    const resolved = await resolveGitHubRedirects(url, currentPat);
+    res.json({ url: resolved });
+  } catch (err) {
+    res.status(500).json({ error: err.message });
+  }
+});
 
 // ── /api/ping — lightweight health check used by self-ping ───────────────────
 app.get('/api/ping', (_req, res) => res.json({ ok: true, ts: Date.now() }));

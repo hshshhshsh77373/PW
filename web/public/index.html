@@ -1269,14 +1269,29 @@ async function fetchRelease() {
     const rel = await ghAPI(`/repos/${S.owner}/${S.repo}/releases/latest`);
     const apk = rel.assets?.find(a => a.name.endsWith('.apk'));
     if (apk) {
-      S.apkUrl     = apk.browser_download_url;
+      // Prefer the API URL (requires auth header) over browser_download_url
+      // (which requires browser GitHub session for private repos).
+      // We resolve the full redirect chain server-side to get the final
+      // pre-signed CDN URL — which anyone can open without GitHub login.
+      const apiUrl = apk.url || apk.browser_download_url;
+      try {
+        const r = await fetch(`/api/resolve?url=${encodeURIComponent(apiUrl)}`);
+        if (r.ok) {
+          const d = await r.json();
+          S.apkUrl = d.url || apk.browser_download_url;
+        } else {
+          S.apkUrl = apk.browser_download_url;
+        }
+      } catch {
+        S.apkUrl = apk.browser_download_url;
+      }
       S.apkSize    = fmtSize(apk.size);
       S.apkVersion = rel.tag_name;
     }
   } catch {}
 }
 
-// Direct link — GitHub release APK URLs are plain downloadable links
+// Direct link — resolved to a credential-free CDN URL server-side
 function getApkDownloadUrl() { return S.apkUrl || ''; }
 
 function renderComplete() {

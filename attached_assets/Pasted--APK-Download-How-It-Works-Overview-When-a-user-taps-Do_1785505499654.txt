@@ -1,0 +1,206 @@
+# APK Download — How It Works
+
+## Overview
+
+When a user taps **Download** on a release asset (APK or any file), the app resolves the full redirect chain server-side — using the stored GitHub token — and hands the browser a **pre-signed, publicly accessible CDN URL**. The browser never touches a GitHub-authenticated endpoint, so it never prompts the user to sign in, even on **private repositories**.
+
+This works identically for:
+- ✅ Public repositories
+- ✅ Private repositories
+- ✅ APK files
+- ✅ Source archives (zip / tar.gz)
+- ✅ Any other release asset binary
+
+---
+
+## The Root Problem (Why Browsers Were Asking for Sign-In)
+
+GitHub exposes two URLs for every release asset:
+
+| Field | Example | What it is |
+|---|---|---|
+| `url` | `https://api.github.com/repos/owner/repo/releases/assets/12345` | GitHub API asset endpoint — requires `Authorization` header |
+| `browser_download_url` | `https://github.com/owner/repo/releases/download/v1.0/app.apk` | Human-facing URL — requires browser GitHub login for private repos |
+
+### Redirect chains differ by file type
+
+**Source archives** (zipball / tarball) — **1 hop**:
+```
+api.github.com/repos/.../zipball/v1.0
+        ↓ 302
+codeload.github.com/owner/repo/legacy.zip/refs/tags/v1.0
+  (no auth required — this URL is publicly accessible)
+```
+
+**APK / binary release assets** — **2 hops**:
+```
+api.github.com/repos/.../releases/assets/12345   ← requires Authorization header
+        ↓ 302
+github.com/releases/download/v1.0/app.apk         ← requires GitHub browser login ❌
+        ↓ 302
+objects.githubusercontent.com/...?X-Amz-Signature=...&X-Amz-Expires=300...
+  (AWS S3 pre-signed URL — publicly accessible, no auth needed) ✅
+```
+
+The old approach followed **only one redirect hop**, then opened `github.com/releases/download/…` in the browser. For private repos that URL requires GitHub login, causing the "sign in" prompt. The fix is to keep following redirects until there are no more — landing on the final S3/CDN URL that anyone can open.
+
+---
+
+## The Fix — Multi-Hop Redirect Resolution
+
+### `getReleaseAssetDownloadUrl` in `GitHubRepository.kt`
+
+```kotlin
+suspend fun getReleaseAssetDownloadUrl(assetUrl: String): String = withContext(Dispatchers.IO) {
+    val token = accountManager.activeToken()
+
+    // A clean OkHttp client with redirects disabled — we follow them manually
+    // so we can control exactly which headers each hop receives.
+    val noRedirectClient = OkHttpClient.Builder()
+        .followRedirects(false)
+        .followSslRedirects(false)
+        .build()
+
+    var currentUrl = assetUrl
+    var hops = 0
+
+    while (hops < 5) {
+        // CRITICAL: only send the auth token to GitHub-owned hosts.
+        // The final CDN URL (objects.githubusercontent.com) already has a
+        // signed query string — sending an Authorization header there
+        // causes AWS to reject the request with a 400 Bad Request.
+        val isGitHubHost = currentUrl.contains("://api.github.com") ||
+                           currentUrl.contains("://github.com/")
+
+        val request = Request.Builder()
+            .url(currentUrl)
+            .header("Accept", "application/octet-stream")
+            .header("X-GitHub-Api-Version", "2022-11-28")
+            .header("User-Agent", "GitHubControl-Android")
+            .apply {
+                if (!token.isNullOrBlank() && isGitHubHost)
+                    header("Authorization", "Bearer $token")
+            }
+            .build()
+
+        val location = noRedirectClient.newCall(request).execute().use { resp ->
+            resp.header("Location")   // null when no more redirects
+        } ?: break
+
+        currentUrl = location
+        hops++
+    }
+
+    currentUrl   // The final, publicly-accessible CDN URL
+}
+```
+
+### What each hop does
+
+| Hop | URL | Auth sent? | Response |
+|-----|-----|-----------|----------|
+| 0 | `api.github.com/repos/.../releases/assets/12345` | ✅ Yes — `Bearer <token>` | `302 → github.com/releases/download/…` |
+| 1 | `github.com/releases/download/v1.0/app.apk` | ✅ Yes — `Bearer <token>` | `302 → objects.githubusercontent.com/…?X-Amz-…` |
+| 2 | `objects.githubusercontent.com/…?X-Amz-Signature=…` | ❌ No — CDN host | No `Location` header → loop exits |
+
+**Result:** `currentUrl` = `https://objects.githubusercontent.com/github-production-release-asset-…?X-Amz-Algorithm=…&X-Amz-Expires=300&X-Amz-Signature=…`
+
+This URL is a **time-limited (≈5 min) AWS pre-signed URL**. It is fully public — no cookies, no GitHub session, no headers needed to download it.
+
+---
+
+## End-to-End Flow in the App
+
+```
+User taps "Download" on an asset card
+        │
+        ▼
+ReleasesScreen — AssetRow
+  val downloadTarget = asset.url ?: asset.browserDownloadUrl
+  onDownload(downloadTarget)          // passes the API URL (preferred)
+        │
+        ▼
+ReleasesViewModel.downloadAsset(url)
+  viewModelScope.launch {
+      _state = state.copy(assetDownloading = true)
+      val resolved = repo.getReleaseAssetDownloadUrl(url)   // walks redirect chain
+      _state = state.copy(resolvedDownloadUrl = resolved)
+  }
+        │
+        ▼
+ReleasesScreen observes resolvedDownloadUrl
+  ShareUtils.openInBrowser(ctx, resolvedDownloadUrl)       // opens the CDN URL
+  vm.clearResolvedDownloadUrl()
+        │
+        ▼
+Browser / download manager receives:
+  https://objects.githubusercontent.com/...?X-Amz-Signature=...
+  → Downloads directly, no GitHub login required
+```
+
+---
+
+## Why `asset.url` Is Preferred Over `browser_download_url`
+
+```kotlin
+// In AssetRow (ReleasesScreen.kt)
+val downloadTarget = asset.url ?: asset.browserDownloadUrl
+```
+
+| URL type | Private repo without fix | Private repo with fix |
+|---|---|---|
+| `browser_download_url` | ❌ Browser prompts GitHub login | ❌ Still prompts login (no auth header possible in browser) |
+| `asset.url` (API URL) | ❌ Browser needs `Authorization` header | ✅ App resolves it → CDN URL → browser opens fine |
+
+The `browser_download_url` is useless for private repo assets because a browser cannot send a `Bearer` token. The API URL goes through our redirect resolver, which can — and does — carry the token to GitHub, then strips it before handing the final URL to the browser.
+
+---
+
+## Auth Header Safety — Why We Guard the CDN Host
+
+AWS S3 pre-signed URLs are cryptographically signed with specific allowed headers. If you add an extra `Authorization: Bearer …` header to a pre-signed S3 request, AWS treats it as an unsigned extra credential and returns:
+
+```
+400 Bad Request — Only one auth mechanism allowed
+```
+
+This is why `isGitHubHost` must be `false` for `objects.githubusercontent.com`:
+
+```kotlin
+val isGitHubHost = currentUrl.contains("://api.github.com") ||
+                   currentUrl.contains("://github.com/")
+// objects.githubusercontent.com → false → no Authorization header sent ✅
+```
+
+---
+
+## Artifacts Download (Same Mechanism)
+
+GitHub Actions artifact downloads use an identical pattern via `getArtifactDownloadUrl`:
+
+```kotlin
+// artifacts redirect in one hop: api.github.com → actions S3 URL
+suspend fun getArtifactDownloadUrl(archiveDownloadUrl: String): String =
+    withContext(Dispatchers.IO) {
+        val noRedirectClient = client.rawClient.newBuilder()
+            .followRedirects(false).followSslRedirects(false).build()
+        val request = Request.Builder().url(archiveDownloadUrl).build()
+        noRedirectClient.newCall(request).execute().use { resp ->
+            resp.header("Location") ?: archiveDownloadUrl
+        }
+    }
+```
+
+The app's interceptors already attach the token on the outgoing request (it uses `rawClient` which includes auth interceptors), and the returned `Location` is an S3 pre-signed URL opened directly in the browser.
+
+---
+
+## Summary
+
+| Concern | Solution |
+|---|---|
+| APK required GitHub login | Walk the full 2-hop redirect chain, not just 1 hop |
+| Private repo assets inaccessible | Use `asset.url` (API URL) + token on GitHub hops to reach the CDN URL |
+| Browser can't carry Authorization header | App pre-resolves to a credential-free CDN URL before opening the browser |
+| CDN rejects extra auth headers | Auth header is only sent to `*.github.com` hosts, never to CDN/S3 |
+| Token exposure | Token never appears in the URL; CDN URL is time-limited (~5 min) and carries no credentials |

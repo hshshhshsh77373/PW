@@ -64,5 +64,6 @@ data class Release(
 data class ReleaseAsset(
     val name: String,
     val browserDownloadUrl: String,
-    val size: Long
+    val size: Long,
+    val apiUrl: String = ""   // api.github.com asset URL — used for auth-aware redirect resolution
 )
