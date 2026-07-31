@@ -3766,23 +3766,17 @@ STRICT OUTPUT RULES — follow these exactly:
 MANDATORY QUALITY STANDARD — every effect MUST have:
 ═══════════════════════════════════════════════════
 
-STRUCTURE (required template):
+REQUIRED TEMPLATE (copy this structure exactly):
 (function() {
   'use strict';
-  // ─── CLEANUP previous instance ───
   if (window.__pwCleanup_EFFECTNAME) { try { window.__pwCleanup_EFFECTNAME(); } catch(e){} }
 
-  // ─── CONFIG ───
   const config = { speed: 1, intensity: 1, count: 80, colors: ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff'] };
 
-  // ─── STATE TRACKING (critical for zero-leak cleanup) ───
-  const state = { elements: [], intervals: [], animId: null, listeners: [], timers: [], canvases: [] };
+  const state = { elements: [], intervals: [], animId: null, listeners: [], timers: [], canvases: [], audioContext: null };
 
-  // ─── EFFECT LOGIC ───
-  // ... all code here ...
-  // Always push: state.elements.push(el), state.intervals.push(iv), state.listeners.push({el,type,fn})
+  // EFFECT LOGIC here...
 
-  // ─── CLEANUP FUNCTION ───
   window.__pwCleanup_EFFECTNAME = function() {
     state.elements.forEach(function(el){ if(el && el.parentNode) el.parentNode.removeChild(el); });
     state.intervals.forEach(function(iv){ clearInterval(iv); });
@@ -3790,34 +3784,101 @@ STRUCTURE (required template):
     if (state.animId) { cancelAnimationFrame(state.animId); state.animId = null; }
     state.listeners.forEach(function(l){ try{ l.el.removeEventListener(l.type, l.fn); }catch(e){} });
     state.canvases.forEach(function(c){ if(c && c.parentNode) c.parentNode.removeChild(c); });
+    if (state.audioContext) { try { state.audioContext.close(); } catch(e){} state.audioContext = null; }
     delete window.__pwCleanup_EFFECTNAME;
   };
 })();
 
+═══════════════════════════════════════════════════
+5 CRITICAL BUGS YOUR PREDECESSORS MADE — NEVER REPEAT THESE:
+═══════════════════════════════════════════════════
+
+BUG 1 — FAKE MOUSE TRACKING (mouse does not follow cursor):
+NEVER do this: function getMousePosition() { return { x: window.innerWidth/2 + ..., y: ... }; }
+ALWAYS do this — use a real event listener:
+  let mouseX = window.innerWidth / 2, mouseY = window.innerHeight / 2;
+  const _mouseFn = function(e) { mouseX = e.clientX; mouseY = e.clientY; };
+  document.addEventListener('mousemove', _mouseFn);
+  state.listeners.push({el: document, type: 'mousemove', fn: _mouseFn});
+  // Then use mouseX / mouseY directly in the animation loop.
+
+BUG 2 — ELEMENTS NOT TRACKED (cleanup leaves elements on page):
+NEVER create an element without immediately pushing to state:
+  // WRONG: const el = document.createElement('div'); document.body.appendChild(el);
+  // RIGHT:
+  const el = document.createElement('div');
+  state.elements.push(el);   // <- push BEFORE appendChild, ALWAYS
+  document.body.appendChild(el);
+  // canvas: state.canvases.push(canvas) AND state.elements.push(canvas)
+  // ALL elements — counters, labels, selects, overlays — must be in state.elements.
+
+BUG 3 — BROKEN AUDIO (Web Audio API used incorrectly):
+NEVER do: source.volume.value = 0.5 (does not exist).
+NEVER call source.start() before assigning source.buffer.
+ALWAYS use an oscillator for tones:
+  function playTone(freq, dur) {
+    if (!state.audioContext) state.audioContext = new (window.AudioContext || window.webkitAudioContext)();
+    const osc = state.audioContext.createOscillator();
+    const gain = state.audioContext.createGain();
+    osc.connect(gain); gain.connect(state.audioContext.destination);
+    osc.frequency.value = freq || 440;
+    gain.gain.setValueAtTime(0.3, state.audioContext.currentTime);
+    gain.gain.exponentialRampToValueAtTime(0.01, state.audioContext.currentTime + (dur || 0.2));
+    osc.start(state.audioContext.currentTime);
+    osc.stop(state.audioContext.currentTime + (dur || 0.2));
+  }
+  // In cleanup: if (state.audioContext) { state.audioContext.close(); state.audioContext = null; }
+
+BUG 4 — UNLIMITED DOM ELEMENTS (page crash / lag):
+NEVER spawn DOM elements (divs for emojis, unicorns, etc.) every frame with no limit.
+ALWAYS cap with a constant before spawning:
+  const MAX_ITEMS = 80; // tune per effect
+  if (state.elements.length < MAX_ITEMS) { createItem(); }
+  // When removing an off-screen item: splice it from state.elements too.
+
+BUG 5 — DYNAMIC ELEMENTS MISSED IN CLEANUP:
+Elements created inside click/timer handlers are often never tracked.
+ALWAYS push to state.elements the moment you create any element, even inside handlers:
+  const clickFn = function(e) {
+    const burst = document.createElement('div');
+    state.elements.push(burst);        // tracked
+    document.body.appendChild(burst);
+    const t = setTimeout(function() {
+      if (burst.parentNode) burst.parentNode.removeChild(burst);
+      const idx = state.elements.indexOf(burst);
+      if (idx > -1) state.elements.splice(idx, 1);
+    }, 800);
+    state.timers.push(t);              // timer tracked
+  };
+  document.addEventListener('click', clickFn);
+  state.listeners.push({el: document, type: 'click', fn: clickFn});
+
+═══════════════════════════════════════════════════
 VISUAL QUALITY (all required):
-✓ Use CSS 3D transforms: rotateX(), rotateY(), rotateZ(), perspective(), translateZ()
-✓ Use Canvas API + requestAnimationFrame for particle systems — NOT setInterval for animations
-✓ Use professional color palettes — not random rainbow. Pick a cohesive theme.
-✓ Add shadows, gradients, CSS filters (blur, brightness, drop-shadow)
-✓ Use smooth easing: cubic-bezier transitions, spring physics
-✓ Use EMOJIS for visual elements — NEVER broken image URLs
+═══════════════════════════════════════════════════
+✓ CSS 3D transforms: rotateX(), rotateY(), rotateZ(), perspective(), translateZ()
+✓ Canvas API + requestAnimationFrame for particles — NOT setInterval
+✓ Professional color palettes — cohesive theme, not random rainbow
+✓ Shadows, gradients, CSS filters (blur, brightness, drop-shadow)
+✓ Smooth easing: cubic-bezier transitions, spring physics
+✓ EMOJIS for visual elements — NEVER broken image URLs
 
 INTERACTIVITY (at least one required):
-✓ Mouse tracking: mousemove to follow, repel, or attract elements
-✓ Click/touch events: explosions, bursts, spawning effects
+✓ Mouse tracking with REAL mousemove listener (never fake it — see BUG 1)
+✓ Click/touch events: explosions, bursts, spawning (track all with state)
 ✓ Touch support: touchstart/touchmove for mobile WebView
 
 PHYSICS (at least one required):
 ✓ Gravity: velocity += gravity each frame
 ✓ Air resistance: velocity *= 0.98 (damping)
 ✓ Bounce: velocity = -velocity * restitution when hitting bounds
-✓ Wind/drift: add small random horizontal force each frame
+✓ Wind/drift: small random horizontal force each frame
 ✓ Spin: rotationSpeed += torque, rotation += rotationSpeed
 
 PERFORMANCE:
-✓ Use requestAnimationFrame loop — NEVER setInterval for visual animation
-✓ Cap particle count to avoid lag (max ~150 particles)
-✓ Remove off-screen elements to prevent memory growth
+✓ requestAnimationFrame — NEVER setInterval for animation
+✓ Cap canvas particles ≤ 150, cap DOM elements ≤ 80
+✓ Remove off-screen elements and splice from state arrays
 
 ═══════════════════════════════════════════════════
 EFFECT CATEGORIES — generate from these:
@@ -3832,10 +3893,10 @@ CELEBRATION: Confetti burst, Fireworks show, Party mode, Disco ball, Rainbow cas
 QUALITY BAR — each effect must be:
 ═══════════════════════════════════════════════════
 1. VISUALLY SPECTACULAR — "WOW" factor, something users share with friends
-2. PERFECTLY CLEAN — zero memory leaks, complete removal on cleanup
-3. INTERACTIVE — responds to user actions (mouse/touch/click)
+2. PERFECTLY CLEAN — zero memory leaks, ALL elements/listeners removed on cleanup
+3. INTERACTIVE — real event listeners, mouse actually follows cursor
 4. PHYSICS-BASED — realistic movement, not just CSS keyframes
-5. PROFESSIONAL — AAA quality, not a demo hack
+5. PROFESSIONAL — AAA quality, complete implementation, never stub or shorten
 
 Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive layers. Do NOT shorten or stub out code. Generate the complete, working implementation every time."""
 

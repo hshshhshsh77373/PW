@@ -1,0 +1,861 @@
+See  its all generated none of it worked please  tell what need to correct my ai ok ```javascript
+(function() {
+  'use strict';
+  // ─── CLEANUP previous instance ───
+  if (window.__pwCleanup_FireParticles) { try { window.__pwCleanup_FireParticles(); } catch(e){} }
+
+  // ─── CONFIG ───
+  const config = {
+    intensity: 1,
+    speed: 1,
+    count: 80,
+    colors: ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff'],
+    followMouse: true,
+  };
+
+  // ─── STATE TRACKING (critical for zero-leak cleanup) ───
+  const state = {
+    elements: [],
+    intervals: [],
+    animId: null,
+    listeners: [],
+    timers: [],
+    canvases: [],
+    particles: [],
+  };
+
+  // ─── EFFECT LOGIC ───
+  const canvas = document.createElement('canvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  state.canvases.push(canvas);
+  document.body.appendChild(canvas);
+
+  class Particle {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      this.vx = Math.random() * config.speed * 2 - config.speed;
+      this.vy = Math.random() * config.speed * 2 - config.speed;
+      this.size = Math.random() * 5 + 2;
+      this.color = config.colors[Math.floor(Math.random() * config.colors.length)];
+      this.gravity = 0.05;
+    }
+
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+      this.vy += this.gravity;
+
+      if (this.y > window.innerHeight) {
+        this.y = window.innerHeight;
+        this.vy = -this.vy * 0.8; // bounce and lose energy
+      }
+    }
+
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = this.color;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(255, 105, 105, 0.5)';
+      ctx.fill();
+    }
+  }
+
+  for (let i = 0; i < config.count; i++) {
+    state.particles.push(new Particle(Math.random() * window.innerWidth, Math.random() * window.innerHeight));
+  }
+
+  function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < state.particles.length; i++) {
+      state.particles[i].update();
+      state.particles[i].draw();
+    }
+
+    if (config.followMouse) {
+      const mouse = getMousePosition();
+      for (let i = 0; i < state.particles.length; i++) {
+        const dx = mouse.x - state.particles[i].x;
+        const dy = mouse.y - state.particles[i].y;
+        const distance = Math.sqrt(dx * dx + dy * dy);
+        if (distance < 50) {
+          state.particles[i].vx += dx / 10;
+          state.particles[i].vy += dy / 10;
+        }
+      }
+    }
+
+    state.animId = requestAnimationFrame(animate);
+  }
+
+  function getMousePosition() {
+    const rect = canvas.getBoundingClientRect();
+    const x = (window.innerWidth / 2) + (window.innerWidth / 2 - rect.left);
+    const y = (window.innerHeight / 2) + (window.innerHeight / 2 - rect.top);
+    return { x, y };
+  }
+
+  animate();
+
+  // ─── CLEANUP FUNCTION ───
+  window.__pwCleanup_FireParticles = function() {
+    state.elements.forEach(function(el){ if(el && el.parentNode) el.parentNode.removeChild(el); });
+    state.intervals.forEach(function(iv){ clearInterval(iv); });
+    state.timers.forEach(function(t){ clearTimeout(t); });
+    if (state.animId) { cancelAnimationFrame(state.animId); state.animId = null; }
+    state.listeners.forEach(function(l){ try{ l.el.removeEventListener(l.type, l.fn); }catch(e){} });
+    state.canvases.forEach(function(c){ if(c && c.parentNode) c.parentNode.removeChild(c); });
+    delete window.__pwCleanup_FireParticles;
+  };
+
+  // To disable: window.__pwCleanup_FireParticles && window.__pwCleanup_FireParticles()
+})();
+```     
+
+```javascript
+(function() {
+  'use strict';
+  // ─── CLEANUP previous instance ───
+  if (window.__pwCleanup_GalaxySpiral) { try { window.__pwCleanup_GalaxySpiral(); } catch(e){} }
+
+  // ─── CONFIG ───
+  const config = {
+    count: 100,
+    colorPalettes: [
+      { name: 'Galaxy', colors: ['#3498db', '#2ecc71', '#1abc9c', '#9b59b6'] },
+      { name: 'Aurora', colors: ['#ff6b6b', '#ffd93d', '#6bcb77', '#4d96ff'] },
+      { name: 'Nebula', colors: ['#ff69b4', '#ffff00', '#00ff00', '#0000ff'] },
+    ],
+    selectedPalette: 0,
+    trailLength: 10,
+    glowIntensity: 0.5,
+  };
+
+  // ─── STATE TRACKING (critical for zero-leak cleanup) ───
+  const state = {
+    elements: [],
+    intervals: [],
+    animId: null,
+    listeners: [],
+    timers: [],
+    canvases: [],
+    particles: [],
+    particleCount: 0,
+  };
+
+  // ─── EFFECT LOGIC ───
+  const canvas = document.createElement('canvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  state.canvases.push(canvas);
+  document.body.appendChild(canvas);
+
+  const counter = document.createElement('div');
+  counter.style.position = 'absolute';
+  counter.style.top = '10px';
+  counter.style.left = '10px';
+  counter.style.fontFamily = 'monospace';
+  counter.style.fontSize = '24px';
+  counter.style.color = '#fff';
+  counter.textContent = 'Particles: 0';
+  state.elements.push(counter);
+  document.body.appendChild(counter);
+
+  const paletteSelect = document.createElement('select');
+  paletteSelect.style.position = 'absolute';
+  paletteSelect.style.top = '10px';
+  paletteSelect.style.right = '10px';
+  paletteSelect.style.fontFamily = 'monospace';
+  paletteSelect.style.fontSize = '24px';
+  config.colorPalettes.forEach((palette, index) => {
+    const option = document.createElement('option');
+    option.value = index;
+    option.textContent = palette.name;
+    if (index === config.selectedPalette) {
+      option.selected = true;
+    }
+    paletteSelect.appendChild(option);
+  });
+  state.elements.push(paletteSelect);
+  document.body.appendChild(paletteSelect);
+
+  paletteSelect.addEventListener('change', (e) => {
+    config.selectedPalette = parseInt(e.target.value);
+  });
+
+  class Particle {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      this.vx = Math.random() * 2 - 1;
+      this.vy = Math.random() * 2 - 1;
+      this.size = Math.random() * 2 + 1;
+      this.color = config.colorPalettes[config.selectedPalette].colors[Math.floor(Math.random() * config.colorPalettes[config.selectedPalette].colors.length)];
+      this.trail = [];
+    }
+
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+
+      if (this.x < 0 || this.x > window.innerWidth) {
+        this.vx = -this.vx;
+      }
+      if (this.y < 0 || this.y > window.innerHeight) {
+        this.vy = -this.vy;
+      }
+
+      this.trail.push({ x: this.x, y: this.y });
+      if (this.trail.length > config.trailLength) {
+        this.trail.shift();
+      }
+    }
+
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = this.color;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.5)';
+      ctx.fill();
+
+      for (let i = 0; i < this.trail.length; i++) {
+        ctx.beginPath();
+        ctx.arc(this.trail[i].x, this.trail[i].y, this.size / 2, 0, Math.PI * 2);
+        ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+        ctx.fill();
+      }
+    }
+  }
+
+  for (let i = 0; i < config.count; i++) {
+    state.particles.push(new Particle(Math.random() * window.innerWidth, Math.random() * window.innerHeight));
+    state.particleCount++;
+  }
+
+  canvas.addEventListener('click', (e) => {
+    state.particles.push(new Particle(e.clientX, e.clientY));
+    state.particleCount++;
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    for (let i = 0; i < state.particles.length; i++) {
+      const dx = e.clientX - state.particles[i].x;
+      const dy = e.clientY - state.particles[i].y;
+      const distance = Math.sqrt(dx * dx + dy * dy);
+      if (distance < 100) {
+        state.particles[i].vx += dx / 100;
+        state.particles[i].vy += dy / 100;
+      }
+    }
+  });
+
+  function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);
+    for (let i = 0; i < state.particles.length; i++) {
+      state.particles[i].update();
+      state.particles[i].draw();
+    }
+
+    counter.textContent = `Particles: ${state.particleCount}`;
+    state.animId = requestAnimationFrame(animate);
+  }
+
+  animate();
+
+  // ─── CLEANUP FUNCTION ───
+  window.__pwCleanup_GalaxySpiral = function() {
+    state.elements.forEach(function(el){ if(el && el.parentNode) el.parentNode.removeChild(el); });
+    state.intervals.forEach(function(iv){ clearInterval(iv); });
+    state.timers.forEach(function(t){ clearTimeout(t); });
+    if (state.animId) { cancelAnimationFrame(state.animId); state.animId = null; }
+    state.listeners.forEach(function(l){ try{ l.el.removeEventListener(l.type, l.fn); }catch(e){} });
+    state.canvases.forEach(function(c){ if(c && c.parentNode) c.parentNode.removeChild(c); });
+    delete window.__pwCleanup_GalaxySpiral;
+  };
+
+  // To disable: window.__pwCleanup_GalaxySpiral && window.__pwCleanup_GalaxySpiral()
+})();
+```
+
+```ai-feature
+{
+  "id": "galaxy_spiral",
+  "name": "3D Galaxy Spiral",
+  "icon": "🌌",
+  "description": "A stunning 3D galaxy spiral effect with interactive particles and customizable color palettes.",
+  "enableJs": "galaxy_spiral.js",
+  "disableJs": "window.__pwCleanup_GalaxySpiral && window.__pwCleanup_GalaxySpiral()"
+}
+```
+
+```javascript
+(function() {
+  'use strict';
+  // ─── CLEANUP previous instance ───
+  if (window.__pwCleanup_MagicPortal) { try { window.__pwCleanup_MagicPortal(); } catch(e){} }
+
+  // ─── CONFIG ───
+  const config = {
+    size: 200,
+    speed: 2,
+    color: 'fire',
+    styles: [
+      { name: 'Fire', color: '#ff6b6b', sound: 'fire' },
+      { name: 'Water', color: '#4d96ff', sound: 'water' },
+      { name: 'Space', color: '#2ecc71', sound: 'space' },
+      { name: 'Nature', color: '#1abc9c', sound: 'nature' },
+    ],
+    soundVolume: 0.5,
+  };
+
+  // ─── STATE TRACKING (critical for zero-leak cleanup) ───
+  const state = {
+    elements: [],
+    intervals: [],
+    animId: null,
+    listeners: [],
+    timers: [],
+    canvases: [],
+    particles: [],
+    portal: null,
+    audioContext: null,
+    soundSources: [],
+  };
+
+  // ─── EFFECT LOGIC ───
+  const canvas = document.createElement('canvas');
+  canvas.width = window.innerWidth;
+  canvas.height = window.innerHeight;
+  const ctx = canvas.getContext('2d');
+  state.canvases.push(canvas);
+  document.body.appendChild(canvas);
+
+  class Particle {
+    constructor(x, y) {
+      this.x = x;
+      this.y = y;
+      this.vx = Math.random() * config.speed * 2 - config.speed;
+      this.vy = Math.random() * config.speed * 2 - config.speed;
+      this.size = Math.random() * 5 + 2;
+      this.color = config.styles.find(style => style.name === config.color).color;
+    }
+
+    update() {
+      this.x += this.vx;
+      this.y += this.vy;
+
+      if (this.x < 0 || this.x > window.innerWidth) {
+        this.vx = -this.vx;
+      }
+      if (this.y < 0 || this.y > window.innerHeight) {
+        this.vy = -this.vy;
+      }
+    }
+
+    draw() {
+      ctx.beginPath();
+      ctx.arc(this.x, this.y, this.size, 0, Math.PI * 2);
+      ctx.fillStyle = this.color;
+      ctx.shadowBlur = 10;
+      ctx.shadowColor = 'rgba(255, 255, 255, 0.5)';
+      ctx.fill();
+    }
+  }
+
+  state.audioContext = new AudioContext();
+  state.soundSources = [];
+
+  function createPortal() {
+    state.portal = {
+      x: window.innerWidth / 2,
+      y: window.innerHeight / 2,
+      radius: config.size / 2,
+      angle: 0,
+    };
+
+    function animatePortal() {
+      state.portal.angle += 0.01;
+      ctx.clearRect(0, 0, canvas.width, canvas.height);
+      ctx.beginPath();
+      ctx.arc(state.portal.x, state.portal.y, state.portal.radius, 0, Math.PI * 2);
+      ctx.lineWidth = 10;
+      ctx.strokeStyle = config.styles.find(style => style.name === config.color).color;
+      ctx.stroke();
+
+      ctx.save();
+      ctx.translate(state.portal.x, state.portal.y);
+      ctx.rotate(state.portal.angle);
+      ctx.beginPath();
+      ctx.rect(-state.portal.radius / 2, -state.portal.radius / 2, state.portal.radius, state.portal.radius);
+      ctx.fillStyle = 'rgba(255, 255, 255, 0.1)';
+      ctx.fill();
+      ctx.restore();
+
+      for (let i = 0; i < state.particles.length; i++) {
+        state.particles[i].update();
+        state.particles[i].draw();
+      }
+
+      state.animId = requestAnimationFrame(animatePortal);
+    }
+
+    animatePortal();
+  }
+
+  createPortal();
+
+  canvas.addEventListener('click', (e) => {
+    config.color = config.styles[(config.styles.findIndex(style => style.name === config.color) + 1) % config.styles.length].name;
+    state.particles = [];
+    createPortal();
+  });
+
+  canvas.addEventListener('mousemove', (e) => {
+    state.portal.x = e.clientX;
+    state.portal.y = e.clientY;
+  });
+
+  function playSound(sound) {
+    const source = state.audioContext.createBufferSource();
+    source.connect(state.audioContext.destination);
+    source.start();
+    state.soundSources.push(source);
+
+    const buffer = state.audioContext.createBuffer(1, 44100 * 2, 44100);
+    const data = buffer.getChannelData(0);
+
+    for (let i = 0; i < data.length; i++) {
+      data[i] = Math.random() * 2 - 1;
+    }
+
+    source.buffer = buffer;
+    source.volume.value = config.soundVolume;
+
+    source.addEventListener('ended', () => {
+      state.soundSources.splice(state.soundSources.indexOf(source), 1);
+    });
+  }
+
+  playSound('fire');
+
+  // ─── CLEANUP FUNCTION ───
+  window.__pwCleanup_MagicPortal = function() {
+    state.elements.forEach(function(el){ if(el && el.parentNode) el.parentNode.removeChild(el); });
+    state.intervals.forEach(function(iv){ clearInterval(iv); });
+    state.timers.forEach(function(t){ clearTimeout(t); });
+    if (state.animId) { cancelAnimationFrame(state.animId); state.animId = null; }
+    state.listeners.forEach(function(l){ try{ l.el.removeEventListener(l.type, l.fn); }catch(e){} });
+    state.canvases.forEach(function(c){ if(c && c.parentNode) c.parentNode.removeChild(c); });
+    state.audioContext.close();
+    delete window.__pwCleanup_MagicPortal;
+  };
+
+  // To disable: window.__pwCleanup_MagicPortal && window.__pwCleanup_MagicPortal()
+})();
+```
+
+```ai-feature
+{
+  "id": "magic_portal",
+  "name": "Magic Portal",
+  "icon": "⚡️",
+  "description": "A mesmerizing magic portal effect with interactive particles, sound effects, and customizable styles.",
+  "enableJs": "magic_portal.js",
+  "disableJs": "window.__pwCleanup_MagicPortal && window.__pwCleanup_MagicPortal()"
+}
+```
+
+```javascript
+(function() {
+  'use strict';
+  // ─── CLEANUP previous instance ───
+  if (window.__pwCleanup_UNICORNINVASION) { try { window.__pwCleanup_UNICORNINVASION(); } catch(e){} }
+
+  // ─── CONFIG ───
+  const config = { 
+    speed: 1, 
+    intensity: 1, 
+    count: 80, 
+    colors: ['#ff6b6b','#ffd93d','#6bcb77','#4d96ff'],
+    unicornSizeRange: [20, 100],
+    unicornSpeedRange: [0.5, 2]
+  };
+
+  // ─── STATE TRACKING (critical for zero-leak cleanup) ───
+  const state = { 
+    elements: [], 
+    intervals: [], 
+    animId: null, 
+    listeners: [], 
+    timers: [], 
+    canvases: [], 
+    unicorns: [], 
+    sparkleParticles: [], 
+    unicornCount: 0,
+    sparkleCanvas: null
+  };
+
+  // ─── EFFECT LOGIC ───
+  const body = document.body;
+  state.sparkleCanvas = document.createElement('canvas');
+  state.sparkleCanvas.style.position = 'fixed';
+  state.sparkleCanvas.style.top = '0px';
+  state.sparkleCanvas.style.left = '0px';
+  state.sparkleCanvas.style.width = '100%';
+  state.sparkleCanvas.style.height = '100%';
+  state.sparkleCanvas.style.pointerEvents = 'none';
+  state.sparkleCanvas.style.zIndex = '1000';
+  body.appendChild(state.sparkleCanvas);
+  state.canvases.push(state.sparkleCanvas);
+  const sparkleCtx = state.sparkleCanvas.getContext('2d');
+
+  function createUnicorn() {
+    const unicorn = document.createElement('div');
+    unicorn.style.position = 'fixed';
+    unicorn.style.top = '0px';
+    unicorn.style.left = (Math.random() * window.innerWidth) + 'px';
+    unicorn.style.transform = 'rotate(' + (Math.random() * 360) + 'deg)';
+    unicorn.style.transformStyle = 'preserve-3d';
+    unicorn.style.perspective = '1000px';
+    unicorn.style.fontSize = (Math.random() * (config.unicornSizeRange[1] - config.unicornSizeRange[0]) + config.unicornSizeRange[0]) + 'px';
+    unicorn.style.color = config.colors[Math.floor(Math.random() * config.colors.length)];
+    unicorn.style.textShadow = '0px 0px 10px rgba(255, 255, 255, 0.5)';
+    unicorn.innerHTML = '🦄';
+    unicorn.style.transition = 'all 0.5s cubic-bezier(0.215, 0.61, 0.355, 1)';
+    state.unicorns.push(unicorn);
+    state.elements.push(unicorn);
+    body.appendChild(unicorn);
+    state.unicornCount++;
+    updateUnicornCount();
+  }
+
+  function updateUnicorn() {
+    state.unicorns.forEach(function(unicorn, index) {
+      unicorn.style.top = (unicorn.offsetTop + (Math.random() * (config.unicornSpeedRange[1] - config.unicornSpeedRange[0]) + config.unicornSpeedRange[0])) + 'px';
+      if (unicorn.offsetTop > window.innerHeight) {
+        body.removeChild(unicorn);
+        state.unicorns.splice(index, 1);
+        state.elements.splice(state.elements.indexOf(unicorn), 1);
+        state.unicornCount--;
+        updateUnicornCount();
+      }
+    });
+  }
+
+  function updateUnicornCount() {
+    const counter = document.getElementById('unicorn-counter');
+    if (!counter) {
+      const counterDiv = document.createElement('div');
+      counterDiv.id = 'unicorn-counter';
+      counterDiv.style.position = 'fixed';
+      counterDiv.style.top = '10px';
+      counterDiv.style.left = '10px';
+      counterDiv.style.fontSize = '24px';
+      counterDiv.style.color = '#fff';
+      counterDiv.style.textShadow = '0px 0px 10px rgba(255, 255, 255, 0.5)';
+      counterDiv.innerHTML = 'Unicorns: ' + state.unicornCount;
+      body.appendChild(counterDiv);
+      state.elements.push(counterDiv);
+    } else {
+      counter.innerHTML = 'Unicorns: ' + state.unicornCount;
+    }
+  }
+
+  function createSparkle() {
+    const sparkle = {};
+    sparkle.x = Math.random() * window.innerWidth;
+    sparkle.y = Math.random() * window.innerHeight;
+    sparkle.size = Math.random() * 5;
+    sparkle.speedX = Math.random() * 2 - 1;
+    sparkle.speedY = Math.random() * 2 - 1;
+    state.sparkleParticles.push(sparkle);
+  }
+
+  function updateSparkle() {
+    sparkleCtx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    state.sparkleParticles.forEach(function(sparkle, index) {
+      sparkle.x += sparkle.speedX;
+      sparkle.y += sparkle.speedY;
+      sparkleCtx.beginPath();
+      sparkleCtx.arc(sparkle.x, sparkle.y, sparkle.size, 0, Math.PI * 2);
+      sparkleCtx.fillStyle = 'rgba(255, 255, 255, 0.5)';
+      sparkleCtx.fill();
+      if (sparkle.x < 0 || sparkle.x > window.innerWidth || sparkle.y < 0 || sparkle.y > window.innerHeight) {
+        state.sparkleParticles.splice(index, 1);
+      }
+    });
+  }
+
+  function createUnicornExplosion(event) {
+    const explosion = document.createElement('div');
+    explosion.style.position = 'fixed';
+    explosion.style.top = (event.clientY - 50) + 'px';
+    explosion.style.left = (event.clientX - 50) + 'px';
+    explosion.style.width = '100px';
+    explosion.style.height = '100px';
+    explosion.style.borderRadius = '50%';
+    explosion.style.background = '-webkit-radial-gradient(center, ellipse cover, rgba(255, 255, 255, 0.5), rgba(255, 255, 255, 0))';
+    explosion.style.boxShadow = '0px 0px 10px rgba(255, 255, 255, 0.5)';
+    explosion.style.pointerEvents = 'none';
+    state.elements.push(explosion);
+    body.appendChild(explosion);
+    setTimeout(function() {
+      body.removeChild(explosion);
+      state.elements.splice(state.elements.indexOf(explosion), 1);
+    }, 1000);
+    const speechBubble = document.createElement('div');
+    speechBubble.style.position = 'fixed';
+    speechBubble.style.top = (event.clientY - 70) + 'px';
+    speechBubble.style.left = (event.clientX - 50) + 'px';
+    speechBubble.style.fontSize = '24px';
+    speechBubble.style.color = '#fff';
+    speechBubble.style.textShadow = '0px 0px 10px rgba(255, 255, 255, 0.5)';
+    speechBubble.innerHTML = 'NEIGH! 🦄';
+    state.elements.push(speechBubble);
+    body.appendChild(speechBubble);
+    setTimeout(function() {
+      body.removeChild(speechBubble);
+      state.elements.splice(state.elements.indexOf(speechBubble), 1);
+    }, 2000);
+  }
+
+  // ─── EVENT LISTENERS ───
+  state.listeners.push({el: document, type: 'click', fn: createUnicornExplosion});
+  document.addEventListener('click', createUnicornExplosion);
+
+  // ─── ANIMATION LOOP ───
+  function animate() {
+    state.animId = requestAnimationFrame(animate);
+    updateUnicorn();
+    updateSparkle();
+    if (Math.random() < 0.1) {
+      createUnicorn();
+    }
+    if (Math.random() < 0.05) {
+      createSparkle();
+    }
+  }
+  animate();
+
+  // ─── CLEANUP FUNCTION ───
+  window.__pwCleanup_UNICORNINVASION = function() {
+    state.elements.forEach(function(el){ if(el && el.parentNode) el.parentNode.removeChild(el); });
+    state.intervals.forEach(function(iv){ clearInterval(iv); });
+    state.timers.forEach(function(t){ clearTimeout(t); });
+    if (state.animId) { cancelAnimationFrame(state.animId); state.animId = null; }
+    state.listeners.forEach(function(l){ try{ l.el.removeEventListener(l.type, l.fn); }catch(e){} });
+    state.canvases.forEach(function(c){ if(c && c.parentNode) c.parentNode.removeChild(c); });
+    delete window.__pwCleanup_UNICORNINVASION;
+  };
+  // To disable: window.__pwCleanup_UNICORNINVASION && window.__pwCleanup_UNICORNINVASION()
+})();
+```
+
+
+```javascript
+(function() {
+  'use strict';
+  // ─── CLEANUP previous instance ───
+  if (window.__pwCleanup_HACKER_TERMINAL) { try { window.__pwCleanup_HACKER_TERMINAL(); } catch(e){} }
+
+  // ─── CONFIG ───
+  const config = { 
+    speed: 2, 
+    density: 0.1, 
+    colors: ['#0f0', '#00f', '#7f0', '#f00'],
+    characters: 'ABCDEFGHIJKLMNOPQRSTUVWXYZ123456789@#$%',
+    fontSize: 14,
+    glowRadius: 5,
+    hackingProgress: 0
+  };
+
+  // ─── STATE TRACKING (critical for zero-leak cleanup) ───
+  const state = { 
+    elements: [], 
+    intervals: [], 
+    animId: null, 
+    listeners: [], 
+    timers: [], 
+    canvases: [], 
+    codeRain: [], 
+    hackBursts: [], 
+    hackingProgressElement: null,
+    audioContext: null,
+    keyboardInput: ''
+  };
+
+  // ─── EFFECT LOGIC ───
+  const body = document.body;
+  const canvas = document.createElement('canvas');
+  canvas.style.position = 'fixed';
+  canvas.style.top = '0px';
+  canvas.style.left = '0px';
+  canvas.style.width = '100%';
+  canvas.style.height = '100%';
+  canvas.style.pointerEvents = 'none';
+  body.appendChild(canvas);
+  state.canvases.push(canvas);
+  const ctx = canvas.getContext('2d');
+
+  function createCodeRain() {
+    for (let i = 0; i < Math.random() * 100; i++) {
+      const codeRain = {};
+      codeRain.x = Math.random() * window.innerWidth;
+      codeRain.y = -20;
+      codeRain.speed = Math.random() * config.speed + 1;
+      codeRain.character = config.characters[Math.floor(Math.random() * config.characters.length)];
+      codeRain.color = config.colors[Math.floor(Math.random() * config.colors.length)];
+      state.codeRain.push(codeRain);
+    }
+  }
+
+  function updateCodeRain() {
+    state.codeRain.forEach(function(codeRain, index) {
+      codeRain.y += codeRain.speed;
+      if (codeRain.y > window.innerHeight) {
+        state.codeRain.splice(index, 1);
+      }
+    });
+  }
+
+  function drawCodeRain() {
+    ctx.clearRect(0, 0, window.innerWidth, window.innerHeight);
+    state.codeRain.forEach(function(codeRain) {
+      ctx.font = config.fontSize + 'px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = codeRain.color;
+      ctx.shadowColor = codeRain.color;
+      ctx.shadowBlur = config.glowRadius;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.fillText(codeRain.character, codeRain.x, codeRain.y);
+    });
+  }
+
+  function createHackBurst(event) {
+    const hackBurst = {};
+    hackBurst.x = event.clientX;
+    hackBurst.y = event.clientY;
+    hackBurst.speed = Math.random() * 5 + 1;
+    hackBurst.character = config.characters[Math.floor(Math.random() * config.characters.length)];
+    hackBurst.color = config.colors[Math.floor(Math.random() * config.colors.length)];
+    state.hackBursts.push(hackBurst);
+    playBeep();
+  }
+
+  function updateHackBursts() {
+    state.hackBursts.forEach(function(hackBurst, index) {
+      hackBurst.y += hackBurst.speed;
+      if (hackBurst.y > window.innerHeight) {
+        state.hackBursts.splice(index, 1);
+      }
+    });
+  }
+
+  function drawHackBursts() {
+    state.hackBursts.forEach(function(hackBurst) {
+      ctx.font = config.fontSize + 'px monospace';
+      ctx.textAlign = 'left';
+      ctx.textBaseline = 'top';
+      ctx.fillStyle = hackBurst.color;
+      ctx.shadowColor = hackBurst.color;
+      ctx.shadowBlur = config.glowRadius;
+      ctx.shadowOffsetX = 0;
+      ctx.shadowOffsetY = 0;
+      ctx.fillText(hackBurst.character, hackBurst.x, hackBurst.y);
+    });
+  }
+
+  function playBeep() {
+    if (!state.audioContext) {
+      state.audioContext = new AudioContext();
+    }
+    const oscillator = state.audioContext.createOscillator();
+    oscillator.type = 'sine';
+    oscillator.frequency.value = 1000;
+    oscillator.connect(state.audioContext.destination);
+    oscillator.start();
+    oscillator.stop(state.audioContext.currentTime + 0.1);
+  }
+
+  function updateHackingProgress() {
+    config.hackingProgress += 0.1;
+    if (config.hackingProgress > 100) {
+      config.hackingProgress = 0;
+    }
+    if (!state.hackingProgressElement) {
+      state.hackingProgressElement = document.createElement('div');
+      state.hackingProgressElement.style.position = 'fixed';
+      state.hackingProgressElement.style.top = '10px';
+      state.hackingProgressElement.style.left = '10px';
+      state.hackingProgressElement.style.fontSize = '24px';
+      state.hackingProgressElement.style.color = '#fff';
+      state.hackingProgressElement.style.textShadow = '0px 0px 10px rgba(255, 255, 255, 0.5)';
+      body.appendChild(state.hackingProgressElement);
+      state.elements.push(state.hackingProgressElement);
+    }
+    state.hackingProgressElement.innerHTML = 'Hacking... ' + Math.floor(config.hackingProgress) + '%';
+  }
+
+  function handleKeyboardInput(event) {
+    if (event.key === 'Enter') {
+      playBeep();
+      createHackBurst({ clientX: window.innerWidth / 2, clientY: window.innerHeight / 2 });
+    } else if (event.key === 'Backspace') {
+      state.keyboardInput = state.keyboardInput.slice(0, -1);
+    } else {
+      state.keyboardInput += event.key;
+    }
+    if (!state.keyboardInputElement) {
+      state.keyboardInputElement = document.createElement('div');
+      state.keyboardInputElement.style.position = 'fixed';
+      state.keyboardInputElement.style.top = '40px';
+      state.keyboardInputElement.style.left = '10px';
+      state.keyboardInputElement.style.fontSize = '24px';
+      state.keyboardInputElement.style.color = '#fff';
+      state.keyboardInputElement.style.textShadow = '0px 0px 10px rgba(255, 255, 255, 0.5)';
+      body.appendChild(state.keyboardInputElement);
+      state.elements.push(state.keyboardInputElement);
+    }
+    state.keyboardInputElement.innerHTML = state.keyboardInput;
+  }
+
+  // ─── EVENT LISTENERS ───
+  state.listeners.push({el: document, type: 'click', fn: createHackBurst});
+  document.addEventListener('click', createHackBurst);
+  state.listeners.push({el: document, type: 'keydown', fn: handleKeyboardInput});
+  document.addEventListener('keydown', handleKeyboardInput);
+
+  // ─── ANIMATION LOOP ───
+  function animate() {
+    state.animId = requestAnimationFrame(animate);
+    updateCodeRain();
+    updateHackBursts();
+    drawCodeRain();
+    drawHackBursts();
+    updateHackingProgress();
+    if (Math.random() < config.density) {
+      createCodeRain();
+    }
+  }
+  animate();
+
+  // ─── CLEANUP FUNCTION ───
+  window.__pwCleanup_HACKER_TERMINAL = function() {
+    state.elements.forEach(function(el){ if(el && el.parentNode) el.parentNode.removeChild(el); });
+    state.intervals.forEach(function(iv){ clearInterval(iv); });
+    state.timers.forEach(function(t){ clearTimeout(t); });
+    if (state.animId) { cancelAnimationFrame(state.animId); state.animId = null; }
+    state.listeners.forEach(function(l){ try{ l.el.removeEventListener(l.type, l.fn); }catch(e){} });
+    state.canvases.forEach(function(c){ if(c && c.parentNode) c.parentNode.removeChild(c); });
+    delete window.__pwCleanup_HACKER_TERMINAL;
+  };
+  // To disable: window.__pwCleanup_HACKER_TERMINAL && window.__pwCleanup_HACKER_TERMINAL()
+})();
+```
