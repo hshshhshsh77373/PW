@@ -502,11 +502,16 @@ function patchBuildYml(content, domain, appName, branch) {
   content = content.replace(
     /urls\s*=\s*\[[\s\S]*?\]/,
     `urls = [\n` +
+    `              'https://logo.clearbit.com/${domain}?size=256',\n` +
+    `              'https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://${domain}&size=256',\n` +
     `              'https://${domain}/apple-touch-icon.png',\n` +
     `              'https://www.${domain}/apple-touch-icon.png',\n` +
+    `              'https://${domain}/apple-touch-icon-precomposed.png',\n` +
     `              'https://${domain}/favicon-192.png',\n` +
     `              'https://www.${domain}/favicon-192.png',\n` +
+    `              'https://${domain}/favicon-256.png',\n` +
     `              'https://${domain}/logo192.png',\n` +
+    `              'https://icons.duckduckgo.com/ip3/${domain}.ico',\n` +
     `              'https://${domain}/favicon.ico',\n` +
     `              'https://www.${domain}/favicon.ico',\n` +
     `          ]`
