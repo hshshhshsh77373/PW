@@ -92,6 +92,8 @@ class MainActivity : AppCompatActivity() {
     private var statusBarHeight         = 0       // real px height captured from window insets
     private var mobileUserAgent         = ""
     private var forceInAppEnabled       = false   // Forces ALL http/https links to open inside WebView
+    private var adBlockEnabled          = false   // Blocks ads via shouldInterceptRequest
+    private var lockZoomEnabled         = false   // Disables pinch-to-zoom
     private val activeVisualEffects     = mutableSetOf<String>()   // IDs of currently-on visual effects
 
     // ── JS Console ────────────────────────────────────────────────────────────
@@ -127,6 +129,8 @@ class MainActivity : AppCompatActivity() {
         const val PREF_WEBVIEW_BELOW_STATUS   = "webview_below_status_bar"
         const val PREF_FORCE_IN_APP           = "force_in_app"
         const val PREF_VISUAL_EFFECTS         = "visual_effects"
+        const val PREF_AD_BLOCK               = "ad_block_enabled"
+        const val PREF_LOCK_ZOOM              = "lock_zoom_enabled"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -198,6 +202,8 @@ class MainActivity : AppCompatActivity() {
         darkModeEnabled       = prefs.getBoolean(PREF_DARK_MODE, false)
         webViewBelowStatusBar = prefs.getBoolean(PREF_WEBVIEW_BELOW_STATUS, false)
         forceInAppEnabled     = prefs.getBoolean(PREF_FORCE_IN_APP, false)
+        adBlockEnabled        = prefs.getBoolean(PREF_AD_BLOCK, false)
+        lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -449,9 +455,9 @@ class MainActivity : AppCompatActivity() {
             allowContentAccess = true
             loadWithOverviewMode = true
             useWideViewPort   = true
-            builtInZoomControls  = true
+            builtInZoomControls  = !lockZoomEnabled
             displayZoomControls  = false
-            setSupportZoom(true)
+            setSupportZoom(!lockZoomEnabled)
             setSupportMultipleWindows(true)
             javaScriptCanOpenWindowsAutomatically = true
             mediaPlaybackRequiresUserGesture = false
@@ -505,6 +511,106 @@ class MainActivity : AppCompatActivity() {
                         true
                     }
                 }
+            }
+
+            override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
+                if (adBlockEnabled && isAdRequest(request.url.toString(), request.url.host ?: "")) {
+                    return WebResourceResponse("text/plain", "utf-8",
+                        java.io.ByteArrayInputStream(ByteArray(0)))
+                }
+                return super.shouldInterceptRequest(view, request)
+            }
+
+            private fun isAdRequest(url: String, host: String): Boolean {
+                // Block by known ad/tracker domains (same as Brave & AdGuard DNS lists)
+                val adDomains = setOf(
+                    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+                    "adservice.google.com", "adservice.google.co.in",
+                    "pagead2.googlesyndication.com", "tpc.googlesyndication.com",
+                    "partner.googleadservices.com", "ads.google.com",
+                    "googletagmanager.com", "googletagservices.com",
+                    "analytics.google.com", "google-analytics.com", "ssl.google-analytics.com",
+                    "stats.g.doubleclick.net", "cm.g.doubleclick.net",
+                    "adclick.g.doubleclick.net", "ad.doubleclick.net",
+                    // Facebook / Meta ads
+                    "graph.facebook.com", "an.facebook.com", "connect.facebook.net",
+                    "facebook.com/tr", "fbcdn.net",
+                    // Amazon ads
+                    "aax.amazon-adsystem.com", "amazon-adsystem.com", "assoc-amazon.com",
+                    // AppNexus / Xandr
+                    "appnexus.com", "adnxs.com",
+                    // Outbrain / Taboola
+                    "outbrain.com", "taboola.com", "trc.taboola.com",
+                    // Media.net
+                    "media.net", "adservetx.media.net",
+                    // Criteo
+                    "criteo.com", "criteo.net",
+                    // Chartbeat / comScore
+                    "chartbeat.com", "chartbeat.net", "scorecardresearch.com",
+                    // AdColony / Verizon
+                    "adcolony.com", "oath.com",
+                    // Miscellaneous ad networks
+                    "pubmatic.com", "rubiconproject.com", "openx.net", "openx.com",
+                    "adsymptotic.com", "bidswitch.net", "adtech.de",
+                    "ads.yahoo.com", "gemini.yahoo.com", "yimg.com",
+                    "moatads.com", "moat.com", "adsafeprotected.com",
+                    "casalemedia.com", "smartadserver.com", "sovrn.com", "lijit.com",
+                    "tribal-fusion.com", "turn.com", "mathtag.com",
+                    "iponweb.net", "eyereturn.com", "adform.net",
+                    "33across.com", "3lift.com", "triplelift.com",
+                    "sharethrough.com", "indexexchange.com", "inmobi.com",
+                    "mopub.com", "smaato.net", "smaato.com",
+                    "flurry.com", "ad.flurry.com",
+                    "applovin.com", "ironsrc.com",
+                    "vungle.com", "unity3d.com",
+                    "mxpnl.com", "mixpanel.com",
+                    "branch.io", "adjust.com", "appsflyer.com",
+                    "amplitude.com", "segment.io", "segment.com",
+                    "hotjar.com", "mouseflow.com", "fullstory.com",
+                    "crazyegg.com", "kissmetrics.com",
+                    "newrelic.com", "nr-data.net",
+                    "optimizely.com", "omtrdc.net", "demdex.net",
+                    "bluekai.com", "crwdcntrl.net", "everesttech.net",
+                    "advertising.com",
+                    // Popup / interstitial networks
+                    "exoclick.com", "trafficfactory.biz", "adcash.com",
+                    "popads.net", "popcash.net", "propellerads.com",
+                    "adsterra.com", "clickadu.com", "hilltopads.net",
+                    "mgid.com", "revcontent.com",
+                    // Ad-related subdomains catch-all patterns handled below
+                )
+
+                // Exact host match or subdomain match
+                for (domain in adDomains) {
+                    if (host == domain || host.endsWith(".$domain")) return true
+                }
+
+                // Block by URL path patterns (common across any domain)
+                val lurl = url.lowercase()
+                val adPatterns = listOf(
+                    "/ads/", "/ad/", "/adserver/", "/adserve/", "/advert/",
+                    "/banner/", "/banners/", "/adframe/", "/adview/",
+                    "/googlead", "/adsense", "/pagead/",
+                    "?ad=", "&ad=", "?adunit=", "?adtype=",
+                    "/track/", "/tracking/", "/tracker/", "/pixel/",
+                    "/beacon/", "/beacon.", "/log/impression", "/impression?",
+                    "/click?", "/clicktrack", "/adclick",
+                    "/popunder", "/popup", "/interstitial",
+                    "adsbygoogle", "googletag.js", "gpt.js",
+                )
+                for (pattern in adPatterns) {
+                    if (lurl.contains(pattern)) return true
+                }
+
+                // Block subdomains that look like ad servers
+                val adSubdomains = listOf("ads.", "ad.", "adserv.", "banner.", "banners.",
+                    "tracker.", "track.", "pixel.", "beacon.", "stat.", "stats.",
+                    "analytics.", "telemetry.", "metrics.", "counter.")
+                for (sub in adSubdomains) {
+                    if (host.startsWith(sub)) return true
+                }
+
+                return false
             }
 
             private fun showOpenChoiceDialog(view: WebView, url: String) {
@@ -1354,6 +1460,12 @@ class MainActivity : AppCompatActivity() {
             isMinimized = false
         }
 
+        val goHomeHeaderBtn = headerBtn("🏠", C_ACCENT) {
+            val goHomeUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
+            binding.webView.loadUrl(goHomeUrl)
+        }
+        header.addView(goHomeHeaderBtn)
         header.addView(minimizeBtn)
         header.addView(closeBtn)
         card.addView(header)
@@ -2150,6 +2262,26 @@ class MainActivity : AppCompatActivity() {
                 prefs.edit().putBoolean(PREF_PTR, isOn).apply()
                 binding.swipeRefresh.isEnabled = isOn
             })
+            container.addView(div())
+
+            // 4. Lock Zoom
+            container.addView(toggleRow(
+                icon = "🔍", title = "Lock Zoom",
+                sub  = if (lockZoomEnabled) "Pinch-to-zoom is disabled" else "Pinch-to-zoom is enabled",
+                iconColor = cAccent2,
+                checked = lockZoomEnabled
+            ) { isOn ->
+                lockZoomEnabled = isOn
+                prefs.edit().putBoolean(PREF_LOCK_ZOOM, isOn).apply()
+                binding.webView.settings.apply {
+                    setSupportZoom(!isOn)
+                    builtInZoomControls = !isOn
+                }
+                Toast.makeText(this,
+                    if (isOn) "🔍 Zoom locked" else "🔍 Zoom unlocked",
+                    Toast.LENGTH_SHORT).show()
+                binding.root.post { refreshPanelContent() }
+            })
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -2481,6 +2613,24 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this,
                     if (isOn) "🔗 All links will open in-app" else "🔗 In-app lock off",
                     Toast.LENGTH_SHORT).show()
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
+
+            // Ad Blocker
+            container.addView(toggleRow(
+                icon = "🛡", title = "Ad Blocker",
+                sub  = if (adBlockEnabled) "Ads & trackers blocked — Brave-style filtering active"
+                       else "Ads & trackers allowed (toggle to block)",
+                iconColor = if (adBlockEnabled) cSuccess else cAccent2,
+                checked = adBlockEnabled
+            ) { isOn ->
+                adBlockEnabled = isOn
+                prefs.edit().putBoolean(PREF_AD_BLOCK, isOn).apply()
+                Toast.makeText(this,
+                    if (isOn) "🛡 Ad blocker ON — reloading page" else "🛡 Ad blocker OFF — reloading page",
+                    Toast.LENGTH_SHORT).show()
+                binding.webView.reload()
                 binding.root.post { refreshPanelContent() }
             })
             container.addView(div())
