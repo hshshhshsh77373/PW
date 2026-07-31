@@ -1112,12 +1112,11 @@ class MainActivity : AppCompatActivity() {
                     openSettingsPanel(); true
                 } else {
                     volDownMs = now
-                    if (volumeLocked && videoPlayerLocked) {
-                        // Both locks on → Volume Down toggles playback lock on/off
+                    if (volumeLocked) {
+                        // Volume Lock on → Volume Down toggles playback lock on/off
                         videoPlayerLocked = !videoPlayerLocked
                         true
-                    } else if (volumeLocked) true   // consume → volume stays constant
-                    else super.onKeyDown(keyCode, event)
+                    } else super.onKeyDown(keyCode, event)
                 }
             }
             else -> super.onKeyDown(keyCode, event)
