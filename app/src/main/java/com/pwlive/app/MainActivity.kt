@@ -140,6 +140,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_GROQ_API_KEY           = "groq_api_key"
         const val PREF_AI_FEATURES            = "ai_permanent_features"
         const val PREF_AI_FEAT_ACTIVE         = "ai_feat_active"
+        const val PREF_CHAT_TIMESTAMP         = "ai_chat_first_msg_ts"  // 24h auto-clear
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -1709,7 +1710,7 @@ class MainActivity : AppCompatActivity() {
             "display"       to "Display",
             "downloads"     to "Downloads",
             "tools"         to "Tools",
-            "ai"            to "🤖 AI",
+            "ai"            to "AI",
             "videoplayer"   to "VideoPlayer",
             "visualeffects" to "✨ Effects"
         )
@@ -2110,6 +2111,13 @@ class MainActivity : AppCompatActivity() {
         aiStickyContainer = null
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+
+        // ── 24-hour chat auto-clear ────────────────────────────────────────────
+        val chatTs = prefs.getLong(PREF_CHAT_TIMESTAMP, 0L)
+        if (chatTs > 0L && System.currentTimeMillis() - chatTs > 24L * 60 * 60 * 1000) {
+            aiChatHistory.clear()
+            prefs.edit().putLong(PREF_CHAT_TIMESTAMP, 0L).apply()
+        }
         val dp    = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
 
@@ -3247,9 +3255,47 @@ class MainActivity : AppCompatActivity() {
         }
 
         // ═══════════════════════════════════════════════════════════════════════
-        // SECTION: AI (Groq)
+        // SECTION: AI Features — shown in "All" AND the dedicated "AI" tab
+        // (AI Chat is NEVER shown in "All" — only in the "AI" tab)
         // ═══════════════════════════════════════════════════════════════════════
-        if (showSec("ai")) {
+        if (showAll || activeFilterChip == "ai") {
+            val aiFeatsJson = prefs.getString(PREF_AI_FEATURES, "[]") ?: "[]"
+            val aiFeatureListAll = mutableListOf<AiFeature>()
+            try {
+                val arr = org.json.JSONArray(aiFeatsJson)
+                for (i in 0 until arr.length()) {
+                    val o = arr.getJSONObject(i)
+                    aiFeatureListAll.add(AiFeature(o.optString("id","feat_$i"), o.optString("name","Feature ${i+1}"), o.optString("icon","🤖"), o.optString("description",""), o.optString("enableJs",""), o.optString("disableJs","")))
+                }
+            } catch (_: Exception) {}
+            if (aiFeatureListAll.isNotEmpty()) {
+                container.addView(sectionLabel("AI FEATURES"))
+                aiFeatureListAll.forEach { feat ->
+                    val isOn = activeAiFeatures.contains(feat.id)
+                    container.addView(toggleRow(icon = feat.icon, title = feat.name, sub = feat.description.take(60), iconColor = if (isOn) cSuccess else cAccent2, checked = isOn) { wantOn ->
+                        if (wantOn) { activeAiFeatures.add(feat.id); if (feat.enableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.enableJs, null) }
+                        else { activeAiFeatures.remove(feat.id); if (feat.disableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.disableJs, null) }
+                        prefs.edit().putString(PREF_AI_FEAT_ACTIVE, activeAiFeatures.joinToString(",")).apply()
+                        binding.root.post { refreshPanelContent() }
+                    })
+                    container.addView(div())
+                }
+                container.addView(actionRow(icon = "🗑", title = "Clear AI Features", sub = "${aiFeatureListAll.size} feature${if (aiFeatureListAll.size != 1) "s" else ""} stored", iconColor = cDanger, btnLabel = "Clear", btnColor = Color.argb(50,255,107,107), btnTextColor = cDanger) {
+                    AlertDialog.Builder(this).setTitle("Clear All AI Features?").setMessage("Removes all AI-created permanent features.").setPositiveButton("Clear") { _,_ ->
+                        activeAiFeatures.clear()
+                        prefs.edit().putString(PREF_AI_FEAT_ACTIVE,"").putString(PREF_AI_FEATURES,"[]").apply()
+                        Toast.makeText(this,"AI features cleared",Toast.LENGTH_SHORT).show()
+                        binding.root.post { refreshPanelContent() }
+                    }.setNegativeButton("Cancel",null).show()
+                })
+                container.addView(div())
+            }
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: AI Chat — ONLY in the dedicated "AI" tab, NEVER in "All"
+        // ═══════════════════════════════════════════════════════════════════════
+        if (activeFilterChip == "ai") {
             container.addView(sectionLabel("🤖 GROQ AI"))
 
             val apiKey = prefs.getString(PREF_GROQ_API_KEY, "") ?: ""
@@ -3318,40 +3364,6 @@ class MainActivity : AppCompatActivity() {
                 container.addView(setupCard)
 
             } else {
-                // ── AI Permanent Features ─────────────────────────────────────
-                val aiFeatsJson = prefs.getString(PREF_AI_FEATURES, "[]") ?: "[]"
-                val aiFeatureList = mutableListOf<AiFeature>()
-                try {
-                    val arr = org.json.JSONArray(aiFeatsJson)
-                    for (i in 0 until arr.length()) {
-                        val o = arr.getJSONObject(i)
-                        aiFeatureList.add(AiFeature(o.optString("id","feat_$i"), o.optString("name","Feature ${i+1}"), o.optString("icon","🤖"), o.optString("description",""), o.optString("enableJs",""), o.optString("disableJs","")))
-                    }
-                } catch (_: Exception) {}
-
-                if (aiFeatureList.isNotEmpty()) {
-                    container.addView(sectionLabel("AI FEATURES"))
-                    aiFeatureList.forEach { feat ->
-                        val isOn = activeAiFeatures.contains(feat.id)
-                        container.addView(toggleRow(icon = feat.icon, title = feat.name, sub = feat.description.take(60), iconColor = if (isOn) cSuccess else cAccent2, checked = isOn) { wantOn ->
-                            if (wantOn) { activeAiFeatures.add(feat.id); if (feat.enableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.enableJs, null) }
-                            else { activeAiFeatures.remove(feat.id); if (feat.disableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.disableJs, null) }
-                            prefs.edit().putString(PREF_AI_FEAT_ACTIVE, activeAiFeatures.joinToString(",")).apply()
-                            binding.root.post { refreshPanelContent() }
-                        })
-                        container.addView(div())
-                    }
-                    container.addView(actionRow(icon = "🗑", title = "Clear AI Features", sub = "${aiFeatureList.size} feature${if (aiFeatureList.size != 1) "s" else ""} stored", iconColor = cDanger, btnLabel = "Clear", btnColor = Color.argb(50,255,107,107), btnTextColor = cDanger) {
-                        AlertDialog.Builder(this).setTitle("Clear All AI Features?").setMessage("Removes all AI-created permanent features.").setPositiveButton("Clear") { _,_ ->
-                            activeAiFeatures.clear()
-                            prefs.edit().putString(PREF_AI_FEAT_ACTIVE,"").putString(PREF_AI_FEATURES,"[]").apply()
-                            Toast.makeText(this,"AI features cleared",Toast.LENGTH_SHORT).show()
-                            binding.root.post { refreshPanelContent() }
-                        }.setNegativeButton("Cancel",null).show()
-                    })
-                    container.addView(div())
-                }
-
                 // ── Chat header ───────────────────────────────────────────────
                 container.addView(sectionLabel("AI CHAT"))
 
@@ -3520,6 +3532,10 @@ Make all JS idempotent and self-contained. No libraries. No external refs."""
                     chatInput.setText("")
                     try { (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(chatInput.windowToken, 0) } catch (_: Exception) {}
                     val pageUrl = binding.webView.url ?: "unknown"
+                    // Save timestamp on first message for 24h auto-clear
+                    if (aiChatHistory.isEmpty()) {
+                        prefs.edit().putLong(PREF_CHAT_TIMESTAMP, System.currentTimeMillis()).apply()
+                    }
                     aiChatHistory.add("user" to "$userText\n\n[Current page: $pageUrl]")
                     loadingRow.visibility = View.VISIBLE; sendBtn.isEnabled = false
                     val messages = mutableListOf("system" to systemPrompt)
