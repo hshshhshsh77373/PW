@@ -3273,12 +3273,81 @@ class MainActivity : AppCompatActivity() {
                 container.addView(sectionLabel("AI FEATURES"))
                 aiFeatureListAll.forEach { feat ->
                     val isOn = activeAiFeatures.contains(feat.id)
-                    container.addView(toggleRow(icon = feat.icon, title = feat.name, sub = feat.description.take(60), iconColor = if (isOn) cSuccess else cAccent2, checked = isOn) { wantOn ->
-                        if (wantOn) { activeAiFeatures.add(feat.id); if (feat.enableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.enableJs, null) }
-                        else { activeAiFeatures.remove(feat.id); if (feat.disableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.disableJs, null) }
+
+                    // ── Row wrapper: toggle + individual ✕ delete button ──────
+                    val rowWrapper = LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL
+                        gravity = Gravity.CENTER_VERTICAL
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        )
+                    }
+                    val toggleView = toggleRow(
+                        icon = feat.icon, title = feat.name,
+                        sub = feat.description.take(60),
+                        iconColor = if (isOn) cSuccess else cAccent2,
+                        checked = isOn
+                    ) { wantOn ->
+                        if (wantOn) {
+                            activeAiFeatures.add(feat.id)
+                            if (feat.enableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.enableJs, null)
+                        } else {
+                            activeAiFeatures.remove(feat.id)
+                            if (feat.disableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.disableJs, null)
+                        }
                         prefs.edit().putString(PREF_AI_FEAT_ACTIVE, activeAiFeatures.joinToString(",")).apply()
                         binding.root.post { refreshPanelContent() }
+                    }
+                    toggleView.layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    rowWrapper.addView(toggleView)
+
+                    // Individual delete button
+                    val deleteFeatId = feat.id
+                    rowWrapper.addView(TextView(this).apply {
+                        text = "✕"
+                        textSize = 13f
+                        setTextColor(Color.argb(160, 255, 100, 100))
+                        gravity = Gravity.CENTER
+                        setPadding(14.dp(), 0, 14.dp(), 0)
+                        setBackgroundColor(cRow)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.MATCH_PARENT
+                        )
+                        setOnClickListener {
+                            AlertDialog.Builder(this@MainActivity)
+                                .setTitle("Remove Toggle?")
+                                .setMessage("Remove \"${feat.name}\" permanently?")
+                                .setPositiveButton("Remove") { _, _ ->
+                                    // Disable it first if on
+                                    if (activeAiFeatures.contains(deleteFeatId) && feat.disableJs.isNotBlank()) {
+                                        binding.webView.evaluateJavascript(feat.disableJs, null)
+                                    }
+                                    activeAiFeatures.remove(deleteFeatId)
+                                    // Remove from saved list
+                                    val existing = try {
+                                        org.json.JSONArray(prefs.getString(PREF_AI_FEATURES, "[]") ?: "[]")
+                                    } catch (_: Exception) { org.json.JSONArray() }
+                                    val updated = org.json.JSONArray()
+                                    for (k in 0 until existing.length()) {
+                                        if (existing.getJSONObject(k).optString("id") != deleteFeatId) {
+                                            updated.put(existing.getJSONObject(k))
+                                        }
+                                    }
+                                    prefs.edit()
+                                        .putString(PREF_AI_FEATURES, updated.toString())
+                                        .putString(PREF_AI_FEAT_ACTIVE, activeAiFeatures.joinToString(","))
+                                        .apply()
+                                    Toast.makeText(this@MainActivity, "Removed \"${feat.name}\"", Toast.LENGTH_SHORT).show()
+                                    binding.root.post { refreshPanelContent() }
+                                }
+                                .setNegativeButton("Cancel", null)
+                                .show()
+                        }
                     })
+
+                    container.addView(rowWrapper)
                     container.addView(div())
                 }
                 container.addView(actionRow(icon = "🗑", title = "Clear AI Features", sub = "${aiFeatureListAll.size} feature${if (aiFeatureListAll.size != 1) "s" else ""} stored", iconColor = cDanger, btnLabel = "Clear", btnColor = Color.argb(50,255,107,107), btnTextColor = cDanger) {
@@ -3492,31 +3561,21 @@ class MainActivity : AppCompatActivity() {
                                         selfBtn.text = "⏳"; selfBtn.isClickable = false
                                         Toast.makeText(this@MainActivity, "🤖 Converting to toggle…", Toast.LENGTH_SHORT).show()
 
-                                        // Focused system prompt — forces ai-feature block output only
-                                        val toggleSys = "You are a JavaScript-to-toggle converter. Your ONLY job is to output a single ```ai-feature code block containing valid JSON. Never output any text before or after the code block. No explanations, no markdown outside the block, no extra words."
+                                        // ── RELIABILITY FIX ────────────────────────────────────────────────
+                                        // We build the ai-feature JSON ourselves in Kotlin.
+                                        // enableJs = ORIGINAL CODE stored via JSONObject.put() — perfectly
+                                        // escaped, never touched by AI, byte-for-byte identical to Run.
+                                        // AI's only job: write id / name / icon / description / disableJs.
+                                        val toggleSys = "You are a JavaScript cleanup analyzer. Output ONLY a raw single-line JSON object — no markdown, no code fences, no explanation at all. Required keys: id (snake_case unique), name (max 30 chars), icon (1 emoji), description (max 60 chars), disableJs (single-line JS string, inner double-quotes escaped as \\\\\"). The disableJs must fully stop the given script: remove every DOM element it created, cancel every requestAnimationFrame, clear every setInterval/setTimeout, restore all original styles to empty string."
 
-                                        // Build the conversion request with all hints
                                         val togglePrompt = buildString {
-                                            appendLine("Convert this JavaScript into a permanent installable toggle. Output ONLY this exact format:")
-                                            appendLine("```ai-feature")
-                                            appendLine("{\"id\":\"unique_snake_case_id\",\"name\":\"Short Name\",\"icon\":\"emoji\",\"description\":\"One line, max 60 chars\",\"enableJs\":\"full enable JS minified on one line\",\"disableJs\":\"full disable JS minified on one line\"}")
-                                            appendLine("```")
-                                            appendLine()
-                                            appendLine("RULES for the JSON:")
-                                            appendLine("- id: unique snake_case, no spaces (e.g. dark_mode, ad_blocker)")
-                                            appendLine("- name: ≤30 chars, human readable")
-                                            appendLine("- icon: ONE emoji only")
-                                            appendLine("- description: ≤60 chars, plain text")
-                                            appendLine("- enableJs: the complete enable JavaScript, minified to a single line, valid JSON string (escape quotes with \\\")")
-                                            appendLine("- disableJs: JavaScript that FULLY reverses the effect — removes every element, clears every interval/timeout/animationFrame, restores all original styles")
+                                            appendLine("Output ONLY a raw single-line JSON with keys: id, name, icon, description, disableJs.")
+                                            appendLine("disableJs: single-line JS that fully reverses the script below.")
                                             if (cleanupHintForToggle.isNotBlank()) {
-                                                appendLine("- Disable hint already found in code: $cleanupHintForToggle")
+                                                appendLine("Cleanup hint already in the script (use this as disableJs base): $cleanupHintForToggle")
                                             }
                                             appendLine()
-                                            appendLine("JavaScript to convert:")
-                                            appendLine("```javascript")
-                                            appendLine(codeForToggle)
-                                            append("```")
+                                            append(codeForToggle.take(2000))
                                         }
 
                                         val messages = listOf(
@@ -3527,26 +3586,47 @@ class MainActivity : AppCompatActivity() {
                                         callGroqApi(messages) { response, error ->
                                             selfBtn.text = "🔀"; selfBtn.isClickable = true
                                             if (response != null) {
-                                                // Smart wrapping: handle ai-feature block, raw JSON, or other response
-                                                val finalResponse = when {
-                                                    // AI returned a proper ```ai-feature block — use as-is
-                                                    response.contains("```ai-feature") -> response.trim()
-                                                    // AI returned raw JSON with expected keys — wrap it
-                                                    response.trimStart().startsWith("{") && response.contains("enableJs") ->
-                                                        "✅ Toggle ready — tap **⚡ Install** to add it:\n\n```ai-feature\n${response.trim()}\n```"
-                                                    // AI returned JSON buried in text — extract it
-                                                    response.contains("\"enableJs\"") -> {
-                                                        val jsonStart = response.indexOf("{")
-                                                        val jsonEnd = response.lastIndexOf("}") + 1
-                                                        if (jsonStart >= 0 && jsonEnd > jsonStart) {
-                                                            val extracted = response.substring(jsonStart, jsonEnd)
-                                                            "✅ Toggle ready — tap **⚡ Install**:\n\n```ai-feature\n$extracted\n```"
-                                                        } else response
+                                                // Build the final ai-feature JSON in Kotlin:
+                                                // enableJs = original code (Kotlin escapes via JSONObject — 100% safe)
+                                                // disableJs = AI output (its only actual job)
+                                                val finalResponse = try {
+                                                    // Strip fences if AI ignored instructions
+                                                    val raw = when {
+                                                        response.trimStart().startsWith("{") -> response.trim()
+                                                        else -> {
+                                                            val s = response.indexOf("{")
+                                                            val e = response.lastIndexOf("}") + 1
+                                                            if (s >= 0 && e > s) response.substring(s, e) else response.trim()
+                                                        }
                                                     }
-                                                    // Fallback — show what AI returned so user can see
-                                                    else -> "⚠️ AI response below — if you see JSON, tap 📋 Copy and paste it manually:\n\n$response"
+                                                    val aiObj = org.json.JSONObject(raw)
+                                                    // Assemble final object — enableJs comes from us, not AI
+                                                    val finalObj = org.json.JSONObject().apply {
+                                                        put("id",          aiObj.optString("id", "feat_${System.currentTimeMillis()}"))
+                                                        put("name",        aiObj.optString("name", "Custom Feature"))
+                                                        put("icon",        aiObj.optString("icon", "⚡"))
+                                                        put("description", aiObj.optString("description", "AI-generated toggle"))
+                                                        put("enableJs",    codeForToggle)   // ← ORIGINAL, not AI-rewritten
+                                                        put("disableJs",   aiObj.optString("disableJs",
+                                                            cleanupHintForToggle.ifBlank { "console.log('Toggle disabled');" }))
+                                                    }
+                                                    "✅ Toggle ready — tap ⚡ Install to add it permanently:\n\n```ai-feature\n$finalObj\n```"
+                                                } catch (_: Exception) {
+                                                    // AI returned garbage JSON — build entire object ourselves
+                                                    // enableJs is still the original code, always safe
+                                                    val safeObj = org.json.JSONObject().apply {
+                                                        put("id",          "feat_${System.currentTimeMillis()}")
+                                                        put("name",        "Custom Feature")
+                                                        put("icon",        "⚡")
+                                                        put("description", "AI-generated toggle")
+                                                        put("enableJs",    codeForToggle)   // always original
+                                                        put("disableJs",   cleanupHintForToggle.ifBlank {
+                                                            "console.log('Reload page to fully reset.');"
+                                                        })
+                                                    }
+                                                    "⚠️ Built toggle from your original code (AI parse issue — disableJs may need editing):\n\n```ai-feature\n$safeObj\n```"
                                                 }
-                                                aiChatHistory.add("user" to "🔀 Make toggle for this script:\n```javascript\n${codeForToggle.take(300)}${if (codeForToggle.length > 300) "\n…" else ""}\n```")
+                                                aiChatHistory.add("user" to "🔀 Make toggle for script (${codeForToggle.length} chars)")
                                                 aiChatHistory.add("assistant" to finalResponse)
                                             } else {
                                                 Toast.makeText(this@MainActivity, "❌ Toggle failed: $error", Toast.LENGTH_LONG).show()
