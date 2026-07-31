@@ -1113,9 +1113,8 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     volDownMs = now
                     if (volumeLocked && videoPlayerLocked) {
-                        // Both locks on → volume keys toggle video play/pause
-                        binding.webView.evaluateJavascript(
-                            "(function(){var v=document.querySelector('video');if(v){if(v.paused)v.play();else v.pause();}})()", null)
+                        // Both locks on → Volume Down toggles playback lock on/off
+                        videoPlayerLocked = !videoPlayerLocked
                         true
                     } else if (volumeLocked) true   // consume → volume stays constant
                     else super.onKeyDown(keyCode, event)
