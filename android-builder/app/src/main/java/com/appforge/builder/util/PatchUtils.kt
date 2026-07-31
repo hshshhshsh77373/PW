@@ -138,30 +138,21 @@ object PatchUtils {
             "(github.ref == 'refs/heads/main' || github.ref == 'refs/heads/$branch') && (github.event_name == 'push' || github.event.inputs.release == 'true')"
         )
 
-        // 2a. Inject early-exit guard so the Python step skips regeneration when
-        //     AppForge already committed the correct icons. Without this the step
-        //     would overwrite committed icons with a potentially-failing fallback.
-        //     Guard is idempotent — safe to apply on every build.
-        val earlyExit = """
-            # AppForge already committed the correct icons — skip regeneration.
-            if os.path.exists('app/src/main/res/mipmap-mdpi/ic_launcher.png'):
-                print('Icons already committed by AppForge — skipping Python icon generation.')
-                raise SystemExit(0)
-            """.trimIndent()
-        if (!result.contains("Icons already committed by AppForge")) {
-            result = result.replace("densities = {", "$earlyExit\n\ndensities = {")
-        }
-
-        // 2b. Replace icon fetch URLs array (Python list literal inside heredoc)
+        // 2. Replace icon fetch URLs array (Python list literal inside heredoc)
         result = result.replace(
             Regex("""urls\s*=\s*\[[\s\S]*?\]""")
         ) {
             """urls = [
+              'https://logo.clearbit.com/$newDomain?size=256',
+              'https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://$newDomain&size=256',
               'https://$newDomain/apple-touch-icon.png',
               'https://www.$newDomain/apple-touch-icon.png',
+              'https://$newDomain/apple-touch-icon-precomposed.png',
               'https://$newDomain/favicon-192.png',
               'https://www.$newDomain/favicon-192.png',
+              'https://$newDomain/favicon-256.png',
               'https://$newDomain/logo192.png',
+              'https://icons.duckduckgo.com/ip3/$newDomain.ico',
               'https://$newDomain/favicon.ico',
               'https://www.$newDomain/favicon.ico',
           ]"""

@@ -429,9 +429,19 @@ class GitHubClient(private val pat: String) {
 
     private fun isPngOrJpeg(bytes: ByteArray): Boolean {
         if (bytes.size < 4) return false
-        return (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()) || // PNG
-               (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()) || // JPEG
-               (bytes[0] == 0x47.toByte() && bytes[1] == 0x49.toByte())    // GIF
+        // PNG
+        if (bytes[0] == 0x89.toByte() && bytes[1] == 0x50.toByte()) return true
+        // JPEG
+        if (bytes[0] == 0xFF.toByte() && bytes[1] == 0xD8.toByte()) return true
+        // GIF
+        if (bytes[0] == 0x47.toByte() && bytes[1] == 0x49.toByte()) return true
+        // WebP: RIFF????WEBP
+        if (bytes.size >= 12 &&
+            bytes[0] == 0x52.toByte() && bytes[1] == 0x49.toByte() &&
+            bytes[2] == 0x46.toByte() && bytes[3] == 0x46.toByte() &&
+            bytes[8] == 0x57.toByte() && bytes[9] == 0x45.toByte() &&
+            bytes[10] == 0x42.toByte() && bytes[11] == 0x50.toByte()) return true
+        return false
     }
 
     private fun String.encodeForUrl(): String = java.net.URLEncoder.encode(this, "UTF-8")

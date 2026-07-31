@@ -58,16 +58,22 @@ jobs:
 
           icon_img = None
           urls = [
-              'https://www.pw.live/favicon.ico',
+              'https://logo.clearbit.com/pw.live?size=256',
+              'https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://pw.live&size=256',
               'https://www.pw.live/apple-touch-icon.png',
+              'https://www.pw.live/apple-touch-icon-precomposed.png',
               'https://www.pw.live/favicon-192.png',
+              'https://www.pw.live/favicon-256.png',
               'https://www.pw.live/logo192.png',
+              'https://icons.duckduckgo.com/ip3/pw.live.ico',
+              'https://www.pw.live/favicon.ico',
               'https://cdn.pw.live/favicon.ico',
           ]
           for url in urls:
               try:
-                  r = requests.get(url, timeout=15)
-                  if r.status_code == 200 and len(r.content) > 100:
+                  r = requests.get(url, timeout=15, headers={'User-Agent': 'Mozilla/5.0'})
+                  ct = r.headers.get('Content-Type', '')
+                  if r.status_code == 200 and len(r.content) > 100 and not ct.startswith('text/'):
                       img = Image.open(io.BytesIO(r.content)).convert('RGBA')
                       icon_img = img.resize((512, 512), Image.LANCZOS)
                       print(f'Got real icon from {url}')
