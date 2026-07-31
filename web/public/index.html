@@ -441,7 +441,17 @@ function patchMainActivity(content, domain, appName) {
     );
   }
 
-  // 3. Toast message
+  // 3. Second URL whitelist block — the `isPwUrl` variable (no `-> false` suffix)
+  content = content.replace(
+    /val isPwUrl\s*=\s*\n(\s*url\.startsWith\("[^"]*"\)\s*\|\|\s*\n)*\s*url\.startsWith\("[^"]*"\)/,
+    (match) => {
+      // Preserve the leading indentation from the first line of the original block
+      const indent = match.match(/\n(\s*)/)?.[1] || '                                ';
+      return `val isPwUrl =\n${indent}url.startsWith("https://${domain}") ||\n${indent}url.startsWith("https://www.${domain}")`;
+    }
+  );
+
+  // 4. Toast message
   content = content.replace(
     /Toast\.makeText\(this,\s*"Reset to [^"]*"/,
     `Toast.makeText(this, "Reset to ${domain} home"`
