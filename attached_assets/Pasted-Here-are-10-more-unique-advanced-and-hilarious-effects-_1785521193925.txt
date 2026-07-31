@@ -1,0 +1,529 @@
+Here are 10 more unique, advanced, and hilarious effects that go beyond simple visual filters – these are interactive, surprising, and genuinely funny:
+
+---
+
+1. 🐱 Infinite Cat Rain
+
+```javascript
+// Infinite Cat Rain - Cats falling from the sky!
+(function() {
+    const cats = ['🐱','😺','😸','😻','🙀','🐈','🐈‍⬛','😹','😼','😽'];
+    let count = 0;
+    const container = document.createElement('div');
+    container.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999999;overflow:hidden;';
+    document.body.appendChild(container);
+    const interval = setInterval(() => {
+        const cat = document.createElement('div');
+        cat.textContent = cats[Math.floor(Math.random() * cats.length)];
+        const size = 30 + Math.random() * 50;
+        const x = Math.random() * 100;
+        const rotation = Math.random() * 360;
+        const speed = 3 + Math.random() * 4;
+        cat.style.cssText = `
+            position:absolute;
+            left:${x}%;
+            top:-60px;
+            font-size:${size}px;
+            transform: rotate(${rotation}deg);
+            animation: catFall${count} ${speed}s linear forwards;
+            filter: drop-shadow(0 0 20px rgba(255,200,0,0.3));
+        `;
+        container.appendChild(cat);
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes catFall${count} {
+                0% { transform: rotate(${rotation}deg) translateY(0); opacity:0; }
+                10% { opacity:1; }
+                90% { opacity:1; }
+                100% { transform: rotate(${rotation+720}deg) translateY(${window.innerHeight+100}px); opacity:0; }
+            }
+        `;
+        document.head.appendChild(style);
+        count++;
+        setTimeout(() => {
+            if (cat.parentNode) cat.remove();
+            if (style.parentNode) style.remove();
+        }, speed * 1000 + 500);
+    }, 200);
+    console.log('🐱 Infinite Cat Rain! Meow!');
+    // To disable: clearInterval(interval); container.remove();
+    window.__catRain = interval;
+})();
+```
+
+---
+
+2. 🎵 Everything is a Button
+
+```javascript
+// Everything is a Button - Click anything and something random happens!
+(function() {
+    const sounds = ['💥','🔥','✨','🎉','💫','🌟','⚡','💀','👻','🎃','🤡','💩','🎶','🎵','🥳'];
+    const colors = ['#ff6b6b','#feca57','#48dbfb','#ff9ff3','#54a0ff','#f368e0','#1dd1a1','#ff9f43'];
+    document.querySelectorAll('*').forEach(el => {
+        if (!el.closest('#devToolbox') && !el.closest('.dt-snack')) {
+            el.style.cursor = 'pointer';
+            el.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const emoji = sounds[Math.floor(Math.random() * sounds.length)];
+                const color = colors[Math.floor(Math.random() * colors.length)];
+                // Create explosion effect
+                const explosion = document.createElement('div');
+                explosion.textContent = emoji;
+                const size = 50 + Math.random() * 80;
+                explosion.style.cssText = `
+                    position:fixed;
+                    left:${e.clientX - size/2}px;
+                    top:${e.clientY - size/2}px;
+                    font-size:${size}px;
+                    z-index:999999;
+                    pointer-events:none;
+                    animation: explodeEmoji 0.8s ease-out forwards;
+                    filter: drop-shadow(0 0 30px ${color});
+                `;
+                document.body.appendChild(explosion);
+                const style = document.createElement('style');
+                style.textContent = `
+                    @keyframes explodeEmoji {
+                        0% { transform: scale(0) rotate(0deg); opacity:0; }
+                        30% { transform: scale(1.5) rotate(180deg); opacity:1; }
+                        100% { transform: scale(0.5) rotate(360deg) translateY(-200px); opacity:0; }
+                    }
+                `;
+                document.head.appendChild(style);
+                setTimeout(() => {
+                    explosion.remove();
+                    style.remove();
+                }, 1000);
+                // Random color flash
+                document.body.style.transition = 'background 0.1s';
+                document.body.style.background = color;
+                setTimeout(() => {
+                    document.body.style.background = '';
+                }, 200);
+            });
+        }
+    });
+    console.log('🎵 Everything is a button! Click anything!');
+})();
+```
+
+---
+
+3. 🤖 Auto Translator (Gibberish Mode)
+
+```javascript
+// Gibberish Mode - Translates everything to nonsense
+(function() {
+    const gibberish = ['bloop','zorp','florp','glib','snarf','bleep','ploop','zang','floop','gloop','snerk','blarg','fizz','buzz','wub','dub','zap','pow','bam','wham'];
+    const allText = document.querySelectorAll('p, h1, h2, h3, h4, h5, h6, span, a, li, button, div');
+    allText.forEach(el => {
+        if (!el.closest('#devToolbox') && !el.closest('.dt-snack') && el.textContent.trim()) {
+            const original = el.textContent;
+            const words = original.split(/\s+/);
+            const translated = words.map(w => {
+                if (w.length < 2) return w;
+                const gib = gibberish[Math.floor(Math.random() * gibberish.length)];
+                return gib + (w.match(/[.!?]$/) ? w.slice(-1) : '');
+            }).join(' ');
+            el.textContent = translated;
+            el.setAttribute('data-original', original);
+            el.style.transition = 'all 0.3s';
+        }
+    });
+    console.log('🤖 Gibberish Mode ON! Everything is nonsense now!');
+    // To disable: document.querySelectorAll('[data-original]').forEach(el => { el.textContent = el.dataset.original; el.removeAttribute('data-original'); });
+})();
+```
+
+---
+
+4. 🎭 Face Swap (Emoji Overlay)
+
+```javascript
+// Face Swap - Puts random emoji faces on everything
+(function() {
+    const faces = ['😀','😁','😂','🤣','😃','😄','😅','😆','😉','😊','😋','😎','😍','🥰','😘','😗','😙','😚','🙂','🤗','🤩','🤔','🤨','😐','😑','😶','🙄','😏','😣','😥','😮','🤐','😯','😪','😫','😴','😌','😛','😜','😝','🤤','😒','😓','😔','😕','🙃','🤑','😲','☹️','🙁','😖','😞','😟','😤','😢','😭','😦','😧','😨','😩','🤯','😬','😰','😱','🥵','🥶','😳','🤪','😵','😡','😠','🤬'];
+    document.querySelectorAll('img, video, canvas, iframe, .avatar, .profile-pic, [class*="img"], [class*="face"], [class*="profile"]').forEach(el => {
+        const emoji = faces[Math.floor(Math.random() * faces.length)];
+        const overlay = document.createElement('div');
+        overlay.textContent = emoji;
+        const rect = el.getBoundingClientRect();
+        const size = Math.min(rect.width, rect.height) || 80;
+        overlay.style.cssText = `
+            position:absolute;
+            left:${rect.left + (rect.width - size)/2}px;
+            top:${rect.top + (rect.height - size)/2}px;
+            width:${size}px;
+            height:${size}px;
+            font-size:${size}px;
+            z-index:999999;
+            pointer-events:none;
+            display:flex;
+            align-items:center;
+            justify-content:center;
+            animation: facePop 0.5s ease-out;
+            filter: drop-shadow(0 0 30px rgba(255,200,0,0.5));
+        `;
+        document.body.appendChild(overlay);
+        const style = document.createElement('style');
+        style.textContent = `
+            @keyframes facePop {
+                0% { transform: scale(0) rotate(-180deg); opacity:0; }
+                60% { transform: scale(1.3) rotate(20deg); opacity:1; }
+                100% { transform: scale(1) rotate(0deg); opacity:1; }
+            }
+        `;
+        document.head.appendChild(style);
+        setTimeout(() => {
+            overlay.remove();
+            style.remove();
+        }, 3000);
+    });
+    console.log('🎭 Face Swap ON! Emojis everywhere!');
+})();
+```
+
+---
+
+5. 🎪 Circus Mode
+
+```javascript
+// Circus Mode - Everything is a circus!
+(function() {
+    const style = document.createElement('style');
+    style.textContent = `
+        * { 
+            animation: circus 2s ease-in-out infinite !important;
+            font-family: 'Comic Sans MS', 'Chalkboard SE', cursive !important;
+            color: #ff6b6b !important;
+            text-shadow: 2px 2px 0 #feca57, 4px 4px 0 #48dbfb, 6px 6px 0 #ff9ff3 !important;
+        }
+        body { background: repeating-linear-gradient(45deg, #ff6b6b, #ff6b6b 20px, #feca57 20px, #feca57 40px) !important; }
+        @keyframes circus {
+            0% { transform: rotate(-2deg) scale(1); }
+            25% { transform: rotate(2deg) scale(1.02); }
+            50% { transform: rotate(-2deg) scale(1); }
+            75% { transform: rotate(2deg) scale(1.02); }
+            100% { transform: rotate(-2deg) scale(1); }
+        }
+        button, a { 
+            background: linear-gradient(45deg, #ff6b6b, #feca57, #48dbfb, #ff9ff3) !important;
+            border: 5px solid #fff !important;
+            border-radius: 50px !important;
+            padding: 10px 20px !important;
+            box-shadow: 0 0 30px rgba(255,200,0,0.5) !important;
+        }
+        img, video { filter: saturate(2) contrast(1.5) !important; }
+    `;
+    document.head.appendChild(style);
+    // Add clown music effect (visual only)
+    const clowns = ['🤡','🎪','🎭','🎪','🤡','🎪','🎭','🎪'];
+    setInterval(() => {
+        const clown = document.createElement('div');
+        clown.textContent = clowns[Math.floor(Math.random() * clowns.length)];
+        const x = Math.random() * 100;
+        const y = Math.random() * 100;
+        clown.style.cssText = `
+            position:fixed;
+            left:${x}%;
+            top:${y}%;
+            font-size:${30 + Math.random() * 50}px;
+            z-index:999999;
+            pointer-events:none;
+            animation: clownPop 1s ease-out forwards;
+        `;
+        document.body.appendChild(clown);
+        setTimeout(() => clown.remove(), 1000);
+    }, 1000);
+    const clownStyle = document.createElement('style');
+    clownStyle.textContent = `
+        @keyframes clownPop {
+            0% { transform: scale(0) rotate(-720deg); opacity:0; }
+            50% { transform: scale(1.5) rotate(360deg); opacity:1; }
+            100% { transform: scale(1) rotate(0deg); opacity:0; }
+        }
+    `;
+    document.head.appendChild(clownStyle);
+    console.log('🎪 Circus Mode! Welcome to the greatest show on Earth!');
+    // To disable: document.querySelectorAll('style').forEach(s => { if(s.textContent.includes('circus')) s.remove(); });
+})();
+```
+
+---
+
+6. 💀 Fake Virus Scare
+
+```javascript
+// Fake Virus Scare - Hilarious fake virus alert
+(function() {
+    const overlay = document.createElement('div');
+    overlay.style.cssText = `
+        position:fixed;
+        top:0;
+        left:0;
+        width:100%;
+        height:100%;
+        background:rgba(0,0,0,0.85);
+        z-index:9999999;
+        display:flex;
+        flex-direction:column;
+        align-items:center;
+        justify-content:center;
+        font-family:'Courier New',monospace;
+        animation: virusFade 0.5s ease-out;
+    `;
+    overlay.innerHTML = `
+        <div style="background:linear-gradient(135deg,#ff0000,#990000);border-radius:20px;padding:40px;max-width:600px;text-align:center;box-shadow:0 0 80px rgba(255,0,0,0.5);border:4px solid #ff0000;">
+            <div style="font-size:80px;margin-bottom:20px;">💀</div>
+            <div style="font-size:36px;font-weight:bold;color:#fff;text-shadow:0 0 20px rgba(255,0,0,0.5);">⚠️ VIRUS DETECTED!</div>
+            <div style="font-size:18px;color:#ffcccc;margin:20px 0;line-height:1.6;">
+                <div>😱 1,337,420 viruses found!</div>
+                <div>🤖 Your computer has been infected with the LOLZ virus!</div>
+                <div>🎮 All your games are now playing themselves!</div>
+                <div>📸 Your webcam is taking selfies!</div>
+                <div>🐱 Cats are taking over your files!</div>
+            </div>
+            <div style="display:flex;gap:20px;justify-content:center;margin-top:20px;">
+                <button onclick="this.parentElement.parentElement.parentElement.remove();" style="background:#00ff00;color:#000;border:none;padding:12px 30px;border-radius:30px;font-size:18px;font-weight:bold;cursor:pointer;box-shadow:0 0 30px rgba(0,255,0,0.3);">
+                    😂 It's a prank!
+                </button>
+                <button onclick="this.parentElement.parentElement.parentElement.remove();" style="background:#ff0000;color:#fff;border:none;padding:12px 30px;border-radius:30px;font-size:18px;font-weight:bold;cursor:pointer;box-shadow:0 0 30px rgba(255,0,0,0.3);">
+                    💀 Panic!
+                </button>
+            </div>
+            <div style="color:#ff9999;font-size:14px;margin-top:20px;opacity:0.7;">
+                🤫 Just kidding! You've been pranked!
+            </div>
+        </div>
+    `;
+    document.body.appendChild(overlay);
+    const style = document.createElement('style');
+    style.textContent = `
+        @keyframes virusFade {
+            0% { opacity:0; transform:scale(0.8); }
+            100% { opacity:1; transform:scale(1); }
+        }
+    `;
+    document.head.appendChild(style);
+    console.log('💀 Fake Virus Scare! BOO! 👻');
+})();
+```
+
+---
+
+7. 🎮 All Links are Rick Rolls
+
+```javascript
+// All Links are Rick Rolls - Every link takes you to Rick Astley
+(function() {
+    const originalHrefs = new Map();
+    document.querySelectorAll('a[href]').forEach(a => {
+        if (!a.href.includes('rickroll')) {
+            originalHrefs.set(a, a.href);
+            a.href = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+            a.textContent = '🎵 Never Gonna Give You Up! 🎵';
+            a.style.background = '#ff6b6b';
+            a.style.color = '#fff';
+            a.style.padding = '5px 10px';
+            a.style.borderRadius = '10px';
+            a.style.transition = 'all 0.3s';
+            a.style.textDecoration = 'none';
+            a.addEventListener('mouseenter', function() {
+                this.style.transform = 'scale(1.05)';
+                this.style.boxShadow = '0 0 20px rgba(255,107,107,0.5)';
+            });
+            a.addEventListener('mouseleave', function() {
+                this.style.transform = 'scale(1)';
+                this.style.boxShadow = 'none';
+            });
+        }
+    });
+    console.log('🎮 All links now Rick Roll you! Never gonna give you up!');
+    // To disable: originalHrefs.forEach((href, a) => { a.href = href; a.textContent = a.textContent.replace('🎵 Never Gonna Give You Up! 🎵', ''); a.style = ''; });
+})();
+```
+
+---
+
+8. 🌪️ Shake Everything
+
+```javascript
+// Shake Everything - Earthquake effect on every element
+(function() {
+    const intensity = 15;
+    const duration = 3000;
+    const elements = document.querySelectorAll('*');
+    elements.forEach(el => {
+        if (!el.closest('#devToolbox') && !el.closest('.dt-snack')) {
+            const originalTransform = el.style.transform;
+            el.style.transition = 'transform 0.05s';
+            const interval = setInterval(() => {
+                const shakeX = (Math.random() - 0.5) * intensity * 2;
+                const shakeY = (Math.random() - 0.5) * intensity * 2;
+                const rotate = (Math.random() - 0.5) * 5;
+                el.style.transform = `translate(${shakeX}px, ${shakeY}px) rotate(${rotate}deg)`;
+            }, 50);
+            setTimeout(() => {
+                clearInterval(interval);
+                el.style.transform = originalTransform || '';
+                el.style.transition = '';
+            }, duration);
+        }
+    });
+    // Shake the page title too
+    document.title = '🌪️ 🌪️ 🌪️ EARTHQUAKE! 🌪️ 🌪️ 🌪️';
+    setTimeout(() => {
+        document.title = document.title.replace('🌪️ 🌪️ 🌪️ EARTHQUAKE! 🌪️ 🌪️ 🌪️', '');
+    }, duration);
+    console.log('🌪️ SHAKE SHAKE SHAKE! Everything is shaking!');
+})();
+```
+
+---
+
+9. 🎨 Random Color Explosion
+
+```javascript
+// Random Color Explosion - Every second, everything changes color
+(function() {
+    const colors = ['#ff6b6b','#feca57','#48dbfb','#ff9ff3','#54a0ff','#f368e0','#1dd1a1','#ff9f43','#00d2d3','#ff6348','#7bed9f','#70a1ff','#ff4757','#2ed573','#1e90ff','#ff6b81','#2bcbba','#f7b731','#a29bfe','#fd79a8'];
+    const elements = document.querySelectorAll('*');
+    const interval = setInterval(() => {
+        elements.forEach(el => {
+            if (!el.closest('#devToolbox') && !el.closest('.dt-snack')) {
+                const color1 = colors[Math.floor(Math.random() * colors.length)];
+                const color2 = colors[Math.floor(Math.random() * colors.length)];
+                el.style.transition = 'all 0.3s';
+                el.style.color = color1;
+                if (el.tagName !== 'BODY' && el.tagName !== 'HTML') {
+                    el.style.background = `linear-gradient(135deg, ${color1}22, ${color2}22)`;
+                }
+                el.style.textShadow = `0 0 20px ${color1}80`;
+                el.style.boxShadow = `0 0 30px ${color2}40`;
+            }
+        });
+        document.body.style.transition = 'background 0.3s';
+        document.body.style.background = `linear-gradient(135deg, ${colors[Math.floor(Math.random() * colors.length)]}33, ${colors[Math.floor(Math.random() * colors.length)]}33)`;
+    }, 1000);
+    console.log('🎨 Color Explosion! Everything is changing colors!');
+    // To disable: clearInterval(interval); location.reload();
+    window.__colorExplosion = interval;
+})();
+```
+
+---
+
+10. 🎤 Everything Speaks (Text to Speech)
+
+```javascript
+// Everything Speaks - Click anything and it speaks!
+(function() {
+    if (!window.speechSynthesis) {
+        console.log('❌ Speech Synthesis not supported');
+        return;
+    }
+    const voices = window.speechSynthesis.getVoices();
+    document.querySelectorAll('p, h1, h2, h3, h4, h5, h6, span, a, li, button, div').forEach(el => {
+        if (!el.closest('#devToolbox') && !el.closest('.dt-snack') && el.textContent.trim()) {
+            el.style.cursor = 'pointer';
+            el.addEventListener('click', function(e) {
+                e.stopPropagation();
+                const text = this.textContent.trim();
+                if (text) {
+                    const utterance = new SpeechSynthesisUtterance(text);
+                    utterance.voice = voices[Math.floor(Math.random() * voices.length)] || null;
+                    utterance.pitch = 0.5 + Math.random();
+                    utterance.rate = 0.5 + Math.random() * 1.5;
+                    utterance.volume = 1;
+                    window.speechSynthesis.speak(utterance);
+                    // Visual feedback
+                    this.style.transition = 'all 0.3s';
+                    this.style.transform = 'scale(1.05)';
+                    this.style.boxShadow = '0 0 30px rgba(255,200,0,0.5)';
+                    setTimeout(() => {
+                        this.style.transform = 'scale(1)';
+                        this.style.boxShadow = 'none';
+                    }, 500);
+                }
+            });
+            // Add speak icon
+            const icon = document.createElement('span');
+            icon.textContent = '🔊';
+            icon.style.cssText = 'font-size:12px;margin-left:5px;opacity:0.5;';
+            el.appendChild(icon);
+        }
+    });
+    console.log('🎤 Click anything and it SPEAKS! 🔊');
+})();
+```
+
+---
+
+Bonus: 🎯 Super Prank Mode (All-in-One)
+
+```javascript
+// SUPER PRANK MODE - Everything at once!
+(function() {
+    console.log('🎯 ACTIVATING SUPER PRANK MODE! 😈');
+    // 1. All links Rick Roll
+    document.querySelectorAll('a[href]').forEach(a => {
+        if (!a.href.includes('rickroll')) {
+            a.href = 'https://www.youtube.com/watch?v=dQw4w9WgXcQ';
+            a.textContent = '🎵 Never Gonna Give You Up! 🎵';
+        }
+    });
+    // 2. Cat Rain
+    const cats = ['🐱','😺','😸','😻','🙀','🐈','🐈‍⬛'];
+    const container = document.createElement('div');
+    container.style.cssText = 'position:fixed;top:0;left:0;width:100%;height:100%;pointer-events:none;z-index:999998;overflow:hidden;';
+    document.body.appendChild(container);
+    setInterval(() => {
+        const cat = document.createElement('div');
+        cat.textContent = cats[Math.floor(Math.random() * cats.length)];
+        cat.style.cssText = `
+            position:absolute;
+            left:${Math.random()*100}%;
+            top:-60px;
+            font-size:${30+Math.random()*50}px;
+            animation: catFall${Math.random()} ${3+Math.random()*4}s linear forwards;
+        `;
+        container.appendChild(cat);
+        setTimeout(() => cat.remove(), 7000);
+    }, 300);
+    // 3. Color flash
+    const colors = ['#ff6b6b','#feca57','#48dbfb','#ff9ff3','#54a0ff','#f368e0','#1dd1a1','#ff9f43'];
+    setInterval(() => {
+        document.body.style.transition = 'background 0.1s';
+        document.body.style.background = colors[Math.floor(Math.random() * colors.length)] + '44';
+        setTimeout(() => {
+            document.body.style.background = '';
+        }, 500);
+    }, 2000);
+    // 4. Shake everything
+    setInterval(() => {
+        document.querySelectorAll('*').forEach(el => {
+            if (!el.closest('#devToolbox') && !el.closest('.dt-snack')) {
+                const shakeX = (Math.random() - 0.5) * 5;
+                const shakeY = (Math.random() - 0.5) * 5;
+                el.style.transform = `translate(${shakeX}px, ${shakeY}px)`;
+                setTimeout(() => {
+                    el.style.transform = '';
+                }, 100);
+            }
+        });
+    }, 3000);
+    console.log('🎉 SUPER PRANK MODE ACTIVATED! Enjoy the chaos! 😈');
+})();
+```
+
+---
+
+How to use:
+
+1. Open console (F12)
+2. Paste any code
+3. Press Enter
+4. Watch the magic happen!
+
+To stop: Most include a disable comment inside the code, or simply refresh the page. 😊
