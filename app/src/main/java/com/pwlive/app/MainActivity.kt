@@ -106,6 +106,7 @@ class MainActivity : AppCompatActivity() {
     private val consoleLog           = mutableListOf<ConsoleEntry>()
     private var isConsoleMode        = false
     private var chipBarWrapper       : LinearLayout? = null
+    private var aiStickyContainer    : LinearLayout? = null   // AI chat input pinned below scroll
     private var consoleView          : LinearLayout? = null
 
     // ── VideoPlayer panel state ───────────────────────────────────────────────
@@ -1776,7 +1777,8 @@ class MainActivity : AppCompatActivity() {
 
         fun chipIdxAtRawX(rawX: Float): Int {
             val loc = IntArray(2); chipRow.getLocationOnScreen(loc)
-            val lx = rawX - loc[0] + hsv.scrollX
+            // getLocationOnScreen already accounts for HSV scroll — do NOT add hsv.scrollX again
+            val lx = rawX - loc[0]
             for (i in 0 until chipRow.childCount) {
                 val c = chipRow.getChildAt(i)
                 if (lx >= c.left && lx < c.right) return i
@@ -2103,6 +2105,9 @@ class MainActivity : AppCompatActivity() {
         cText: Int, cSub: Int, cDiv: Int, cDanger: Int, cSuccess: Int, cWarn: Int
     ) {
         container.removeAllViews()
+        // Remove any sticky AI input that was pinned below the scroll on the previous build
+        aiStickyContainer?.let { panelCard?.removeView(it) }
+        aiStickyContainer = null
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val dp    = resources.displayMetrics.density
@@ -3494,7 +3499,7 @@ class MainActivity : AppCompatActivity() {
                 loadingRow.addView(ProgressBar(this).apply { layoutParams = LinearLayout.LayoutParams(20.dp(),20.dp()).apply { rightMargin=8.dp() }; indeterminateTintList = android.content.res.ColorStateList.valueOf(cAccent) })
                 loadingRow.addView(TextView(this).apply { text = "Groq is thinking…"; textSize = 11.5f; setTextColor(cSub) })
                 inputCard.addView(loadingRow)
-                container.addView(inputCard)
+                // inputCard is pinned below the scroll — do NOT add to container here
 
                 val systemPrompt = "You are an AI assistant embedded in a WebView browser app. You help generate JavaScript that runs in the browser to modify pages, create effects, and build features.\n\nFormat JS in ```javascript ... ``` blocks. To create a permanent toggle, output config in ```ai-feature ... ``` block: {\"id\":\"snake_case_id\",\"name\":\"Name\",\"icon\":\"emoji\",\"description\":\"Short desc\",\"enableJs\":\"js\",\"disableJs\":\"js\"}.\n\nMake JS idempotent and self-contained. Be concise."
 
@@ -3515,7 +3520,6 @@ class MainActivity : AppCompatActivity() {
                 }
 
                 // ── Footer row (clear + change key) ──────────────────────────
-                container.addView(div())
                 val footerRow = LinearLayout(this).apply {
                     orientation = LinearLayout.HORIZONTAL; setBackgroundColor(cRow)
                     setPadding(12.dp(),10.dp(),12.dp(),10.dp()); gravity = Gravity.CENTER_VERTICAL
@@ -3531,7 +3535,26 @@ class MainActivity : AppCompatActivity() {
                     setPadding(8.dp(),6.dp(),8.dp(),6.dp()); background = GradientDrawable().apply { setColor(Color.argb(30,168,156,248)); cornerRadius = 8.dp().toFloat() }
                     setOnClickListener { prefs.edit().remove(PREF_GROQ_API_KEY).apply(); aiChatHistory.clear(); binding.root.post { refreshPanelContent() } }
                 })
-                container.addView(footerRow)
+
+                // ── Sticky bottom: input + footer always visible below the scroll ──
+                val stickyArea = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(cBg)
+                }
+                stickyArea.addView(View(this).apply {
+                    setBackgroundColor(cDiv)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+                })
+                stickyArea.addView(inputCard)
+                stickyArea.addView(View(this).apply {
+                    setBackgroundColor(cDiv)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+                })
+                stickyArea.addView(footerRow)
+                val resizeIdx = panelCard?.indexOfChild(panelResizeHandle) ?: -1
+                if (resizeIdx >= 0) panelCard?.addView(stickyArea, resizeIdx)
+                else panelCard?.addView(stickyArea)
+                aiStickyContainer = stickyArea
             }
         }
 
@@ -3556,7 +3579,7 @@ class MainActivity : AppCompatActivity() {
                 conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
                 val msgsArr = org.json.JSONArray()
                 messages.forEach { (role,content) -> msgsArr.put(org.json.JSONObject().put("role",role).put("content",content)) }
-                val body = org.json.JSONObject().put("model","llama3-70b-8192").put("messages",msgsArr).put("max_tokens",4096).put("temperature",0.7).toString()
+                val body = org.json.JSONObject().put("model","llama-3.3-70b-versatile").put("messages",msgsArr).put("max_tokens",4096).put("temperature",0.7).toString()
                 conn.outputStream.use { it.write(body.toByteArray()) }
                 val code = conn.responseCode
                 val resp = if (code==200) conn.inputStream.bufferedReader().readText() else conn.errorStream?.bufferedReader()?.readText() ?: "HTTP $code"
