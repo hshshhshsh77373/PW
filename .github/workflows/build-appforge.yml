@@ -126,13 +126,6 @@ jobs:
           echo "APK_FILE=AppForge-v${{ github.run_number }}-${{ steps.date.outputs.date }}-signed.apk" >> $GITHUB_ENV
           ls -lh output/
 
-      - name: Upload APK Artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: AppForge-APK-${{ github.run_number }}
-          path: output/*.apk
-          retention-days: 30
-
       - name: Create GitHub Release
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.release == 'true')
         uses: softprops/action-gh-release@v2
