@@ -107,7 +107,7 @@ fun PatSetupScreen(onSuccess: () -> Unit) {
             Spacer(Modifier.height(20.dp))
 
             Text(
-                "AppForge",
+                "🌐➡️📱",
                 style = MaterialTheme.typography.headlineMedium,
                 fontWeight = FontWeight.Bold,
                 color = OnBackground
@@ -213,7 +213,7 @@ fun PatSetupScreen(onSuccess: () -> Unit) {
             // How to get a token
             TextButton(
                 onClick = {
-                    val url = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=AppForge"
+                    val url = "https://github.com/settings/tokens/new?scopes=repo,workflow&description=%F0%9F%8C%90%E2%9E%A1%EF%B8%8F%F0%9F%93%B1"
                     context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
                 }
             ) {

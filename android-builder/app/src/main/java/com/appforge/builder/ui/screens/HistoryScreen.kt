@@ -5,6 +5,7 @@ import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
@@ -13,11 +14,13 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.appforge.builder.data.db.BuildRecord
 import com.appforge.builder.data.db.BuildStatus
@@ -38,13 +41,22 @@ fun HistoryScreen(
 
     var showDeleteAllDialog by remember { mutableStateOf(false) }
 
+    // Stats
+    val totalBuilds   = allBuilds.size
+    val successBuilds = allBuilds.count { it.status == BuildStatus.SUCCESS }
+    val failedBuilds  = allBuilds.count { it.status == BuildStatus.FAILURE }
+    val buildingCount = allBuilds.count { it.status == BuildStatus.BUILDING || it.status == BuildStatus.APPLYING }
+    val successRate   = if (totalBuilds > 0) (successBuilds * 100 / totalBuilds) else 0
+    val avgElapsedMs  = allBuilds.filter { it.elapsedMs > 0 }.map { it.elapsedMs }
+        .let { if (it.isEmpty()) 0L else it.average().toLong() }
+
     Scaffold(
         topBar = {
             TopAppBar(
                 title = {
                     Column {
                         Text("Build History", fontWeight = FontWeight.SemiBold, color = OnBackground)
-                        Text("${allBuilds.size} builds", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
+                        Text("${allBuilds.size} builds total", style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant)
                     }
                 },
                 navigationIcon = {
@@ -65,6 +77,20 @@ fun HistoryScreen(
         containerColor = Background
     ) { padding ->
         Column(modifier = Modifier.fillMaxSize().padding(padding)) {
+
+            // Stats summary card (shown when there are builds)
+            if (totalBuilds > 0) {
+                HistoryStatsCard(
+                    totalBuilds = totalBuilds,
+                    successBuilds = successBuilds,
+                    failedBuilds = failedBuilds,
+                    buildingCount = buildingCount,
+                    successRate = successRate,
+                    avgElapsedMs = avgElapsedMs,
+                    modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
+                )
+            }
+
             // Filter chips
             val filters = listOf(
                 null to "All",
@@ -73,14 +99,39 @@ fun HistoryScreen(
                 BuildStatus.FAILURE to "Failed"
             )
             Row(
-                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 8.dp),
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = 4.dp),
                 horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
                 filters.forEach { (status, label) ->
+                    val count = when (status) {
+                        null -> totalBuilds
+                        BuildStatus.BUILDING -> buildingCount
+                        BuildStatus.SUCCESS -> successBuilds
+                        BuildStatus.FAILURE -> failedBuilds
+                        else -> allBuilds.count { it.status == status }
+                    }
                     FilterChip(
                         selected = uiState.filter == status,
                         onClick = { historyVm.setFilter(status) },
-                        label = { Text(label, style = MaterialTheme.typography.labelMedium) },
+                        label = {
+                            Row(horizontalArrangement = Arrangement.spacedBy(4.dp), verticalAlignment = Alignment.CenterVertically) {
+                                Text(label, style = MaterialTheme.typography.labelMedium)
+                                if (count > 0) {
+                                    Surface(
+                                        shape = CircleShape,
+                                        color = if (uiState.filter == status) Violet600.copy(alpha = 0.3f) else SurfaceBright
+                                    ) {
+                                        Text(
+                                            "$count",
+                                            modifier = Modifier.padding(horizontal = 5.dp, vertical = 1.dp),
+                                            style = MaterialTheme.typography.labelSmall,
+                                            color = if (uiState.filter == status) Violet300 else Subtle,
+                                            fontSize = 10.sp
+                                        )
+                                    }
+                                }
+                            }
+                        },
                         colors = FilterChipDefaults.filterChipColors(
                             selectedContainerColor = Violet600.copy(alpha = 0.2f),
                             selectedLabelColor = Violet300,
@@ -110,7 +161,11 @@ fun HistoryScreen(
                     verticalArrangement = Arrangement.spacedBy(10.dp)
                 ) {
                     items(filteredBuilds, key = { it.id }) { build ->
-                        HistoryBuildItem(build = build, onClick = { onOpenBuild(build.id) }, onDelete = { historyVm.deleteBuild(build) })
+                        HistoryBuildItem(
+                            build = build,
+                            onClick = { onOpenBuild(build.id) },
+                            onDelete = { historyVm.deleteBuild(build) }
+                        )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
                 }
@@ -136,6 +191,119 @@ fun HistoryScreen(
         )
     }
 }
+
+// ─── History Stats Card ───────────────────────────────────────────────────────
+
+@Composable
+private fun HistoryStatsCard(
+    totalBuilds: Int,
+    successBuilds: Int,
+    failedBuilds: Int,
+    buildingCount: Int,
+    successRate: Int,
+    avgElapsedMs: Long,
+    modifier: Modifier = Modifier
+) {
+    Surface(
+        modifier = modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(16.dp),
+        color = SurfaceVariant,
+        border = BorderStroke(1.dp, SurfaceBright)
+    ) {
+        Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
+            // Top: success rate bar
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.SpaceBetween
+            ) {
+                Column {
+                    Text(
+                        "Build Success Rate",
+                        style = MaterialTheme.typography.labelSmall,
+                        color = OnSurfaceVariant
+                    )
+                    Text(
+                        "$successRate%",
+                        style = MaterialTheme.typography.headlineSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = when {
+                            successRate >= 80 -> Green400
+                            successRate >= 50 -> Amber400
+                            else -> Red400
+                        }
+                    )
+                }
+                // Pie-like circle indicator
+                Box(contentAlignment = Alignment.Center) {
+                    CircularProgressIndicator(
+                        progress = { successRate / 100f },
+                        modifier = Modifier.size(52.dp),
+                        color = when {
+                            successRate >= 80 -> Green400
+                            successRate >= 50 -> Amber400
+                            else -> Red400
+                        },
+                        strokeWidth = 5.dp,
+                        trackColor = SurfaceBright
+                    )
+                    Text(
+                        "$successRate%",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = OnBackground,
+                        fontSize = 10.sp
+                    )
+                }
+            }
+
+            // Progress bar
+            LinearProgressIndicator(
+                progress = { successRate / 100f },
+                modifier = Modifier.fillMaxWidth().height(4.dp).clip(RoundedCornerShape(2.dp)),
+                color = when {
+                    successRate >= 80 -> Green400
+                    successRate >= 50 -> Amber400
+                    else -> Red400
+                },
+                trackColor = SurfaceBright
+            )
+
+            // Stats grid
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                MiniStat(Modifier.weight(1f), "$totalBuilds", "Total", Violet300)
+                MiniStat(Modifier.weight(1f), "$successBuilds", "Success", Green400)
+                MiniStat(Modifier.weight(1f), "$failedBuilds", "Failed", Red400)
+                if (buildingCount > 0) {
+                    MiniStat(Modifier.weight(1f), "$buildingCount", "Active", Blue400)
+                } else if (avgElapsedMs > 0) {
+                    val m = (avgElapsedMs / 60_000).toInt()
+                    val s = ((avgElapsedMs % 60_000) / 1000).toInt()
+                    MiniStat(Modifier.weight(1f), if (m > 0) "${m}m ${s}s" else "${s}s", "Avg Time", Emerald400)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun MiniStat(modifier: Modifier, value: String, label: String, color: Color) {
+    Column(
+        modifier = modifier.clip(RoundedCornerShape(10.dp))
+            .background(color.copy(alpha = 0.08f))
+            .padding(horizontal = 8.dp, vertical = 8.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(2.dp)
+    ) {
+        Text(value, style = MaterialTheme.typography.titleSmall, fontWeight = FontWeight.Bold, color = color)
+        Text(label, style = MaterialTheme.typography.labelSmall, color = OnSurfaceVariant, fontSize = 9.sp)
+    }
+}
+
+// ─── History Build Item ───────────────────────────────────────────────────────
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -169,42 +337,192 @@ private fun HistoryBuildItem(build: BuildRecord, onClick: () -> Unit, onDelete: 
             color = SurfaceVariant,
             tonalElevation = 0.dp
         ) {
-            Row(modifier = Modifier.padding(14.dp), verticalAlignment = Alignment.CenterVertically) {
-                // Icon with status overlay
-                Box {
-                    Box(
-                        Modifier.size(46.dp).background(
-                            Brush.linearGradient(listOf(Violet600.copy(alpha = 0.3f), Blue600.copy(alpha = 0.3f))),
-                            RoundedCornerShape(12.dp)
-                        ),
-                        contentAlignment = Alignment.Center
-                    ) {
+            Column(modifier = Modifier.padding(14.dp)) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    // Icon with status colour overlay
+                    Box {
+                        Box(
+                            Modifier.size(46.dp).background(
+                                Brush.linearGradient(listOf(Violet600.copy(alpha = 0.3f), Blue600.copy(alpha = 0.3f))),
+                                RoundedCornerShape(12.dp)
+                            ),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Text(
+                                build.appName.firstOrNull()?.uppercase() ?: "?",
+                                style = MaterialTheme.typography.titleMedium,
+                                fontWeight = FontWeight.Bold,
+                                color = Color.White
+                            )
+                        }
+                    }
+                    Spacer(Modifier.width(12.dp))
+                    Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            build.appName.firstOrNull()?.uppercase() ?: "?",
-                            style = MaterialTheme.typography.titleMedium,
-                            fontWeight = FontWeight.Bold,
-                            color = Color.White
+                            build.appName,
+                            style = MaterialTheme.typography.bodyMedium,
+                            fontWeight = FontWeight.SemiBold,
+                            color = OnSurface,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            build.domain,
+                            style = MaterialTheme.typography.bodySmall,
+                            color = OnSurfaceVariant,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
+                        )
+                        Text(
+                            build.appId,
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Subtle,
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
-                }
-                Spacer(Modifier.width(12.dp))
-                Column(modifier = Modifier.weight(1f)) {
-                    Text(build.appName, style = MaterialTheme.typography.bodyMedium, fontWeight = FontWeight.SemiBold, color = OnSurface, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Text(build.domain, style = MaterialTheme.typography.bodySmall, color = OnSurfaceVariant, maxLines = 1, overflow = TextOverflow.Ellipsis)
-                    Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-                        Text(build.repo, style = MaterialTheme.typography.labelSmall, color = Subtle, maxLines = 1, overflow = TextOverflow.Ellipsis, modifier = Modifier.weight(1f, fill = false))
-                        if (build.runNumber != null) {
-                            Text("#${build.runNumber}", style = MaterialTheme.typography.labelSmall, color = Subtle)
+                    Spacer(Modifier.width(8.dp))
+                    Column(horizontalAlignment = Alignment.End) {
+                        StatusBadge(build.status)
+                        Spacer(Modifier.height(4.dp))
+                        Text(
+                            build.createdAt.toRelativeDate(),
+                            style = MaterialTheme.typography.labelSmall,
+                            color = Subtle
+                        )
+                        if (build.elapsedMs > 0) {
+                            val s = (build.elapsedMs / 1000).toInt()
+                            val m = s / 60; val sec = s % 60
+                            Text(
+                                if (m > 0) "${m}m ${sec}s" else "${sec}s",
+                                style = MaterialTheme.typography.labelSmall,
+                                color = Subtle
+                            )
                         }
                     }
                 }
-                Spacer(Modifier.width(8.dp))
-                Column(horizontalAlignment = Alignment.End) {
-                    StatusBadge(build.status)
-                    Spacer(Modifier.height(4.dp))
-                    Text(build.createdAt.toRelativeDate(), style = MaterialTheme.typography.labelSmall, color = Subtle)
-                    if (build.elapsedMs > 0) {
-                        ElapsedTimeText(build.elapsedMs, color = Subtle)
+
+                // Details strip: repo, branch, run #
+                val hasStrip = build.repo.isNotEmpty() || build.runNumber != null || build.commitSha != null
+                if (hasStrip) {
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = SurfaceBright, thickness = 0.5.dp)
+                    Spacer(Modifier.height(8.dp))
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(12.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        if (build.repo.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp),
+                                modifier = Modifier.weight(1f, fill = false)
+                            ) {
+                                Icon(Icons.Outlined.Code, null, tint = Subtle, modifier = Modifier.size(10.dp))
+                                Text(
+                                    build.repo,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Subtle,
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 10.sp,
+                                    modifier = Modifier.weight(1f, fill = false)
+                                )
+                            }
+                        }
+                        if (build.branch.isNotEmpty()) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Outlined.AccountTree, null, tint = Violet300.copy(alpha = 0.7f), modifier = Modifier.size(10.dp))
+                                Text(
+                                    build.branch,
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Violet300.copy(alpha = 0.85f),
+                                    maxLines = 1,
+                                    overflow = TextOverflow.Ellipsis,
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                        if (build.runNumber != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Outlined.Tag, null, tint = Blue400.copy(alpha = 0.7f), modifier = Modifier.size(10.dp))
+                                Text(
+                                    "#${build.runNumber}",
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Blue400.copy(alpha = 0.85f),
+                                    fontSize = 10.sp
+                                )
+                            }
+                        }
+                        if (build.commitSha != null) {
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                            ) {
+                                Icon(Icons.Outlined.Commit, null, tint = Subtle, modifier = Modifier.size(10.dp))
+                                Text(
+                                    build.commitSha!!.take(7),
+                                    style = MaterialTheme.typography.labelSmall,
+                                    color = Subtle,
+                                    fontSize = 10.sp,
+                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                )
+                            }
+                        }
+                    }
+                }
+
+                // Release tag / APK available pill
+                if (build.releaseTag != null || build.apkUrl != null) {
+                    Spacer(Modifier.height(8.dp))
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        if (build.releaseTag != null) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Green400.copy(alpha = 0.12f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Outlined.LocalOffer, null, tint = Green400, modifier = Modifier.size(10.dp))
+                                    Text(
+                                        build.releaseTag!!,
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Green400,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+                        if (build.apkUrl != null) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Violet600.copy(alpha = 0.12f)
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Filled.Download, null, tint = Violet300, modifier = Modifier.size(10.dp))
+                                    Text(
+                                        "APK ready",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = Violet300,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
                     }
                 }
             }

@@ -5,23 +5,50 @@
     android:viewportWidth="108"
     android:viewportHeight="108">
 
-    <!-- Hammer head -->
+    <!-- Globe circle outline -->
     <path
-        android:fillColor="#FFFFFF"
-        android:pathData="M62,28 L80,28 L80,38 L62,38 Z"
-        android:strokeWidth="0" />
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3.5"
+        android:pathData="M22,54 A16,16 0 1 1 54,54 A16,16 0 1 1 22,54 Z" />
+    <!-- Globe horizontal line -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M22,54 L54,54" />
+    <!-- Globe vertical oval -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="2"
+        android:pathData="M38,38 C32,44 32,64 38,70 C44,64 44,44 38,38 Z" />
+    <!-- Globe top/bottom horizontals -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="1.8"
+        android:pathData="M25,47 L51,47 M25,61 L51,61" />
 
-    <!-- Hammer handle -->
+    <!-- Arrow → -->
     <path
         android:fillColor="#FFFFFF"
-        android:pathData="M56,36 L62,36 L62,80 L56,80 Z"
-        android:strokeWidth="0" />
+        android:pathData="M57,51 L66,51 L66,47 L73,54 L66,61 L66,57 L57,57 Z" />
 
-    <!-- Flame top left -->
+    <!-- Phone outline -->
+    <path
+        android:fillColor="#00000000"
+        android:strokeColor="#FFFFFF"
+        android:strokeWidth="3"
+        android:pathData="M78,36 L98,36 C99.1,36 100,36.9 100,38 L100,70 C100,71.1 99.1,72 98,72 L78,72 C76.9,72 76,71.1 76,70 L76,38 C76,36.9 76.9,36 78,36 Z" />
+    <!-- Phone screen -->
     <path
         android:fillColor="#FFFFFF"
-        android:alpha="0.7"
-        android:pathData="M30,72 C28,66 32,60 34,56 C34,56 36,62 33,65 C38,63 40,57 41,52 C43,57 42,64 39,68 C44,64 48,56 46,48 C52,55 52,65 48,72 Z"
-        android:strokeWidth="0" />
+        android:alpha="0.25"
+        android:pathData="M79,40 L97,40 L97,66 L79,66 Z" />
+    <!-- Phone home button -->
+    <path
+        android:fillColor="#FFFFFF"
+        android:pathData="M86,68.5 A2.5,2.5 0 1 1 91,68.5 A2.5,2.5 0 1 1 86,68.5 Z" />
 
 </vector>

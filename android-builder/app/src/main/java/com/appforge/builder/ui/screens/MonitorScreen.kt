@@ -501,16 +501,23 @@ private fun JobStatusIcon(status: String, conclusion: String?, size: Int = 16) {
 
 @Composable
 private fun BuildInfoCard(monitorState: com.appforge.builder.viewmodel.MonitorState) {
-    val rows = buildList {
-        if (monitorState.appId.isNotEmpty()) add("Application ID" to monitorState.appId)
-        if (monitorState.homeUrl.isNotEmpty()) add("Home URL" to monitorState.homeUrl)
-        val repo = "" // repo not in MonitorState; shown via runUrl context
-        if (monitorState.runNumber > 0) add("Run #" to "#${monitorState.runNumber}")
-        if (monitorState.commitSha.isNotEmpty()) add("Commit" to monitorState.commitSha.take(10))
+    val rows = buildList<Triple<String, String, Color>> {
+        if (monitorState.repo.isNotEmpty())
+            add(Triple("Repository", monitorState.repo, OnSurface))
+        if (monitorState.branch.isNotEmpty())
+            add(Triple("Branch", monitorState.branch, Violet300))
+        if (monitorState.appId.isNotEmpty())
+            add(Triple("Application ID", monitorState.appId, OnSurface))
+        if (monitorState.homeUrl.isNotEmpty())
+            add(Triple("Home URL", monitorState.homeUrl, Blue400))
+        if (monitorState.runNumber > 0)
+            add(Triple("Run", "#${monitorState.runNumber}", OnSurface))
+        if (monitorState.commitSha.isNotEmpty())
+            add(Triple("Commit SHA", monitorState.commitSha.take(12), Emerald400))
         if (monitorState.elapsedMs > 0) {
             val s = (monitorState.elapsedMs / 1000).toInt()
             val m = s / 60; val sec = s % 60
-            add("Duration" to if (m > 0) "${m}m ${sec}s" else "${sec}s")
+            add(Triple("Duration", if (m > 0) "${m}m ${sec}s" else "${sec}s", Amber400))
         }
     }
     if (rows.isEmpty()) return
@@ -519,35 +526,46 @@ private fun BuildInfoCard(monitorState: com.appforge.builder.viewmodel.MonitorSt
         SectionHeader(title = "Build Details")
         Spacer(Modifier.height(8.dp))
         Surface(
-            shape = RoundedCornerShape(12.dp),
+            shape = RoundedCornerShape(16.dp),
             color = SurfaceVariant,
+            border = BorderStroke(1.dp, SurfaceBright),
             modifier = Modifier.fillMaxWidth()
         ) {
-            Column(modifier = Modifier.padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-                rows.forEachIndexed { idx, (label, value) ->
+            Column(modifier = Modifier.padding(4.dp)) {
+                rows.forEachIndexed { idx, (label, value, valueColor) ->
                     Row(
-                        modifier = Modifier.fillMaxWidth(),
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .then(
+                                if (idx % 2 == 0) Modifier.background(Color(0x08FFFFFF))
+                                else Modifier
+                            )
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.Top
+                        verticalAlignment = Alignment.CenterVertically
                     ) {
                         Text(
                             label,
-                            style = MaterialTheme.typography.bodySmall,
+                            style = MaterialTheme.typography.labelSmall,
                             color = OnSurfaceVariant,
-                            modifier = Modifier.width(110.dp)
+                            modifier = Modifier.width(108.dp)
                         )
                         Text(
                             value,
                             style = MaterialTheme.typography.bodySmall,
-                            fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace,
-                            color = OnSurface,
+                            fontFamily = FontFamily.Monospace,
+                            color = valueColor,
                             modifier = Modifier.weight(1f),
-                            maxLines = 2,
-                            overflow = androidx.compose.ui.text.style.TextOverflow.Ellipsis
+                            maxLines = 1,
+                            overflow = TextOverflow.Ellipsis
                         )
                     }
                     if (idx < rows.lastIndex) {
-                        HorizontalDivider(color = SurfaceBright, thickness = 0.5.dp)
+                        HorizontalDivider(
+                            color = SurfaceBright,
+                            thickness = 0.5.dp,
+                            modifier = Modifier.padding(horizontal = 14.dp)
+                        )
                     }
                 }
             }

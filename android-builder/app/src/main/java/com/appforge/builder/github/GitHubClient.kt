@@ -34,7 +34,7 @@ class GitHubClient(private val pat: String) {
         .header("Authorization", "Bearer $pat")
         .header("Accept", "application/vnd.github+json")
         .header("X-GitHub-Api-Version", "2022-11-28")
-        .header("User-Agent", "AppForge/1.0")
+        .header("User-Agent", "WebToApp/1.0")
 
     private fun String.toJsonBody(): RequestBody = this.toRequestBody(mediaTypeJson)
 

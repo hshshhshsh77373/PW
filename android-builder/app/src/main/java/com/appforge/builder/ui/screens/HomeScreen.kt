@@ -21,6 +21,7 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.appforge.builder.data.db.BuildRecord
 import com.appforge.builder.data.db.BuildStatus
@@ -49,6 +50,14 @@ fun HomeScreen(
     val recentBuilds = remember(allBuilds) { allBuilds.take(5) }
     val activeBuilds = remember(allBuilds) { allBuilds.filter { it.status == BuildStatus.BUILDING || it.status == BuildStatus.APPLYING } }
 
+    // Computed stats
+    val totalBuilds = allBuilds.size
+    val successBuilds = allBuilds.count { it.status == BuildStatus.SUCCESS }
+    val failedBuilds  = allBuilds.count { it.status == BuildStatus.FAILURE }
+    val successRate   = if (totalBuilds > 0) (successBuilds * 100 / totalBuilds) else 0
+    val avgElapsedMs  = allBuilds.filter { it.elapsedMs > 0 }.map { it.elapsedMs }
+        .let { if (it.isEmpty()) 0L else it.average().toLong() }
+
     Scaffold(
         topBar = {
             TopAppBar(
@@ -64,7 +73,7 @@ fun HomeScreen(
                             Icon(Icons.Filled.Build, null, tint = Color.White, modifier = Modifier.size(16.dp))
                         }
                         Spacer(Modifier.width(8.dp))
-                        Text("AppForge", fontWeight = FontWeight.Bold, color = OnBackground)
+                        Text("🌐➡️📱", fontWeight = FontWeight.Bold, color = OnBackground)
                     }
                 },
                 actions = {
@@ -123,6 +132,19 @@ fun HomeScreen(
                             )
                         }
                     }
+                }
+            }
+
+            // Stats row (only shown when there are builds)
+            if (totalBuilds > 0) {
+                item {
+                    StatsRow(
+                        totalBuilds = totalBuilds,
+                        successBuilds = successBuilds,
+                        failedBuilds = failedBuilds,
+                        successRate = successRate,
+                        avgElapsedMs = avgElapsedMs
+                    )
                 }
             }
 
@@ -196,6 +218,100 @@ fun HomeScreen(
     }
 }
 
+// ─── Stats Row ────────────────────────────────────────────────────────────────
+
+@Composable
+private fun StatsRow(
+    totalBuilds: Int,
+    successBuilds: Int,
+    failedBuilds: Int,
+    successRate: Int,
+    avgElapsedMs: Long
+) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(10.dp)
+    ) {
+        StatCard(
+            modifier = Modifier.weight(1f),
+            label = "Total",
+            value = "$totalBuilds",
+            icon = Icons.Outlined.Build,
+            iconColor = Violet300,
+            bgColor = Violet600.copy(alpha = 0.12f)
+        )
+        StatCard(
+            modifier = Modifier.weight(1f),
+            label = "Success",
+            value = "$successBuilds",
+            icon = Icons.Filled.CheckCircle,
+            iconColor = Green400,
+            bgColor = Green400.copy(alpha = 0.10f)
+        )
+        StatCard(
+            modifier = Modifier.weight(1f),
+            label = "Rate",
+            value = "$successRate%",
+            icon = Icons.Filled.TrendingUp,
+            iconColor = if (successRate >= 80) Green400 else if (successRate >= 50) Amber400 else Red400,
+            bgColor = if (successRate >= 80) Green400.copy(alpha = 0.10f)
+                      else if (successRate >= 50) Amber400.copy(alpha = 0.10f)
+                      else Red400.copy(alpha = 0.10f)
+        )
+        if (avgElapsedMs > 0) {
+            val mins = (avgElapsedMs / 60_000).toInt()
+            val secs = ((avgElapsedMs % 60_000) / 1000).toInt()
+            val avgLabel = if (mins > 0) "${mins}m" else "${secs}s"
+            StatCard(
+                modifier = Modifier.weight(1f),
+                label = "Avg Time",
+                value = avgLabel,
+                icon = Icons.Outlined.Timer,
+                iconColor = Blue400,
+                bgColor = Blue500.copy(alpha = 0.10f)
+            )
+        }
+    }
+}
+
+@Composable
+private fun StatCard(
+    modifier: Modifier = Modifier,
+    label: String,
+    value: String,
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    iconColor: Color,
+    bgColor: Color
+) {
+    Surface(
+        modifier = modifier,
+        shape = RoundedCornerShape(14.dp),
+        color = bgColor,
+        border = BorderStroke(1.dp, iconColor.copy(alpha = 0.18f))
+    ) {
+        Column(
+            modifier = Modifier.padding(12.dp),
+            verticalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(icon, null, tint = iconColor, modifier = Modifier.size(16.dp))
+            Text(
+                value,
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold,
+                color = OnBackground,
+                fontSize = 18.sp
+            )
+            Text(
+                label,
+                style = MaterialTheme.typography.labelSmall,
+                color = OnSurfaceVariant
+            )
+        }
+    }
+}
+
+// ─── Build Card ───────────────────────────────────────────────────────────────
+
 @Composable
 fun BuildCard(build: BuildRecord, onClick: () -> Unit) {
     Surface(
@@ -204,51 +320,119 @@ fun BuildCard(build: BuildRecord, onClick: () -> Unit) {
         color = SurfaceVariant,
         tonalElevation = 0.dp
     ) {
-        Row(
-            modifier = Modifier.padding(16.dp),
-            verticalAlignment = Alignment.CenterVertically
-        ) {
-            // App icon letter
-            Box(
-                Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
-                    .background(Brush.linearGradient(listOf(Violet600.copy(alpha = 0.4f), Blue600.copy(alpha = 0.4f)))),
-                contentAlignment = Alignment.Center
-            ) {
-                Text(
-                    build.appName.firstOrNull()?.uppercase() ?: "?",
-                    style = MaterialTheme.typography.titleMedium,
-                    fontWeight = FontWeight.Bold,
-                    color = Color.White
-                )
+        Column(modifier = Modifier.padding(16.dp)) {
+            Row(verticalAlignment = Alignment.CenterVertically) {
+                // App icon letter
+                Box(
+                    Modifier.size(44.dp).clip(RoundedCornerShape(12.dp))
+                        .background(Brush.linearGradient(listOf(Violet600.copy(alpha = 0.4f), Blue600.copy(alpha = 0.4f)))),
+                    contentAlignment = Alignment.Center
+                ) {
+                    Text(
+                        build.appName.firstOrNull()?.uppercase() ?: "?",
+                        style = MaterialTheme.typography.titleMedium,
+                        fontWeight = FontWeight.Bold,
+                        color = Color.White
+                    )
+                }
+                Spacer(Modifier.width(12.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        build.appName,
+                        style = MaterialTheme.typography.bodyMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = OnSurface,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                    Text(
+                        build.domain,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = OnSurfaceVariant,
+                        maxLines = 1,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Column(horizontalAlignment = Alignment.End) {
+                    StatusBadge(build.status)
+                    Spacer(Modifier.height(4.dp))
+                    Text(
+                        build.createdAt.toRelativeDate(),
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Subtle
+                    )
+                }
             }
-            Spacer(Modifier.width(12.dp))
-            Column(modifier = Modifier.weight(1f)) {
-                Text(
-                    build.appName,
-                    style = MaterialTheme.typography.bodyMedium,
-                    fontWeight = FontWeight.SemiBold,
-                    color = OnSurface,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    build.domain,
-                    style = MaterialTheme.typography.bodySmall,
-                    color = OnSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-            Spacer(Modifier.width(8.dp))
-            Column(horizontalAlignment = Alignment.End) {
-                StatusBadge(build.status)
-                Spacer(Modifier.height(4.dp))
-                Text(
-                    build.createdAt.toRelativeDate(),
-                    style = MaterialTheme.typography.labelSmall,
-                    color = Subtle
-                )
+
+            // Details row — branch, run #, elapsed
+            val hasDetails = build.branch.isNotEmpty() || build.runNumber != null || build.elapsedMs > 0
+            if (hasDetails) {
+                Spacer(Modifier.height(10.dp))
+                HorizontalDivider(color = SurfaceBright, thickness = 0.5.dp)
+                Spacer(Modifier.height(10.dp))
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.spacedBy(12.dp)
+                ) {
+                    if (build.branch.isNotEmpty()) {
+                        BuildDetailChip(
+                            icon = Icons.Outlined.AccountTree,
+                            label = build.branch,
+                            color = Violet300
+                        )
+                    }
+                    if (build.runNumber != null) {
+                        BuildDetailChip(
+                            icon = Icons.Outlined.Tag,
+                            label = "#${build.runNumber}",
+                            color = Blue400
+                        )
+                    }
+                    if (build.elapsedMs > 0) {
+                        val s = (build.elapsedMs / 1000).toInt()
+                        val m = s / 60; val sec = s % 60
+                        val elapsed = if (m > 0) "${m}m ${sec}s" else "${sec}s"
+                        BuildDetailChip(
+                            icon = Icons.Outlined.Timer,
+                            label = elapsed,
+                            color = Emerald400
+                        )
+                    }
+                    if (build.appId.isNotEmpty()) {
+                        BuildDetailChip(
+                            icon = Icons.Outlined.Android,
+                            label = build.appId,
+                            color = Subtle,
+                            maxLines = 1
+                        )
+                    }
+                }
             }
         }
+    }
+}
+
+@Composable
+private fun BuildDetailChip(
+    icon: androidx.compose.ui.graphics.vector.ImageVector,
+    label: String,
+    color: Color,
+    maxLines: Int = 1
+) {
+    Row(
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(4.dp),
+        modifier = Modifier.weight(1f, fill = false)
+    ) {
+        Icon(icon, null, tint = color.copy(alpha = 0.7f), modifier = Modifier.size(11.dp))
+        Text(
+            label,
+            style = MaterialTheme.typography.labelSmall,
+            color = color.copy(alpha = 0.85f),
+            maxLines = maxLines,
+            overflow = TextOverflow.Ellipsis,
+            fontSize = 10.sp
+        )
     }
 }

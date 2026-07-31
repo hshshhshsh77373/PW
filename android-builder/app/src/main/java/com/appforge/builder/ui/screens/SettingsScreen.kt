@@ -134,7 +134,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
             SettingsSection(title = "About") {
                 SettingsTile(
                     icon = Icons.Outlined.Info,
-                    title = "AppForge",
+                    title = "🌐➡️📱",
                     subtitle = "Version ${com.appforge.builder.BuildConfig.VERSION_NAME} — Build Android APKs from any website",
                     tint = Subtle
                 )
@@ -192,7 +192,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
             onDismissRequest = { showSignOutDialog = false },
             icon = { Icon(Icons.Outlined.Logout, null, tint = Red400) },
             title = { Text("Disconnect GitHub") },
-            text = { Text("Remove your GitHub token and sign out of AppForge?") },
+            text = { Text("Remove your GitHub token and sign out?") },
             confirmButton = {
                 TextButton(onClick = {
                     scope.launch {

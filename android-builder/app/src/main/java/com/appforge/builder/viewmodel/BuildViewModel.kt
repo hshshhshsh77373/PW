@@ -73,6 +73,8 @@ data class MonitorState(
     val appId: String = "",
     val homeUrl: String = "",
     val commitSha: String = "",
+    val branch: String = "",
+    val repo: String = "",
     val patches: List<FilePatch> = emptyList()
 )
 
@@ -265,7 +267,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 }
                 val newTreeSha = client.createTree(owner, repo, mainBranch.treeSha, treeEntries)
                 val date = SimpleDateFormat("yyyy-MM-dd", Locale.US).format(Date())
-                val commitMsg = "AppForge: configure ${form.appName} for $domain [$date]"
+                val commitMsg = "🌐➡️📱: configure ${form.appName} for $domain [$date]"
                 val commitSha = client.createCommit(owner, repo, commitMsg, newTreeSha, listOf(mainBranch.commitSha))
 
                 step(3, "Pushing branch…", 0.88f)
@@ -358,7 +360,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
                     startMonitoring(buildId, runId, owner, repo, record.branch,
                         appId = record.appId, homeUrl = record.homeUrl,
-                        commitSha = record.commitSha ?: "", patches = savedPatches)
+                        commitSha = record.commitSha ?: "",
+                        patches = savedPatches.ifEmpty { reconstructPatches(record) })
                 }
                 BuildStatus.SUCCESS -> {
                     val monitor = MonitorState(
@@ -375,7 +378,9 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         appId = record.appId,
                         homeUrl = record.homeUrl,
                         commitSha = record.commitSha ?: "",
-                        patches = savedPatches
+                        branch = record.branch,
+                        repo = record.repo,
+                        patches = savedPatches.ifEmpty { reconstructPatches(record) }
                     )
                     _uiState.update { it.copy(phase = BuildPhase.Complete(buildId), monitorState = monitor) }
                 }
@@ -392,7 +397,9 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         appId = record.appId,
                         homeUrl = record.homeUrl,
                         commitSha = record.commitSha ?: "",
-                        patches = savedPatches
+                        branch = record.branch,
+                        repo = record.repo,
+                        patches = savedPatches.ifEmpty { reconstructPatches(record) }
                     )
                     _uiState.update { it.copy(
                         phase = BuildPhase.Failed(record.errorMessage ?: "Build ${record.status.name.lowercase()}"),
@@ -417,7 +424,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     val (owner, repo) = record.repo.split("/", limit = 2).map { it.trim() }
                     _uiState.update { it.copy(phase = BuildPhase.Building(buildId)) }
                     startMonitoring(buildId, runId, owner, repo, record.branch,
-                        appId = record.appId, homeUrl = record.homeUrl, commitSha = record.commitSha ?: "")
+                        appId = record.appId, homeUrl = record.homeUrl, commitSha = record.commitSha ?: "",
+                        patches = reconstructPatches(record))
                 }
                 BuildStatus.SUCCESS -> {
                     val monitor = MonitorState(
@@ -433,7 +441,10 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         releaseUrl = record.releaseUrl,
                         appId = record.appId,
                         homeUrl = record.homeUrl,
-                        commitSha = record.commitSha ?: ""
+                        commitSha = record.commitSha ?: "",
+                        branch = record.branch,
+                        repo = record.repo,
+                        patches = reconstructPatches(record)
                     )
                     _uiState.update { it.copy(phase = BuildPhase.Complete(buildId), monitorState = monitor) }
                 }
@@ -449,7 +460,10 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         elapsedMs = record.elapsedMs,
                         appId = record.appId,
                         homeUrl = record.homeUrl,
-                        commitSha = record.commitSha ?: ""
+                        commitSha = record.commitSha ?: "",
+                        branch = record.branch,
+                        repo = record.repo,
+                        patches = reconstructPatches(record)
                     )
                     _uiState.update { it.copy(
                         phase = BuildPhase.Failed(record.errorMessage ?: "Build ${record.status.name.lowercase()}"),
@@ -460,6 +474,30 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
     }
+
+    /**
+     * Reconstructs a "Changes Applied" summary from a stored BuildRecord.
+     * Used when viewing completed/failed builds from history where the live
+     * patch objects are no longer in memory.
+     */
+    private fun reconstructPatches(record: BuildRecord): List<FilePatch> = listOf(
+        FilePatch("MainActivity.kt", "kotlin", listOf(
+            PatchChange("Home URL", "—", record.homeUrl.ifEmpty { "https://${record.domain}/" })
+        )),
+        FilePatch("strings.xml", "xml", listOf(
+            PatchChange("App name", "—", record.appName)
+        )),
+        FilePatch("build.gradle", "gradle", listOf(
+            PatchChange("Application ID", "—", record.appId)
+        )),
+        FilePatch("build.yml", "yaml", listOf(
+            PatchChange("Branch", "main", record.branch),
+            PatchChange("Domain", "—", record.domain)
+        )),
+        FilePatch("${com.appforge.builder.util.PatchUtils.ICON_PATHS.size} Icon Files", "icon", listOf(
+            PatchChange("Source", "—", record.domain)
+        ))
+    )
 
     // ─── Monitoring Loop ──────────────────────────────────────────────────────
 
@@ -473,6 +511,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
             val startTime = System.currentTimeMillis()
             val pat = prefsStore.pat.first() ?: return@launch
             val client = GitHubClient(pat)
+            val fullRepo = "$owner/$repo"
 
             while (isActive) {
                 try {
@@ -511,6 +550,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                             appId = state.monitorState?.appId?.takeIf { it.isNotEmpty() } ?: appId,
                             homeUrl = state.monitorState?.homeUrl?.takeIf { it.isNotEmpty() } ?: homeUrl,
                             commitSha = state.monitorState?.commitSha?.takeIf { it.isNotEmpty() } ?: commitSha,
+                            branch = state.monitorState?.branch?.takeIf { it.isNotEmpty() } ?: branch,
+                            repo = state.monitorState?.repo?.takeIf { it.isNotEmpty() } ?: fullRepo,
                             patches = state.monitorState?.patches?.takeIf { it.isNotEmpty() } ?: patches
                         ))
                     }
