@@ -85,7 +85,10 @@ data class BuildUiState(
     val monitorState: MonitorState? = null,
     val error: String? = null,
     val isCancelling: Boolean = false,
-    val pollCountdownSecs: Int = 0
+    val pollCountdownSecs: Int = 0,
+    // Download resolution state — resolved CDN URL is emitted here, consumed once, then cleared
+    val isResolvingApkDownload: Boolean = false,
+    val resolvedDownloadUrl: String? = null
 )
 
 // ─── ViewModel ───────────────────────────────────────────────────────────────
@@ -564,24 +567,18 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                             val release = try { client.getLatestRelease(owner, repo) } catch (e: Exception) { null }
                             val apkAsset = release?.assets?.firstOrNull { it.name.endsWith(".apk") }
 
-                            // Resolve the full redirect chain server-side so the browser
-                            // receives a pre-signed CDN URL with no GitHub auth required.
-                            // Falls back to browserDownloadUrl if resolution fails.
-                            val resolvedApkUrl: String? = apkAsset?.let { asset ->
-                                val startUrl = asset.apiUrl.ifEmpty { asset.browserDownloadUrl }
-                                try {
-                                    client.resolveAssetDownloadUrl(startUrl)
-                                } catch (e: Exception) {
-                                    Log.w("BuildViewModel", "resolveAssetDownloadUrl failed: ${e.message}")
-                                    asset.browserDownloadUrl
-                                }
+                            // Store the PERSISTENT API URL (never expires), not the
+                            // time-limited CDN URL.  Resolution to the CDN URL happens
+                            // fresh on every Download tap via requestApkDownload().
+                            val persistentApkUrl: String? = apkAsset?.let { asset ->
+                                asset.apiUrl.ifEmpty { asset.browserDownloadUrl }
                             }
 
                             _uiState.update { state ->
                                 state.copy(
                                     phase = BuildPhase.Complete(buildId),
                                     monitorState = state.monitorState?.copy(
-                                        apkUrl = resolvedApkUrl,
+                                        apkUrl = persistentApkUrl,
                                         releaseUrl = release?.htmlUrl,
                                         elapsedMs = elapsed
                                     )
@@ -591,7 +588,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                             buildDao.getBuildById(buildId)?.let { record ->
                                 buildDao.update(record.copy(
                                     status = BuildStatus.SUCCESS,
-                                    apkUrl = resolvedApkUrl,
+                                    apkUrl = persistentApkUrl,
                                     apkName = apkAsset?.name,
                                     releaseUrl = release?.htmlUrl,
                                     releaseTag = release?.tagName,
@@ -635,6 +632,49 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 }
             }
         }
+    }
+
+    // ─── APK Download Resolution ──────────────────────────────────────────────
+
+    /**
+     * Resolves the stored (persistent) asset API URL to a fresh, credential-free
+     * CDN pre-signed URL and emits it via [BuildUiState.resolvedDownloadUrl].
+     *
+     * The CDN URL is only valid for ~5 min (X-Amz-Expires=300), so we always
+     * resolve fresh on each Download tap instead of caching it.
+     *
+     * Call [clearResolvedDownloadUrl] after the URL has been consumed (browser opened).
+     */
+    fun requestApkDownload() {
+        val apkUrl = _uiState.value.monitorState?.apkUrl ?: return
+        if (_uiState.value.isResolvingApkDownload) return
+        viewModelScope.launch {
+            _uiState.update { it.copy(isResolvingApkDownload = true) }
+            try {
+                val pat = prefsStore.pat.first()
+                    ?: throw Exception("No PAT configured")
+                val client = GitHubClient(pat)
+                val resolved = client.resolveAssetDownloadUrl(apkUrl)
+                _uiState.update { it.copy(
+                    isResolvingApkDownload = false,
+                    resolvedDownloadUrl = resolved
+                ) }
+            } catch (e: CancellationException) { throw e }
+            catch (e: Exception) {
+                Log.w("BuildViewModel", "APK URL resolve failed: ${e.message}")
+                // Fallback: emit the raw URL (may prompt login for private repos,
+                // but better than a silent failure)
+                _uiState.update { it.copy(
+                    isResolvingApkDownload = false,
+                    resolvedDownloadUrl = apkUrl
+                ) }
+            }
+        }
+    }
+
+    /** Clears the one-shot resolved download URL after the browser has been opened. */
+    fun clearResolvedDownloadUrl() {
+        _uiState.update { it.copy(resolvedDownloadUrl = null) }
     }
 
     // ─── Log Parsing ──────────────────────────────────────────────────────────

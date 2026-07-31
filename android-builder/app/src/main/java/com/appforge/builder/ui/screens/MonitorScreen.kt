@@ -63,6 +63,16 @@ fun MonitorScreen(
     // Attach to this build on first composition
     LaunchedEffect(buildId) { buildVm.attachBuild(buildId) }
 
+    // One-shot: open the resolved CDN URL in the browser, then clear it so it
+    // doesn't re-fire on recomposition.
+    val resolvedDownloadUrl = uiState.resolvedDownloadUrl
+    LaunchedEffect(resolvedDownloadUrl) {
+        resolvedDownloadUrl?.let { url ->
+            context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+            buildVm.clearResolvedDownloadUrl()
+        }
+    }
+
     // Live total elapsed counter (updates every second while building)
     var displayedElapsed by remember { mutableLongStateOf(monitorState?.elapsedMs ?: 0L) }
     LaunchedEffect(phase, monitorState?.startedAt) {
@@ -172,7 +182,14 @@ fun MonitorScreen(
             verticalArrangement = Arrangement.spacedBy(12.dp)
         ) {
             if (phase is BuildPhase.Complete) {
-                item { CompleteCard(monitorState = monitorState, context = context) }
+                item {
+                    CompleteCard(
+                        monitorState = monitorState,
+                        context = context,
+                        isResolvingDownload = uiState.isResolvingApkDownload,
+                        onDownloadClick = { buildVm.requestApkDownload() }
+                    )
+                }
             }
             if (phase is BuildPhase.Failed) {
                 item { FailedCard(message = phase.message, runUrl = runUrl, context = context, onNewBuild = onNewBuild) }
@@ -328,7 +345,9 @@ private fun BuildStatusChip(label: String, color: Color, spinning: Boolean = fal
 @Composable
 private fun CompleteCard(
     monitorState: com.appforge.builder.viewmodel.MonitorState?,
-    context: android.content.Context
+    context: android.content.Context,
+    isResolvingDownload: Boolean = false,
+    onDownloadClick: () -> Unit = {}
 ) {
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -356,8 +375,14 @@ private fun CompleteCard(
             val releaseUrl = monitorState?.releaseUrl
 
             if (apkUrl != null) {
+                // onDownloadClick calls BuildViewModel.requestApkDownload(), which:
+                //   1. Walks the GitHub redirect chain with the stored PAT
+                //   2. Emits the final CDN URL (no auth needed) via resolvedDownloadUrl
+                //   3. MonitorScreen's LaunchedEffect opens it in the browser
+                // This resolves fresh every tap — CDN URLs expire in ~5 min so we never cache them.
                 Button(
-                    onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(apkUrl))) },
+                    onClick = onDownloadClick,
+                    enabled = !isResolvingDownload,
                     modifier = Modifier.fillMaxWidth().height(52.dp),
                     shape = RoundedCornerShape(12.dp),
                     colors = ButtonDefaults.buttonColors(
@@ -365,9 +390,19 @@ private fun CompleteCard(
                         contentColor = Green400
                     )
                 ) {
-                    Icon(Icons.Filled.Download, null, modifier = Modifier.size(18.dp))
-                    Spacer(Modifier.width(8.dp))
-                    Text("Download APK", fontWeight = FontWeight.SemiBold)
+                    if (isResolvingDownload) {
+                        CircularProgressIndicator(
+                            modifier = Modifier.size(16.dp),
+                            color = Green400,
+                            strokeWidth = 2.dp
+                        )
+                        Spacer(Modifier.width(8.dp))
+                        Text("Preparing download…", fontWeight = FontWeight.SemiBold)
+                    } else {
+                        Icon(Icons.Filled.Download, null, modifier = Modifier.size(18.dp))
+                        Spacer(Modifier.width(8.dp))
+                        Text("Download APK", fontWeight = FontWeight.SemiBold)
+                    }
                 }
             }
 
