@@ -1,5 +1,7 @@
 package com.appforge.builder.ui.screens
 
+import android.content.Intent
+import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -19,7 +21,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalFocusManager
+import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
@@ -31,6 +35,7 @@ import com.appforge.builder.data.db.BuildStatus
 import com.appforge.builder.ui.components.*
 import com.appforge.builder.ui.theme.*
 import com.appforge.builder.viewmodel.HistoryViewModel
+import com.appforge.builder.viewmodel.SortOrder
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -43,9 +48,11 @@ fun HistoryScreen(
     val uiState by historyVm.uiState.collectAsStateWithLifecycle()
     val filteredBuilds by historyVm.filteredBuilds.collectAsStateWithLifecycle()
 
+    val context = LocalContext.current
     var showDeleteAllDialog by remember { mutableStateOf(false) }
     var searchQuery by remember { mutableStateOf("") }
     val focusManager = LocalFocusManager.current
+    var showSortMenu by remember { mutableStateOf(false) }
 
     // Stats
     val totalBuilds   = allBuilds.size
@@ -72,6 +79,43 @@ fun HistoryScreen(
                 },
                 actions = {
                     if (allBuilds.isNotEmpty()) {
+                        // Sort menu
+                        Box {
+                            IconButton(onClick = { showSortMenu = true }) {
+                                Icon(Icons.Outlined.Sort, "Sort", tint = OnSurfaceVariant)
+                            }
+                            DropdownMenu(
+                                expanded = showSortMenu,
+                                onDismissRequest = { showSortMenu = false },
+                                containerColor = SurfaceVariant
+                            ) {
+                                SortOrder.entries.forEach { order ->
+                                    DropdownMenuItem(
+                                        text = {
+                                            Row(
+                                                verticalAlignment = Alignment.CenterVertically,
+                                                horizontalArrangement = Arrangement.spacedBy(8.dp)
+                                            ) {
+                                                if (uiState.sortOrder == order) {
+                                                    Icon(Icons.Filled.Check, null, tint = Violet300, modifier = Modifier.size(14.dp))
+                                                } else {
+                                                    Spacer(Modifier.size(14.dp))
+                                                }
+                                                Text(
+                                                    order.label,
+                                                    color = if (uiState.sortOrder == order) Violet300 else OnSurface,
+                                                    style = MaterialTheme.typography.bodySmall
+                                                )
+                                            }
+                                        },
+                                        onClick = {
+                                            historyVm.setSortOrder(order)
+                                            showSortMenu = false
+                                        }
+                                    )
+                                }
+                            }
+                        }
                         IconButton(onClick = { showDeleteAllDialog = true }) {
                             Icon(Icons.Outlined.DeleteSweep, "Clear all", tint = OnSurfaceVariant)
                         }
@@ -217,7 +261,8 @@ fun HistoryScreen(
                         HistoryBuildItem(
                             build = build,
                             onClick = { onOpenBuild(build.id) },
-                            onDelete = { historyVm.deleteBuild(build) }
+                            onDelete = { historyVm.deleteBuild(build) },
+                            context = context
                         )
                     }
                     item { Spacer(Modifier.height(24.dp)) }
@@ -360,12 +405,54 @@ private fun MiniStat(modifier: Modifier, value: String, label: String, color: Co
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun HistoryBuildItem(build: BuildRecord, onClick: () -> Unit, onDelete: () -> Unit) {
+private fun HistoryBuildItem(
+    build: BuildRecord,
+    onClick: () -> Unit,
+    onDelete: () -> Unit,
+    context: android.content.Context
+) {
+    var showDeleteDialog by remember { mutableStateOf(false) }
+
     val dismissState = rememberSwipeToDismissBoxState(
         confirmValueChange = { value ->
-            if (value == SwipeToDismissBoxValue.EndToStart) { onDelete(); true } else false
+            if (value == SwipeToDismissBoxValue.EndToStart) { showDeleteDialog = true; false } else false
         }
     )
+
+    // Per-item delete confirmation dialog
+    if (showDeleteDialog) {
+        AlertDialog(
+            onDismissRequest = { showDeleteDialog = false },
+            icon = { Icon(Icons.Filled.Delete, null, tint = Red400) },
+            title = { Text("Delete Build?") },
+            text = {
+                Text(
+                    "Remove \"${build.appName}\" (${build.domain}) from history? This cannot be undone.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = { showDeleteDialog = false; onDelete() },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Red500.copy(alpha = 0.85f),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Text("Delete", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showDeleteDialog = false }) {
+                    Text("Cancel", color = OnSurfaceVariant)
+                }
+            },
+            containerColor = SurfaceVariant,
+            titleContentColor = OnBackground,
+            textContentColor = OnSurfaceVariant
+        )
+    }
 
     SwipeToDismissBox(
         state = dismissState,
@@ -391,23 +478,23 @@ private fun HistoryBuildItem(build: BuildRecord, onClick: () -> Unit, onDelete: 
             tonalElevation = 0.dp
         ) {
             Column(modifier = Modifier.padding(14.dp)) {
+
+                // ─ Top row: icon + info + status + delete button ────────────
                 Row(verticalAlignment = Alignment.CenterVertically) {
-                    // Icon with status colour overlay
-                    Box {
-                        Box(
-                            Modifier.size(46.dp).background(
-                                Brush.linearGradient(listOf(Violet600.copy(alpha = 0.3f), Blue600.copy(alpha = 0.3f))),
-                                RoundedCornerShape(12.dp)
-                            ),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                build.appName.firstOrNull()?.uppercase() ?: "?",
-                                style = MaterialTheme.typography.titleMedium,
-                                fontWeight = FontWeight.Bold,
-                                color = Color.White
-                            )
-                        }
+                    // App letter icon
+                    Box(
+                        Modifier.size(46.dp).background(
+                            Brush.linearGradient(listOf(Violet600.copy(alpha = 0.3f), Blue600.copy(alpha = 0.3f))),
+                            RoundedCornerShape(12.dp)
+                        ),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Text(
+                            build.appName.firstOrNull()?.uppercase() ?: "?",
+                            style = MaterialTheme.typography.titleMedium,
+                            fontWeight = FontWeight.Bold,
+                            color = Color.White
+                        )
                     }
                     Spacer(Modifier.width(12.dp))
                     Column(modifier = Modifier.weight(1f)) {
@@ -434,7 +521,8 @@ private fun HistoryBuildItem(build: BuildRecord, onClick: () -> Unit, onDelete: 
                             overflow = TextOverflow.Ellipsis
                         )
                     }
-                    Spacer(Modifier.width(8.dp))
+                    Spacer(Modifier.width(4.dp))
+                    // Status + time column
                     Column(horizontalAlignment = Alignment.End) {
                         StatusBadge(build.status)
                         Spacer(Modifier.height(4.dp))
@@ -453,9 +541,22 @@ private fun HistoryBuildItem(build: BuildRecord, onClick: () -> Unit, onDelete: 
                             )
                         }
                     }
+                    // ── Visible delete icon button ──────────────────────────
+                    Spacer(Modifier.width(4.dp))
+                    IconButton(
+                        onClick = { showDeleteDialog = true },
+                        modifier = Modifier.size(36.dp)
+                    ) {
+                        Icon(
+                            Icons.Outlined.Delete,
+                            contentDescription = "Delete build",
+                            tint = Red400.copy(alpha = 0.55f),
+                            modifier = Modifier.size(18.dp)
+                        )
+                    }
                 }
 
-                // Details strip: repo, branch, run #
+                // ─ Details strip: repo, branch, run #, commit ──────────────
                 val hasStrip = build.repo.isNotEmpty() || build.runNumber != null || build.commitSha != null
                 if (hasStrip) {
                     Spacer(Modifier.height(10.dp))
@@ -525,24 +626,32 @@ private fun HistoryBuildItem(build: BuildRecord, onClick: () -> Unit, onDelete: 
                                     style = MaterialTheme.typography.labelSmall,
                                     color = Subtle,
                                     fontSize = 10.sp,
-                                    fontFamily = androidx.compose.ui.text.font.FontFamily.Monospace
+                                    fontFamily = FontFamily.Monospace
                                 )
                             }
                         }
                     }
                 }
 
-                // Release tag / APK available pill
-                if (build.releaseTag != null || build.apkUrl != null) {
+                // ─ Action buttons: release tag + APK download + GitHub ─────
+                val hasActions = build.releaseTag != null || build.apkUrl != null || build.runUrl != null
+                if (hasActions) {
+                    Spacer(Modifier.height(10.dp))
+                    HorizontalDivider(color = SurfaceBright, thickness = 0.5.dp)
                     Spacer(Modifier.height(8.dp))
-                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                    Row(
+                        modifier = Modifier.fillMaxWidth(),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        // Release tag pill (non-clickable info)
                         if (build.releaseTag != null) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
                                 color = Green400.copy(alpha = 0.12f)
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 4.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
@@ -556,21 +665,54 @@ private fun HistoryBuildItem(build: BuildRecord, onClick: () -> Unit, onDelete: 
                                 }
                             }
                         }
-                        if (build.apkUrl != null) {
+
+                        Spacer(Modifier.weight(1f))
+
+                        // ── Open in GitHub ──────────────────────────────────
+                        if (!build.runUrl.isNullOrEmpty()) {
                             Surface(
                                 shape = RoundedCornerShape(20.dp),
-                                color = Violet600.copy(alpha = 0.12f)
+                                color = SurfaceBright,
+                                modifier = Modifier.clickable {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(build.runUrl)))
+                                }
                             ) {
                                 Row(
-                                    modifier = Modifier.padding(horizontal = 8.dp, vertical = 3.dp),
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
                                     verticalAlignment = Alignment.CenterVertically,
                                     horizontalArrangement = Arrangement.spacedBy(4.dp)
                                 ) {
-                                    Icon(Icons.Filled.Download, null, tint = Violet300, modifier = Modifier.size(10.dp))
+                                    Icon(Icons.Outlined.OpenInNew, null, tint = OnSurfaceVariant, modifier = Modifier.size(11.dp))
                                     Text(
-                                        "APK ready",
+                                        "GitHub",
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = OnSurfaceVariant,
+                                        fontSize = 10.sp
+                                    )
+                                }
+                            }
+                        }
+
+                        // ── Download APK button ─────────────────────────────
+                        if (!build.apkUrl.isNullOrEmpty()) {
+                            Surface(
+                                shape = RoundedCornerShape(20.dp),
+                                color = Violet600.copy(alpha = 0.18f),
+                                modifier = Modifier.clickable {
+                                    context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(build.apkUrl)))
+                                }
+                            ) {
+                                Row(
+                                    modifier = Modifier.padding(horizontal = 10.dp, vertical = 5.dp),
+                                    verticalAlignment = Alignment.CenterVertically,
+                                    horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Icon(Icons.Filled.Download, null, tint = Violet300, modifier = Modifier.size(11.dp))
+                                    Text(
+                                        "Download APK",
                                         style = MaterialTheme.typography.labelSmall,
                                         color = Violet300,
+                                        fontWeight = FontWeight.SemiBold,
                                         fontSize = 10.sp
                                     )
                                 }
