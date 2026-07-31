@@ -98,6 +98,7 @@ class MainActivity : AppCompatActivity() {
     private val aiChatHistory           = mutableListOf<Pair<String,String>>() // (role, content)
     private val aiPendingRunLogs        = mutableListOf<String>()              // logs from last JS run
     private val activeAiFeatures        = mutableSetOf<String>()              // IDs of enabled AI features
+    private val activeScripts           = mutableMapOf<String, String>()      // codeKey → cleanupJs (from "// To disable:" comment)
 
     // ── JS Console ────────────────────────────────────────────────────────────
     data class ConsoleEntry(val type: String, val msg: String, val timeMs: Long = System.currentTimeMillis())
@@ -3407,19 +3408,62 @@ class MainActivity : AppCompatActivity() {
                                     Toast.makeText(this@MainActivity,"📋 Copied!",Toast.LENGTH_SHORT).show()
                                 }
                             })
-                            // Run button (JS blocks only)
+                            // Run / Stop button (JS blocks only)
                             if (!isAiFeat && (lang.contains("js",true)||lang.contains("javascript",true)||lang.isEmpty())) {
-                                codeHeader.addView(TextView(this).apply {
-                                    text = "▶ Run"; textSize = 10.5f; setTextColor(Color.parseColor("#3FB950")); typeface = Typeface.DEFAULT_BOLD
-                                    setPadding(8.dp(),4.dp(),8.dp(),4.dp()); background = GradientDrawable().apply { setColor(Color.argb(60,63,185,80)); cornerRadius = 6.dp().toFloat(); setStroke(1,Color.argb(100,63,185,80)) }
-                                    val cRef = code
-                                    setOnClickListener {
-                                        text = "⏳ Running…"; isClickable = false
-                                        aiPendingRunLogs.clear()
-                                        binding.webView.evaluateJavascript("(function(){try{var __r=eval(${org.json.JSONObject.quote(cRef)});if(__r!==undefined)AndroidConsole.log('log',String(__r));}catch(e){AndroidConsole.log('error',e.toString());}})();", null)
-                                        binding.root.postDelayed({ text = "▶ Run"; isClickable = true; showJsRunDialog(cRef, aiPendingRunLogs.toList()) }, 900)
-                                    }
-                                })
+                                val codeKey = code.hashCode().toString()
+                                // Extract cleanup JS from "// To disable: ..." comment inside the script
+                                val cleanupJs: String? = Regex(
+                                    """//\s*To\s+(disable|stop|remove|clean[\s-]?up)[:\s]+(.+)""",
+                                    RegexOption.IGNORE_CASE
+                                ).find(code)?.groupValues?.getOrNull(2)?.trim()?.takeIf { it.isNotBlank() }
+
+                                if (activeScripts.containsKey(codeKey)) {
+                                    // ── Effect is running → show Stop button ─────
+                                    codeHeader.addView(TextView(this).apply {
+                                        text = "⏹ Stop"; textSize = 10.5f
+                                        setTextColor(Color.parseColor("#FF6B6B")); typeface = Typeface.DEFAULT_BOLD
+                                        setPadding(8.dp(),4.dp(),8.dp(),4.dp())
+                                        background = GradientDrawable().apply {
+                                            setColor(Color.argb(60,255,107,107))
+                                            cornerRadius = 6.dp().toFloat()
+                                            setStroke(1,Color.argb(120,255,107,107))
+                                        }
+                                        setOnClickListener {
+                                            val stopCode = activeScripts[codeKey] ?: ""
+                                            if (stopCode.isNotBlank()) {
+                                                binding.webView.evaluateJavascript(
+                                                    "(function(){try{$stopCode}catch(e){AndroidConsole.log('error','Stop error: '+e.toString());}})();", null)
+                                            }
+                                            activeScripts.remove(codeKey)
+                                            binding.root.post { refreshPanelContent() }
+                                        }
+                                    })
+                                } else {
+                                    // ── Not running → show Run button ────────────
+                                    codeHeader.addView(TextView(this).apply {
+                                        text = "▶ Run"; textSize = 10.5f
+                                        setTextColor(Color.parseColor("#3FB950")); typeface = Typeface.DEFAULT_BOLD
+                                        setPadding(8.dp(),4.dp(),8.dp(),4.dp())
+                                        background = GradientDrawable().apply {
+                                            setColor(Color.argb(60,63,185,80))
+                                            cornerRadius = 6.dp().toFloat()
+                                            setStroke(1,Color.argb(100,63,185,80))
+                                        }
+                                        val cRef = code
+                                        setOnClickListener {
+                                            text = "⏳ Running…"; isClickable = false
+                                            aiPendingRunLogs.clear()
+                                            binding.webView.evaluateJavascript(
+                                                "(function(){try{var __r=eval(${org.json.JSONObject.quote(cRef)});if(__r!==undefined)AndroidConsole.log('log',String(__r));}catch(e){AndroidConsole.log('error',e.toString());}})();", null)
+                                            binding.root.postDelayed({
+                                                // Mark script as active; store cleanup code (or "" if none found)
+                                                activeScripts[codeKey] = cleanupJs ?: ""
+                                                binding.root.post { refreshPanelContent() }
+                                                showJsRunDialog(cRef, aiPendingRunLogs.toList())
+                                            }, 900)
+                                        }
+                                    })
+                                }
                             }
                             // Install button (ai-feature blocks)
                             if (isAiFeat) {
@@ -3472,10 +3516,30 @@ class MainActivity : AppCompatActivity() {
                             if (isUser) { background = GradientDrawable().apply { setColor(Color.argb(100,124,111,247)); cornerRadius = 12.dp().toFloat(); setStroke(1,Color.argb(80,168,156,248)) }; setPadding(12.dp(),10.dp(),12.dp(),10.dp()) }
                             else { background = GradientDrawable().apply { setColor(Color.parseColor("#161B22")); cornerRadius = 12.dp().toFloat(); setStroke(1,Color.parseColor("#2A2D3A")) }; setPadding(12.dp(),10.dp(),12.dp(),10.dp()) }
                         }
-                        bubble.addView(TextView(this).apply {
+                        // Bubble header row: label + "📋 Copy" button for AI replies
+                        val bubbleHeaderRow = LinearLayout(this).apply {
+                            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 4.dp() }
+                        }
+                        bubbleHeaderRow.addView(TextView(this).apply {
                             text = if (isUser) "You" else "🤖 Groq AI"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
-                            setTextColor(if (isUser) Color.argb(180,255,255,255) else Color.parseColor("#7EE787")); setPadding(0,0,0,4.dp())
+                            setTextColor(if (isUser) Color.argb(180,255,255,255) else Color.parseColor("#7EE787"))
+                            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                         })
+                        if (!isUser) {
+                            val rawForCopy = showContent
+                            bubbleHeaderRow.addView(TextView(this).apply {
+                                text = "📋 Copy"; textSize = 9.5f; setTextColor(Color.parseColor("#8B949E")); typeface = Typeface.DEFAULT_BOLD
+                                setPadding(6.dp(), 3.dp(), 6.dp(), 3.dp())
+                                background = GradientDrawable().apply { setColor(Color.parseColor("#21262D")); cornerRadius = 6.dp().toFloat() }
+                                setOnClickListener {
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("ai_response", rawForCopy))
+                                    Toast.makeText(this@MainActivity, "📋 Response copied!", Toast.LENGTH_SHORT).show()
+                                }
+                            })
+                        }
+                        bubble.addView(bubbleHeaderRow)
                         if (isUser) bubble.addView(TextView(this).apply { text = showContent; textSize = 13f; setTextColor(Color.WHITE); setLineSpacing(2.dp().toFloat(),1f) })
                         else renderAiContent(bubble, showContent)
                         histCard.addView(bubble)
@@ -3524,6 +3588,9 @@ STRICT OUTPUT RULES — follow these exactly, no exceptions:
 6. Be DETAILED and LENGTHY — full CSS keyframe animations, self-cleaning timers, multiple interactive layers. Do not shorten or summarize code.
 7. Always add a disable comment at the bottom of each script showing how to stop/clean up the effect.
 8. To create a permanent installable toggle, output config in a separate ```ai-feature ... ``` block: {"id":"snake_case_id","name":"Name","icon":"emoji","description":"Short desc","enableJs":"js","disableJs":"js"}.
+
+9. NEVER define a named function (e.g. function createRainbowEffect(){}) at the top level and then call it — this causes ReferenceError. Everything — function definition AND its call — must be INSIDE the same (function() { ... })(); IIFE.
+10. NEVER reference any variable or function that is not defined within the same code block.
 
 Make all JS idempotent and self-contained. No libraries. No external refs."""
 
