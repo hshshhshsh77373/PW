@@ -77,7 +77,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
-    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "videoplayer", "visualeffects")
+    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -95,9 +95,14 @@ class MainActivity : AppCompatActivity() {
     private var adBlockEnabled          = false   // Blocks ads via shouldInterceptRequest
     private var lockZoomEnabled         = false   // Disables pinch-to-zoom
     private val activeVisualEffects     = mutableSetOf<String>()   // IDs of currently-on visual effects
+    private val aiChatHistory           = mutableListOf<Pair<String,String>>() // (role, content)
+    private val aiPendingRunLogs        = mutableListOf<String>()              // logs from last JS run
+    private val activeAiFeatures        = mutableSetOf<String>()              // IDs of enabled AI features
 
     // ── JS Console ────────────────────────────────────────────────────────────
     data class ConsoleEntry(val type: String, val msg: String, val timeMs: Long = System.currentTimeMillis())
+    data class AiFeature(val id: String, val name: String, val icon: String,
+                         val description: String, val enableJs: String, val disableJs: String)
     private val consoleLog           = mutableListOf<ConsoleEntry>()
     private var isConsoleMode        = false
     private var chipBarWrapper       : LinearLayout? = null
@@ -131,6 +136,9 @@ class MainActivity : AppCompatActivity() {
         const val PREF_VISUAL_EFFECTS         = "visual_effects"
         const val PREF_AD_BLOCK               = "ad_block_enabled"
         const val PREF_LOCK_ZOOM              = "lock_zoom_enabled"
+        const val PREF_GROQ_API_KEY           = "groq_api_key"
+        const val PREF_AI_FEATURES            = "ai_permanent_features"
+        const val PREF_AI_FEAT_ACTIVE         = "ai_feat_active"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -220,6 +228,9 @@ class MainActivity : AppCompatActivity() {
         prefs.getString(PREF_VISUAL_EFFECTS, "")
             ?.split(",")?.filter { it.isNotBlank() }
             ?.forEach { activeVisualEffects.add(it) }
+        prefs.getString(PREF_AI_FEAT_ACTIVE, "")
+            ?.split(",")?.filter { it.isNotBlank() }
+            ?.forEach { activeAiFeatures.add(it) }
 
         // Keep screen on — honour saved preference
         if (keepScreenOnEnabled) {
@@ -814,6 +825,22 @@ class MainActivity : AppCompatActivity() {
                 if (activeVisualEffects.isNotEmpty()) {
                     vfxAllEffects.filter { activeVisualEffects.contains(it.id) }
                         .forEach { fx -> view.evaluateJavascript(fx.enableJs, null) }
+                }
+
+                // ── Re-apply active AI permanent features ─────────────────
+                if (activeAiFeatures.isNotEmpty()) {
+                    val aiJson = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                        .getString(PREF_AI_FEATURES, "[]") ?: "[]"
+                    try {
+                        val arr = org.json.JSONArray(aiJson)
+                        for (i in 0 until arr.length()) {
+                            val o = arr.getJSONObject(i)
+                            if (activeAiFeatures.contains(o.optString("id"))) {
+                                val js = o.optString("enableJs")
+                                if (js.isNotBlank()) view.evaluateJavascript(js, null)
+                            }
+                        }
+                    } catch (_: Exception) {}
                 }
 
                 // ── App-banner suppression ─────────────────────────────────
@@ -1681,6 +1708,7 @@ class MainActivity : AppCompatActivity() {
             "display"       to "Display",
             "downloads"     to "Downloads",
             "tools"         to "Tools",
+            "ai"            to "🤖 AI",
             "videoplayer"   to "VideoPlayer",
             "visualeffects" to "✨ Effects"
         )
@@ -3213,6 +3241,300 @@ class MainActivity : AppCompatActivity() {
             })
         }
 
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: AI (Groq)
+        // ═══════════════════════════════════════════════════════════════════════
+        if (showSec("ai")) {
+            container.addView(sectionLabel("🤖 GROQ AI"))
+
+            val apiKey = prefs.getString(PREF_GROQ_API_KEY, "") ?: ""
+
+            if (apiKey.isBlank()) {
+                // ── API Key Setup Card ─────────────────────────────────────────
+                val setupCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(cRow)
+                    setPadding(16.dp(), 18.dp(), 16.dp(), 18.dp())
+                }
+                val setupHeader = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                    setPadding(0, 0, 0, 12.dp())
+                }
+                setupHeader.addView(TextView(this).apply {
+                    text = "🤖"; textSize = 28f
+                    layoutParams = LinearLayout.LayoutParams(50.dp(), 50.dp()).apply { rightMargin = 12.dp() }
+                    gravity = Gravity.CENTER
+                })
+                val setupTitleCol = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f) }
+                setupTitleCol.addView(TextView(this).apply { text = "Groq AI Assistant"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText) })
+                setupTitleCol.addView(TextView(this).apply { text = "Ultra-fast AI · free API key required"; textSize = 11f; setTextColor(cSub); setPadding(0, 2.dp(), 0, 0) })
+                setupHeader.addView(setupTitleCol)
+                setupCard.addView(setupHeader)
+                listOf("1." to "Go to console.groq.com",
+                       "2." to "Sign up or Sign in (free)",
+                       "3." to "API Keys → Create API Key",
+                       "4." to "Copy the key and paste below").forEach { (num, step) ->
+                    setupCard.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                        setPadding(0, 4.dp(), 0, 4.dp())
+                        addView(TextView(this@MainActivity).apply { text = num; textSize = 12f; setTextColor(cAccent); typeface = Typeface.DEFAULT_BOLD; layoutParams = LinearLayout.LayoutParams(22.dp(), LinearLayout.LayoutParams.WRAP_CONTENT) })
+                        addView(TextView(this@MainActivity).apply { text = step; textSize = 12f; setTextColor(cSub) })
+                    })
+                }
+                setupCard.addView(TextView(this).apply {
+                    text = "🌐  Open Groq Console"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, 11.dp(), 0, 11.dp())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 14.dp() }
+                    background = GradientDrawable().apply { setColor(Color.parseColor("#F55036")); cornerRadius = 10.dp().toFloat() }
+                    setOnClickListener { try { startActivity(Intent(Intent.ACTION_VIEW, Uri.parse("https://console.groq.com/keys"))) } catch (_: Exception) {} }
+                })
+                val keyInput = EditText(this).apply {
+                    hint = "Paste your Groq API key here…"; textSize = 12f; setTextColor(cText); setHintTextColor(cSub)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    background = GradientDrawable().apply { setColor(Color.parseColor("#0F0D2B")); cornerRadius = 10.dp().toFloat(); setStroke(1, Color.argb(80, 168, 156, 248)) }
+                    setPadding(12.dp(), 11.dp(), 12.dp(), 11.dp())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 12.dp() }
+                }
+                setupCard.addView(keyInput)
+                setupCard.addView(TextView(this).apply {
+                    text = "💾  Save API Key"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, 11.dp(), 0, 11.dp())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dp() }
+                    background = GradientDrawable().apply { setColor(cAccent); cornerRadius = 10.dp().toFloat() }
+                    setOnClickListener {
+                        val key = keyInput.text.toString().trim()
+                        if (key.length < 20) { Toast.makeText(this@MainActivity, "API key looks too short", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                        prefs.edit().putString(PREF_GROQ_API_KEY, key).apply()
+                        Toast.makeText(this@MainActivity, "✅ API key saved!", Toast.LENGTH_SHORT).show()
+                        binding.root.post { refreshPanelContent() }
+                    }
+                })
+                container.addView(setupCard)
+
+            } else {
+                // ── AI Permanent Features ─────────────────────────────────────
+                val aiFeatsJson = prefs.getString(PREF_AI_FEATURES, "[]") ?: "[]"
+                val aiFeatureList = mutableListOf<AiFeature>()
+                try {
+                    val arr = org.json.JSONArray(aiFeatsJson)
+                    for (i in 0 until arr.length()) {
+                        val o = arr.getJSONObject(i)
+                        aiFeatureList.add(AiFeature(o.optString("id","feat_$i"), o.optString("name","Feature ${i+1}"), o.optString("icon","🤖"), o.optString("description",""), o.optString("enableJs",""), o.optString("disableJs","")))
+                    }
+                } catch (_: Exception) {}
+
+                if (aiFeatureList.isNotEmpty()) {
+                    container.addView(sectionLabel("AI FEATURES"))
+                    aiFeatureList.forEach { feat ->
+                        val isOn = activeAiFeatures.contains(feat.id)
+                        container.addView(toggleRow(icon = feat.icon, title = feat.name, sub = feat.description.take(60), iconColor = if (isOn) cSuccess else cAccent2, checked = isOn) { wantOn ->
+                            if (wantOn) { activeAiFeatures.add(feat.id); if (feat.enableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.enableJs, null) }
+                            else { activeAiFeatures.remove(feat.id); if (feat.disableJs.isNotBlank()) binding.webView.evaluateJavascript(feat.disableJs, null) }
+                            prefs.edit().putString(PREF_AI_FEAT_ACTIVE, activeAiFeatures.joinToString(",")).apply()
+                            binding.root.post { refreshPanelContent() }
+                        })
+                        container.addView(div())
+                    }
+                    container.addView(actionRow(icon = "🗑", title = "Clear AI Features", sub = "${aiFeatureList.size} feature${if (aiFeatureList.size != 1) "s" else ""} stored", iconColor = cDanger, btnLabel = "Clear", btnColor = Color.argb(50,255,107,107), btnTextColor = cDanger) {
+                        AlertDialog.Builder(this).setTitle("Clear All AI Features?").setMessage("Removes all AI-created permanent features.").setPositiveButton("Clear") { _,_ ->
+                            activeAiFeatures.clear()
+                            prefs.edit().putString(PREF_AI_FEAT_ACTIVE,"").putString(PREF_AI_FEATURES,"[]").apply()
+                            Toast.makeText(this,"AI features cleared",Toast.LENGTH_SHORT).show()
+                            binding.root.post { refreshPanelContent() }
+                        }.setNegativeButton("Cancel",null).show()
+                    })
+                    container.addView(div())
+                }
+
+                // ── Chat header ───────────────────────────────────────────────
+                container.addView(sectionLabel("AI CHAT"))
+
+                // Helper: render an AI response with code blocks
+                fun renderAiContent(msgContainer: LinearLayout, content: String) {
+                    val segments = content.split("```")
+                    segments.forEachIndexed { index, segment ->
+                        if (index % 2 == 0) {
+                            val t = segment.trim(); if (t.isEmpty()) return@forEachIndexed
+                            msgContainer.addView(TextView(this).apply { text = t; textSize = 12.5f; setTextColor(cText); setPadding(0,4.dp(),0,4.dp()); setLineSpacing(2.dp().toFloat(),1f) })
+                        } else {
+                            val lines = segment.lines()
+                            val lang = if (lines.firstOrNull()?.all { it.isLetter()||it=='-' } == true) lines.first() else ""
+                            val isAiFeat = lang == "ai-feature"
+                            val code = (if (lang.isNotEmpty()) lines.drop(1) else lines).joinToString("\n").trim()
+                            if (code.isBlank()) return@forEachIndexed
+
+                            val codeCard = LinearLayout(this).apply {
+                                orientation = LinearLayout.VERTICAL
+                                background = GradientDrawable().apply { setColor(Color.parseColor("#0D1117")); cornerRadius = 10.dp().toFloat(); setStroke(1, Color.parseColor("#2A2D3A")) }
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 6.dp(); bottomMargin = 6.dp() }
+                            }
+                            val codeHeader = LinearLayout(this).apply {
+                                orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+                                setPadding(10.dp(),6.dp(),10.dp(),6.dp()); setBackgroundColor(Color.parseColor("#161B22"))
+                            }
+                            codeHeader.addView(TextView(this).apply {
+                                text = if (isAiFeat) "🤖 ai-feature" else if (lang.isNotEmpty()) "◈ $lang" else "◈ code"
+                                textSize = 10f; setTextColor(Color.parseColor("#7EE787")); typeface = Typeface.MONOSPACE
+                                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                            })
+                            // Copy button
+                            codeHeader.addView(TextView(this).apply {
+                                text = "📋"; textSize = 13f; setTextColor(Color.parseColor("#8B949E"))
+                                setPadding(8.dp(),4.dp(),8.dp(),4.dp()); background = GradientDrawable().apply { setColor(Color.parseColor("#21262D")); cornerRadius = 6.dp().toFloat() }
+                                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = 6.dp() }
+                                val cRef = code
+                                setOnClickListener {
+                                    val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                                    cm.setPrimaryClip(ClipData.newPlainText("code", cRef))
+                                    Toast.makeText(this@MainActivity,"📋 Copied!",Toast.LENGTH_SHORT).show()
+                                }
+                            })
+                            // Run button (JS blocks only)
+                            if (!isAiFeat && (lang.contains("js",true)||lang.contains("javascript",true)||lang.isEmpty())) {
+                                codeHeader.addView(TextView(this).apply {
+                                    text = "▶ Run"; textSize = 10.5f; setTextColor(Color.parseColor("#3FB950")); typeface = Typeface.DEFAULT_BOLD
+                                    setPadding(8.dp(),4.dp(),8.dp(),4.dp()); background = GradientDrawable().apply { setColor(Color.argb(60,63,185,80)); cornerRadius = 6.dp().toFloat(); setStroke(1,Color.argb(100,63,185,80)) }
+                                    val cRef = code
+                                    setOnClickListener {
+                                        text = "⏳ Running…"; isClickable = false
+                                        aiPendingRunLogs.clear()
+                                        binding.webView.evaluateJavascript("(function(){try{var __r=eval(${org.json.JSONObject.quote(cRef)});if(__r!==undefined)AndroidConsole.log('log',String(__r));}catch(e){AndroidConsole.log('error',e.toString());}})();", null)
+                                        binding.root.postDelayed({ text = "▶ Run"; isClickable = true; showJsRunDialog(cRef, aiPendingRunLogs.toList()) }, 900)
+                                    }
+                                })
+                            }
+                            // Install button (ai-feature blocks)
+                            if (isAiFeat) {
+                                codeHeader.addView(TextView(this).apply {
+                                    text = "⚡ Install"; textSize = 10.5f; setTextColor(Color.parseColor("#E3B341")); typeface = Typeface.DEFAULT_BOLD
+                                    setPadding(8.dp(),4.dp(),8.dp(),4.dp()); background = GradientDrawable().apply { setColor(Color.argb(60,227,179,65)); cornerRadius = 6.dp().toFloat(); setStroke(1,Color.argb(100,227,179,65)) }
+                                    val cRef = code
+                                    setOnClickListener {
+                                        try {
+                                            val featObj = org.json.JSONObject(cRef)
+                                            val existing = org.json.JSONArray(prefs.getString(PREF_AI_FEATURES,"[]") ?: "[]")
+                                            val newId = featObj.optString("id")
+                                            var found = false; for(k in 0 until existing.length()) if(existing.getJSONObject(k).optString("id")==newId){found=true;break}
+                                            if (!found) existing.put(featObj)
+                                            prefs.edit().putString(PREF_AI_FEATURES, existing.toString()).apply()
+                                            Toast.makeText(this@MainActivity,"✅ Feature installed!",Toast.LENGTH_SHORT).show()
+                                            binding.root.post { refreshPanelContent() }
+                                        } catch (e: Exception) { Toast.makeText(this@MainActivity,"Bad JSON: ${e.message}",Toast.LENGTH_SHORT).show() }
+                                    }
+                                })
+                            }
+                            codeCard.addView(codeHeader)
+                            val hScroll = HorizontalScrollView(this).apply { isHorizontalScrollBarEnabled = false; overScrollMode = View.OVER_SCROLL_NEVER }
+                            hScroll.addView(TextView(this).apply { text = code; textSize = 11f; setTextColor(Color.parseColor("#C9D1D9")); typeface = Typeface.MONOSPACE; setPadding(10.dp(),8.dp(),10.dp(),8.dp()); setLineSpacing(2.dp().toFloat(),1f) })
+                            codeCard.addView(hScroll)
+                            msgContainer.addView(codeCard)
+                        }
+                    }
+                }
+
+                // ── Chat History ──────────────────────────────────────────────
+                if (aiChatHistory.isEmpty()) {
+                    container.addView(LinearLayout(this).apply {
+                        orientation = LinearLayout.VERTICAL; gravity = Gravity.CENTER_HORIZONTAL
+                        setPadding(16.dp(),24.dp(),16.dp(),20.dp()); setBackgroundColor(cRow)
+                        addView(TextView(this@MainActivity).apply { text = "🤖"; textSize = 36f; gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT) })
+                        addView(TextView(this@MainActivity).apply { text = "Chat with Groq AI"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText); gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin=8.dp() } })
+                        addView(TextView(this@MainActivity).apply { text = "Run JS on the page, build permanent toggles,\nexplain code, or just ask anything."; textSize = 11.5f; setTextColor(cSub); gravity = Gravity.CENTER; layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT,LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin=6.dp() } })
+                    })
+                } else {
+                    val histCard = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,4.dp(),0,4.dp()) }
+                    aiChatHistory.forEach { (role, content) ->
+                        if (role == "system") return@forEach
+                        val isUser = role == "user"
+                        val showContent = if (isUser && content.contains("\n\n[Current page:")) content.substringBefore("\n\n[Current page:") else content
+                        if (showContent.isBlank() || showContent.startsWith("[Console output")) return@forEach
+                        val bubble = LinearLayout(this).apply {
+                            orientation = LinearLayout.VERTICAL
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { setMargins(0,5.dp(),0,5.dp()) }
+                            if (isUser) { background = GradientDrawable().apply { setColor(Color.argb(100,124,111,247)); cornerRadius = 12.dp().toFloat(); setStroke(1,Color.argb(80,168,156,248)) }; setPadding(12.dp(),10.dp(),12.dp(),10.dp()) }
+                            else { background = GradientDrawable().apply { setColor(Color.parseColor("#161B22")); cornerRadius = 12.dp().toFloat(); setStroke(1,Color.parseColor("#2A2D3A")) }; setPadding(12.dp(),10.dp(),12.dp(),10.dp()) }
+                        }
+                        bubble.addView(TextView(this).apply {
+                            text = if (isUser) "You" else "🤖 Groq AI"; textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(if (isUser) Color.argb(180,255,255,255) else Color.parseColor("#7EE787")); setPadding(0,0,0,4.dp())
+                        })
+                        if (isUser) bubble.addView(TextView(this).apply { text = showContent; textSize = 13f; setTextColor(Color.WHITE); setLineSpacing(2.dp().toFloat(),1f) })
+                        else renderAiContent(bubble, showContent)
+                        histCard.addView(bubble)
+                    }
+                    container.addView(histCard)
+                }
+
+                // ── Input Area ────────────────────────────────────────────────
+                val inputCard = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL; setBackgroundColor(cRow)
+                    setPadding(12.dp(),10.dp(),12.dp(),10.dp())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin=8.dp() }
+                }
+                val inputRow = LinearLayout(this).apply { orientation = LinearLayout.HORIZONTAL; gravity = Gravity.BOTTOM }
+                val chatInput = EditText(this).apply {
+                    hint = "Ask Groq AI anything…"; textSize = 13f; setTextColor(cText); setHintTextColor(cSub)
+                    minLines = 1; maxLines = 4
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    background = GradientDrawable().apply { setColor(Color.parseColor("#0F0D2B")); cornerRadius = 10.dp().toFloat(); setStroke(1,Color.argb(80,168,156,248)) }
+                    setPadding(12.dp(),10.dp(),12.dp(),10.dp())
+                    layoutParams = LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f).apply { rightMargin=8.dp() }
+                }
+                val sendBtn = TextView(this).apply {
+                    text = "Send ▶"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(14.dp(),12.dp(),14.dp(),12.dp())
+                    background = GradientDrawable().apply { setColor(cAccent); cornerRadius = 10.dp().toFloat() }
+                }
+                inputRow.addView(chatInput); inputRow.addView(sendBtn); inputCard.addView(inputRow)
+                val loadingRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL; visibility = View.GONE
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin=8.dp() }
+                }
+                loadingRow.addView(ProgressBar(this).apply { layoutParams = LinearLayout.LayoutParams(20.dp(),20.dp()).apply { rightMargin=8.dp() }; indeterminateTintList = android.content.res.ColorStateList.valueOf(cAccent) })
+                loadingRow.addView(TextView(this).apply { text = "Groq is thinking…"; textSize = 11.5f; setTextColor(cSub) })
+                inputCard.addView(loadingRow)
+                container.addView(inputCard)
+
+                val systemPrompt = "You are an AI assistant embedded in a WebView browser app. You help generate JavaScript that runs in the browser to modify pages, create effects, and build features.\n\nFormat JS in ```javascript ... ``` blocks. To create a permanent toggle, output config in ```ai-feature ... ``` block: {\"id\":\"snake_case_id\",\"name\":\"Name\",\"icon\":\"emoji\",\"description\":\"Short desc\",\"enableJs\":\"js\",\"disableJs\":\"js\"}.\n\nMake JS idempotent and self-contained. Be concise."
+
+                sendBtn.setOnClickListener {
+                    val userText = chatInput.text.toString().trim(); if (userText.isBlank()) return@setOnClickListener
+                    chatInput.setText("")
+                    try { (getSystemService(Context.INPUT_METHOD_SERVICE) as android.view.inputmethod.InputMethodManager).hideSoftInputFromWindow(chatInput.windowToken, 0) } catch (_: Exception) {}
+                    val pageUrl = binding.webView.url ?: "unknown"
+                    aiChatHistory.add("user" to "$userText\n\n[Current page: $pageUrl]")
+                    loadingRow.visibility = View.VISIBLE; sendBtn.isEnabled = false
+                    val messages = mutableListOf("system" to systemPrompt)
+                    messages.addAll(if (aiChatHistory.size > 12) aiChatHistory.takeLast(12) else aiChatHistory.toList())
+                    callGroqApi(messages) { response, error ->
+                        loadingRow.visibility = View.GONE; sendBtn.isEnabled = true
+                        aiChatHistory.add("assistant" to (response ?: "❌ Error: $error"))
+                        binding.root.post { refreshPanelContent() }
+                    }
+                }
+
+                // ── Footer row (clear + change key) ──────────────────────────
+                container.addView(div())
+                val footerRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; setBackgroundColor(cRow)
+                    setPadding(12.dp(),10.dp(),12.dp(),10.dp()); gravity = Gravity.CENTER_VERTICAL
+                }
+                footerRow.addView(TextView(this).apply {
+                    text = "🗑 Clear Chat"; textSize = 11.5f; setTextColor(cSub); typeface = Typeface.DEFAULT_BOLD
+                    setPadding(8.dp(),6.dp(),8.dp(),6.dp()); background = GradientDrawable().apply { setColor(Color.argb(30,255,107,107)); cornerRadius = 8.dp().toFloat() }
+                    layoutParams = LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f).apply { rightMargin=8.dp() }
+                    setOnClickListener { aiChatHistory.clear(); aiPendingRunLogs.clear(); binding.root.post { refreshPanelContent() } }
+                })
+                footerRow.addView(TextView(this).apply {
+                    text = "🔑 Change Key"; textSize = 11.5f; setTextColor(cSub); typeface = Typeface.DEFAULT_BOLD
+                    setPadding(8.dp(),6.dp(),8.dp(),6.dp()); background = GradientDrawable().apply { setColor(Color.argb(30,168,156,248)); cornerRadius = 8.dp().toFloat() }
+                    setOnClickListener { prefs.edit().remove(PREF_GROQ_API_KEY).apply(); aiChatHistory.clear(); binding.root.post { refreshPanelContent() } }
+                })
+                container.addView(footerRow)
+            }
+        }
+
         // Bottom padding
         container.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -3221,6 +3543,144 @@ class MainActivity : AppCompatActivity() {
     }
 
     /** Called when content needs to reflect fresh state (e.g. after folder picked). */
+    // ── Groq AI: HTTP call ────────────────────────────────────────────────────
+    private fun callGroqApi(messages: List<Pair<String,String>>, onResult: (String?,String?) -> Unit) {
+        lifecycleScope.launch(Dispatchers.IO) {
+            try {
+                val apiKey = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(PREF_GROQ_API_KEY,"") ?: ""
+                val url = java.net.URL("https://api.groq.com/openai/v1/chat/completions")
+                val conn = url.openConnection() as java.net.HttpURLConnection
+                conn.requestMethod = "POST"
+                conn.setRequestProperty("Content-Type","application/json")
+                conn.setRequestProperty("Authorization","Bearer $apiKey")
+                conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
+                val msgsArr = org.json.JSONArray()
+                messages.forEach { (role,content) -> msgsArr.put(org.json.JSONObject().put("role",role).put("content",content)) }
+                val body = org.json.JSONObject().put("model","llama3-70b-8192").put("messages",msgsArr).put("max_tokens",4096).put("temperature",0.7).toString()
+                conn.outputStream.use { it.write(body.toByteArray()) }
+                val code = conn.responseCode
+                val resp = if (code==200) conn.inputStream.bufferedReader().readText() else conn.errorStream?.bufferedReader()?.readText() ?: "HTTP $code"
+                if (code==200) {
+                    val content = org.json.JSONObject(resp).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+                    withContext(Dispatchers.Main) { onResult(content, null) }
+                } else {
+                    withContext(Dispatchers.Main) { onResult(null,"API error $code: ${resp.take(200)}") }
+                }
+            } catch (e: Exception) {
+                withContext(Dispatchers.Main) { onResult(null, e.message ?: "Network error") }
+            }
+        }
+    }
+
+    // ── Groq AI: JS run output dialog ────────────────────────────────────────
+    @SuppressLint("SetTextI18n")
+    private fun showJsRunDialog(code: String, logs: List<String>) {
+        val dm = resources.displayMetrics; val dp = dm.density
+        fun Int.dpI() = (this * dp + 0.5f).toInt()
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(Color.parseColor("#0D1117"))
+        }
+        // Header
+        val header = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; gravity = Gravity.CENTER_VERTICAL
+            setPadding(16.dpI(),14.dpI(),16.dpI(),14.dpI())
+            setBackgroundColor(Color.parseColor("#161B22"))
+        }
+        header.addView(TextView(this).apply {
+            text = "▶ Run Output"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#3FB950"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        // Copy all button
+        header.addView(TextView(this).apply {
+            text = "📋 Copy All"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#8B949E"))
+            setPadding(8.dpI(),5.dpI(),8.dpI(),5.dpI())
+            background = GradientDrawable().apply { setColor(Color.parseColor("#21262D")); cornerRadius = 6.dpI().toFloat() }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = 8.dpI() }
+            setOnClickListener {
+                val allText = if (logs.isEmpty()) "(no output)" else logs.joinToString("\n")
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                cm.setPrimaryClip(ClipData.newPlainText("logs", allText))
+                Toast.makeText(this@MainActivity,"📋 Copied!",Toast.LENGTH_SHORT).show()
+            }
+        })
+        root.addView(header)
+
+        // Log entries
+        val logScroll = ScrollView(this).apply {
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (250 * dm.density).toInt())
+            setBackgroundColor(Color.parseColor("#0D1117"))
+        }
+        val logContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL; setPadding(0,4.dpI(),0,4.dpI()) }
+        if (logs.isEmpty()) {
+            logContainer.addView(TextView(this).apply {
+                text = "  (no console output)"; textSize = 12f
+                setTextColor(Color.parseColor("#3FB950")); typeface = Typeface.MONOSPACE
+                setPadding(12.dpI(),8.dpI(),12.dpI(),8.dpI())
+            })
+        } else {
+            logs.forEachIndexed { i, msg ->
+                val isError = msg.startsWith("[error]") || msg.startsWith("error:", true)
+                val isWarn  = msg.startsWith("[warn]")
+                logContainer.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL; gravity = Gravity.TOP
+                    setPadding(8.dpI(),3.dpI(),8.dpI(),3.dpI())
+                    setBackgroundColor(if (i % 2 == 0) Color.TRANSPARENT else Color.argb(20,255,255,255))
+                    addView(TextView(this@MainActivity).apply {
+                        text = "${i+1}"; textSize = 10f
+                        setTextColor(Color.parseColor("#555A73")); typeface = Typeface.MONOSPACE
+                        layoutParams = LinearLayout.LayoutParams(28.dpI(), LinearLayout.LayoutParams.WRAP_CONTENT)
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = msg; textSize = 11.5f; typeface = Typeface.MONOSPACE
+                        setTextColor(when { isError -> Color.parseColor("#F85149"); isWarn -> Color.parseColor("#E3B341"); else -> Color.parseColor("#3FB950") })
+                        setLineSpacing(1.dpI().toFloat(),1f)
+                        layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    })
+                })
+            }
+        }
+        logScroll.addView(logContainer); root.addView(logScroll)
+
+        // Action row
+        val actionRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL; setPadding(12.dpI(),10.dpI(),12.dpI(),10.dpI())
+            setBackgroundColor(Color.parseColor("#161B22")); gravity = Gravity.CENTER_VERTICAL
+        }
+        // Open Full Console button
+        actionRow.addView(TextView(this).apply {
+            text = "⌨ Full Console"; textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#3FB950"))
+            setPadding(10.dpI(),7.dpI(),10.dpI(),7.dpI())
+            background = GradientDrawable().apply { setColor(Color.argb(40,63,185,80)); cornerRadius = 8.dpI().toFloat(); setStroke(1,Color.argb(80,63,185,80)) }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT,LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = 8.dpI() }
+            setOnClickListener { openConsoleMode() }
+        })
+        // Send to AI button
+        actionRow.addView(TextView(this).apply {
+            text = "🤖 Send to AI"; textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#A89CF8"))
+            setPadding(10.dpI(),7.dpI(),10.dpI(),7.dpI())
+            background = GradientDrawable().apply { setColor(Color.argb(40,124,111,247)); cornerRadius = 8.dpI().toFloat(); setStroke(1,Color.argb(80,168,156,248)) }
+            layoutParams = LinearLayout.LayoutParams(0,LinearLayout.LayoutParams.WRAP_CONTENT,1f)
+            setOnClickListener {
+                val logText = if (logs.isEmpty()) "(no output)" else logs.joinToString("\n")
+                val hadErrors = logs.any { it.startsWith("[error]") || it.startsWith("error:",true) }
+                val msg = if (hadErrors) "I ran this JS and got errors:\n\n```javascript\n$code\n```\n\nErrors:\n$logText\n\nPlease fix it."
+                          else           "I ran this JS and got this output:\n\n```javascript\n$code\n```\n\nOutput:\n$logText\n\nPlease review and improve if needed."
+                aiChatHistory.add("user" to msg)
+                activeFilterChip = "ai"
+                binding.root.post { refreshPanelContent() }
+            }
+        })
+        root.addView(actionRow)
+
+        AlertDialog.Builder(this).setView(root).setPositiveButton("Close", null).show()
+    }
+
     private fun refreshPanelContent() {
         val ca = panelContentArea ?: return
         val dm = resources.displayMetrics
@@ -3547,6 +4007,10 @@ class MainActivity : AppCompatActivity() {
             val entry = ConsoleEntry(type, message)
             runOnUiThread {
                 consoleLog.add(entry)
+                // Also forward to AI pending logs (for JS Run dialog capture)
+                if (message.isNotBlank()) {
+                    aiPendingRunLogs.add("[${type}] $message")
+                }
                 // Badge is refreshed via updateBadge; no native view to append to any more.
             }
         }
