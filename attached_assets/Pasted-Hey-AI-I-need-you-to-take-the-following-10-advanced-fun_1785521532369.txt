@@ -1,0 +1,38 @@
+Hey AI, I need you to take the following 10 advanced funny effects and convert them into TOGGLEABLE buttons that can be added to my existing "🎲 Fun" tab in the Toolbox Pro userscript.
+
+The effects are:
+1. 🐱 Infinite Cat Rain - Cats falling from the sky
+2. 🎵 Everything is a Button - Click anything, random explosion happens
+3. 🤖 Gibberish Mode - Translates all text to nonsense
+4. 🎭 Face Swap - Puts random emoji faces on images
+5. 🎪 Circus Mode - Everything becomes circus themed
+6. 💀 Fake Virus Scare - Hilarious fake virus alert popup
+7. 🎮 All Links are Rick Rolls - Every link goes to Rick Astley
+8. 🌪️ Shake Everything - Earthquake effect on all elements
+9. 🎨 Color Explosion - Everything changes colors every second
+10. 🎤 Everything Speaks - Click anything and it speaks
+
+For each effect, you MUST:
+1. Create it as a TOGGLE function (start/stop) just like the existing effects
+2. Each effect must have start() function that returns a cleanup() function
+3. The start() should set up the effect, cleanup() should remove/destroy it
+4. Add them to the TOOLS['🎲 Fun'] array using the effect() helper
+5. Make sure they don't interfere with existing effects or the toolbox UI
+6. Include proper console logging for debugging
+
+The existing structure is:
+effect('🎉 Confetti', startConfetti) where startConfetti returns cleanup function
+
+Here's the format I need for each:
+{ label: '🐱 Cat Rain', type: 'effect', start: startCatRain }
+
+Where startCatRain is a function that returns a cleanup function.
+
+The effects should be SELF-CONTAINED and CLEAN UP PROPERLY when stopped.
+Some effects (like Fake Virus Scare) should show UI elements that need to be removed on stop.
+Some effects (like Color Explosion) have intervals that need to be cleared.
+
+Also make sure each effect has a unique name that doesn't conflict with existing effects.
+The start functions should be defined BEFORE they're used in the TOOLS object.
+
+Please generate the complete code for all 10 effects in the exact format that fits my existing Toolbox Pro script.
