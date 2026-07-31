@@ -3464,6 +3464,97 @@ class MainActivity : AppCompatActivity() {
                                         }
                                     })
                                 }
+
+                                // ── 🔀 Make Toggle button ─────────────────────────────────────────────
+                                // Sends this JS to AI and asks it to produce an installable ai-feature block
+                                val codeForToggle = code
+                                val cleanupHintForToggle = cleanupJs ?: ""
+                                codeHeader.addView(TextView(this).apply {
+                                    text = "🔀"; textSize = 13f
+                                    setTextColor(Color.parseColor("#A89CF8")); typeface = Typeface.DEFAULT_BOLD
+                                    setPadding(8.dp(), 4.dp(), 8.dp(), 4.dp())
+                                    background = GradientDrawable().apply {
+                                        setColor(Color.argb(55, 124, 111, 247))
+                                        cornerRadius = 6.dp().toFloat()
+                                        setStroke(1, Color.argb(110, 168, 156, 248))
+                                    }
+                                    layoutParams = LinearLayout.LayoutParams(
+                                        LinearLayout.LayoutParams.WRAP_CONTENT,
+                                        LinearLayout.LayoutParams.WRAP_CONTENT
+                                    ).apply { leftMargin = 4.dp() }
+                                    val selfBtn = this
+                                    setOnClickListener {
+                                        val apiKey = prefs.getString(PREF_GROQ_API_KEY, "") ?: ""
+                                        if (apiKey.isBlank()) {
+                                            Toast.makeText(this@MainActivity, "⚠️ Add Groq API key in AI tab first", Toast.LENGTH_SHORT).show()
+                                            return@setOnClickListener
+                                        }
+                                        selfBtn.text = "⏳"; selfBtn.isClickable = false
+                                        Toast.makeText(this@MainActivity, "🤖 Converting to toggle…", Toast.LENGTH_SHORT).show()
+
+                                        // Focused system prompt — forces ai-feature block output only
+                                        val toggleSys = "You are a JavaScript-to-toggle converter. Your ONLY job is to output a single ```ai-feature code block containing valid JSON. Never output any text before or after the code block. No explanations, no markdown outside the block, no extra words."
+
+                                        // Build the conversion request with all hints
+                                        val togglePrompt = buildString {
+                                            appendLine("Convert this JavaScript into a permanent installable toggle. Output ONLY this exact format:")
+                                            appendLine("```ai-feature")
+                                            appendLine("{\"id\":\"unique_snake_case_id\",\"name\":\"Short Name\",\"icon\":\"emoji\",\"description\":\"One line, max 60 chars\",\"enableJs\":\"full enable JS minified on one line\",\"disableJs\":\"full disable JS minified on one line\"}")
+                                            appendLine("```")
+                                            appendLine()
+                                            appendLine("RULES for the JSON:")
+                                            appendLine("- id: unique snake_case, no spaces (e.g. dark_mode, ad_blocker)")
+                                            appendLine("- name: ≤30 chars, human readable")
+                                            appendLine("- icon: ONE emoji only")
+                                            appendLine("- description: ≤60 chars, plain text")
+                                            appendLine("- enableJs: the complete enable JavaScript, minified to a single line, valid JSON string (escape quotes with \\\")")
+                                            appendLine("- disableJs: JavaScript that FULLY reverses the effect — removes every element, clears every interval/timeout/animationFrame, restores all original styles")
+                                            if (cleanupHintForToggle.isNotBlank()) {
+                                                appendLine("- Disable hint already found in code: $cleanupHintForToggle")
+                                            }
+                                            appendLine()
+                                            appendLine("JavaScript to convert:")
+                                            appendLine("```javascript")
+                                            appendLine(codeForToggle)
+                                            append("```")
+                                        }
+
+                                        val messages = listOf(
+                                            "system" to toggleSys,
+                                            "user" to togglePrompt
+                                        )
+
+                                        callGroqApi(messages) { response, error ->
+                                            selfBtn.text = "🔀"; selfBtn.isClickable = true
+                                            if (response != null) {
+                                                // Smart wrapping: handle ai-feature block, raw JSON, or other response
+                                                val finalResponse = when {
+                                                    // AI returned a proper ```ai-feature block — use as-is
+                                                    response.contains("```ai-feature") -> response.trim()
+                                                    // AI returned raw JSON with expected keys — wrap it
+                                                    response.trimStart().startsWith("{") && response.contains("enableJs") ->
+                                                        "✅ Toggle ready — tap **⚡ Install** to add it:\n\n```ai-feature\n${response.trim()}\n```"
+                                                    // AI returned JSON buried in text — extract it
+                                                    response.contains("\"enableJs\"") -> {
+                                                        val jsonStart = response.indexOf("{")
+                                                        val jsonEnd = response.lastIndexOf("}") + 1
+                                                        if (jsonStart >= 0 && jsonEnd > jsonStart) {
+                                                            val extracted = response.substring(jsonStart, jsonEnd)
+                                                            "✅ Toggle ready — tap **⚡ Install**:\n\n```ai-feature\n$extracted\n```"
+                                                        } else response
+                                                    }
+                                                    // Fallback — show what AI returned so user can see
+                                                    else -> "⚠️ AI response below — if you see JSON, tap 📋 Copy and paste it manually:\n\n$response"
+                                                }
+                                                aiChatHistory.add("user" to "🔀 Make toggle for this script:\n```javascript\n${codeForToggle.take(300)}${if (codeForToggle.length > 300) "\n…" else ""}\n```")
+                                                aiChatHistory.add("assistant" to finalResponse)
+                                            } else {
+                                                Toast.makeText(this@MainActivity, "❌ Toggle failed: $error", Toast.LENGTH_LONG).show()
+                                            }
+                                            binding.root.post { refreshPanelContent() }
+                                        }
+                                    }
+                                })
                             }
                             // Install button (ai-feature blocks)
                             if (isAiFeat) {
