@@ -423,7 +423,7 @@ private fun BuildDetailChip(
     Row(
         verticalAlignment = Alignment.CenterVertically,
         horizontalArrangement = Arrangement.spacedBy(4.dp),
-        modifier = Modifier.weight(1f, fill = false)
+        modifier = Modifier.wrapContentWidth()
     ) {
         Icon(icon, null, tint = color.copy(alpha = 0.7f), modifier = Modifier.size(11.dp))
         Text(
