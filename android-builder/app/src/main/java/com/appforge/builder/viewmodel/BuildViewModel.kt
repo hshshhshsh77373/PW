@@ -17,6 +17,8 @@ import com.appforge.builder.util.IconUtils
 import com.appforge.builder.util.PatchUtils
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.async
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
@@ -59,6 +61,27 @@ enum class LogLineType { NORMAL, ERROR, WARNING, SUCCESS, COMMAND }
 data class PatchChange(val label: String, val from: String, val to: String)
 data class FilePatch(val displayName: String, val category: String, val changes: List<PatchChange>)
 
+// ─── Diff types (for preview) ─────────────────────────────────────────────────
+
+enum class DiffLineType { ADD, DEL, CTX, HUNK_HEADER }
+
+data class DiffLine(
+    val type: DiffLineType,
+    val oldNo: Int?,
+    val newNo: Int?,
+    val text: String
+)
+
+data class PreviewFileDiff(
+    val displayName: String,
+    val path: String,
+    val severity: String,
+    val desc: String,
+    val lines: List<DiffLine>,
+    val addCount: Int,
+    val delCount: Int
+)
+
 data class MonitorState(
     val buildId: Long,
     val runId: Long,
@@ -82,6 +105,7 @@ data class BuildUiState(
     val phase: BuildPhase = BuildPhase.Idle,
     val form: FormState = FormState(),
     val previewBitmap: Bitmap? = null,
+    val previewDiffs: List<PreviewFileDiff> = emptyList(),
     val monitorState: MonitorState? = null,
     val error: String? = null,
     val isCancelling: Boolean = false,
@@ -167,6 +191,79 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
         } catch (e: Exception) { form }
     }
 
+    // ─── Diff Engine (for real file-change preview) ───────────────────────────
+
+    /**
+     * Myers-style line diff using a suffix-LCS table.
+     * Returns list of DiffLine objects with type ADD/DEL/CTX.
+     */
+    private fun computeLineDiff(oldText: String, newText: String): List<DiffLine> {
+        val a = oldText.split('\n')
+        val b = newText.split('\n')
+        val m = a.size; val n = b.size
+        // Suffix LCS: dp[i][j] = LCS of a[i..m-1] and b[j..n-1]
+        val dp = Array(m + 1) { IntArray(n + 1) }
+        for (i in m - 1 downTo 0) {
+            for (j in n - 1 downTo 0) {
+                dp[i][j] = if (a[i] == b[j]) dp[i + 1][j + 1] + 1
+                           else maxOf(dp[i + 1][j], dp[i][j + 1])
+            }
+        }
+        val ops = mutableListOf<DiffLine>()
+        var i = 0; var j = 0; var oi = 1; var ni = 1
+        while (i < m || j < n) {
+            when {
+                i < m && j < n && a[i] == b[j] -> {
+                    ops.add(DiffLine(DiffLineType.CTX, oi++, ni++, a[i])); i++; j++
+                }
+                i < m && (j >= n || dp[i + 1][j] >= dp[i][j + 1]) -> {
+                    ops.add(DiffLine(DiffLineType.DEL, oi++, null, a[i])); i++
+                }
+                else -> {
+                    ops.add(DiffLine(DiffLineType.ADD, null, ni++, b[j])); j++
+                }
+            }
+        }
+        return ops
+    }
+
+    /** Collapse unchanged runs into HUNK_HEADER entries (±3 context lines). */
+    private fun buildDiffHunks(ops: List<DiffLine>): List<DiffLine> {
+        val ctx = 3
+        val changed = ops.indices.filter { ops[it].type != DiffLineType.CTX }.toSet()
+        val visible = mutableSetOf<Int>()
+        changed.forEach { idx ->
+            (maxOf(0, idx - ctx)..minOf(ops.size - 1, idx + ctx)).forEach { visible.add(it) }
+        }
+        val result = mutableListOf<DiffLine>()
+        var k = 0
+        while (k < ops.size) {
+            if (visible.contains(k)) {
+                result.add(ops[k]); k++
+            } else {
+                var count = 0
+                while (k < ops.size && !visible.contains(k)) { count++; k++ }
+                result.add(DiffLine(DiffLineType.HUNK_HEADER, null, null,
+                    "··· $count unchanged line${if (count == 1) "" else "s"} ···"))
+            }
+        }
+        return result
+    }
+
+    private fun buildFileDiff(
+        displayName: String, path: String, severity: String, desc: String,
+        old: String, new: String
+    ): PreviewFileDiff {
+        val raw    = computeLineDiff(old, new)
+        val hunked = buildDiffHunks(raw)
+        return PreviewFileDiff(
+            displayName = displayName, path = path, severity = severity, desc = desc,
+            lines    = hunked,
+            addCount = raw.count { it.type == DiffLineType.ADD },
+            delCount = raw.count { it.type == DiffLineType.DEL }
+        )
+    }
+
     // ─── Favicon Load ─────────────────────────────────────────────────────────
 
     fun loadFavicon() {
@@ -186,15 +283,72 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 val domain = try { URL(form.homeUrl).host.removePrefix("www.") } catch (e: Exception) {
                     throw Exception("Invalid URL")
                 }
+                val (owner, repo) = form.repo.split("/", limit = 2).let {
+                    if (it.size != 2) throw Exception("Invalid repo format")
+                    Pair(it[0].trim(), it[1].trim())
+                }
                 val client = GitHubClient(pat)
-                val bytes = client.fetchFaviconBytes(domain)
-                val bitmap = bytes?.let { IconUtils.decodeBytes(it) }
-                    ?: IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
-                _uiState.update { it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap) }
+
+                // Fetch favicon and source files in parallel for maximum speed
+                val (bitmap, files) = coroutineScope {
+                    val faviconJob = async {
+                        try {
+                            val bytes = client.fetchFaviconBytes(domain)
+                            bytes?.let { IconUtils.decodeBytes(it) }
+                                ?: IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
+                        } catch (e: Exception) {
+                            IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
+                        }
+                    }
+                    val filesJob = async {
+                        try {
+                            listOf(
+                                client.getFile(owner, repo, PatchUtils.PATH_MAIN_ACTIVITY),
+                                client.getFile(owner, repo, PatchUtils.PATH_DOWNLOAD_SERVICE),
+                                client.getFile(owner, repo, PatchUtils.PATH_STRINGS),
+                                client.getFile(owner, repo, PatchUtils.PATH_WORKFLOW),
+                                client.getFile(owner, repo, PatchUtils.PATH_BUILD_GRADLE)
+                            )
+                        } catch (e: Exception) {
+                            Log.w("BuildViewModel", "Could not fetch files for preview diff", e)
+                            null
+                        }
+                    }
+                    Pair(faviconJob.await(), filesJob.await())
+                }
+
+                // Compute real line-by-line diffs for each file
+                val diffs = if (files != null && files.size == 5) {
+                    val (maFile, dsFile, sxFile, wfFile, bgFile) = files
+                    listOf(
+                        buildFileDiff("MainActivity.kt",    PatchUtils.PATH_MAIN_ACTIVITY,    "🔴",
+                            "Startup URL, whitelist & toast",
+                            maFile.content, PatchUtils.patchMainActivity(maFile.content, domain)),
+                        buildFileDiff("DownloadService.kt", PatchUtils.PATH_DOWNLOAD_SERVICE,  "🔴",
+                            "HTTP Referer header",
+                            dsFile.content, PatchUtils.patchDownloadService(dsFile.content, domain)),
+                        buildFileDiff("strings.xml",        PatchUtils.PATH_STRINGS,           "🟡",
+                            "App name",
+                            sxFile.content, PatchUtils.patchStrings(sxFile.content, form.appName)),
+                        buildFileDiff("build.yml",          PatchUtils.PATH_WORKFLOW,          "🟡",
+                            "CI icon URLs, APK name, release title",
+                            wfFile.content, PatchUtils.patchWorkflow(wfFile.content, form.branch, form.appName, domain)),
+                        buildFileDiff("build.gradle",       PatchUtils.PATH_BUILD_GRADLE,      "🔴",
+                            "Application ID (package name)",
+                            bgFile.content, PatchUtils.patchBuildGradle(bgFile.content, form.appId))
+                    )
+                } else emptyList()
+
+                _uiState.update {
+                    it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap, previewDiffs = diffs)
+                }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                Log.e("BuildViewModel", "loadFavicon failed", e)
                 val bitmap = IconUtils.generateLetterIcon(_uiState.value.form.appName.firstOrNull() ?: 'A')
-                _uiState.update { it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap) }
+                _uiState.update {
+                    it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap, previewDiffs = emptyList())
+                }
             }
         }
     }

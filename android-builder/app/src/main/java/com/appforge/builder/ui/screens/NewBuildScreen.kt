@@ -16,6 +16,8 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.text.font.FontFamily
+import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
@@ -26,6 +28,9 @@ import com.appforge.builder.ui.components.*
 import com.appforge.builder.ui.theme.*
 import com.appforge.builder.viewmodel.BuildPhase
 import com.appforge.builder.viewmodel.BuildViewModel
+import com.appforge.builder.viewmodel.DiffLine
+import com.appforge.builder.viewmodel.DiffLineType
+import com.appforge.builder.viewmodel.PreviewFileDiff
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -211,8 +216,9 @@ private fun PreviewCard(
     buildVm: BuildViewModel,
     uiState: com.appforge.builder.viewmodel.BuildUiState
 ) {
-    val form = uiState.form
+    val form   = uiState.form
     val bitmap = uiState.previewBitmap
+    val diffs  = uiState.previewDiffs
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -249,10 +255,34 @@ private fun PreviewCard(
                     Text(form.appId, style = MaterialTheme.typography.labelSmall, color = Subtle)
                 }
             }
+
             Divider(modifier = Modifier.padding(vertical = 12.dp), color = SurfaceBright)
             ConfigRow("Branch", form.branch)
             ConfigRow("Repo", form.repo)
             ConfigRow("URL", form.homeUrl, maxLines = 1)
+
+            Spacer(Modifier.height(14.dp))
+
+            // ── Real file diffs ──────────────────────────────────────────
+            if (diffs.isNotEmpty()) {
+                FileDiffSection(diffs = diffs)
+            } else {
+                // Still loading diffs
+                Row(
+                    verticalAlignment = Alignment.CenterVertically,
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(Background)
+                        .padding(10.dp)
+                ) {
+                    CircularProgressIndicator(Modifier.size(12.dp), color = Violet600, strokeWidth = 1.5.dp)
+                    Spacer(Modifier.width(10.dp))
+                    Text("Fetching real file diffs from GitHub…",
+                        style = MaterialTheme.typography.labelSmall, color = Subtle)
+                }
+            }
+
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
@@ -362,6 +392,330 @@ private fun ErrorSection(message: String, onRetry: () -> Unit) {
         }
     }
 }
+
+// ── Real File Diff Composables ────────────────────────────────────────────────
+
+@Composable
+private fun FileDiffSection(diffs: List<PreviewFileDiff>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "📄 File Changes",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = OnSurfaceVariant
+        )
+        diffs.forEach { diff -> FileDiffCard(diff) }
+        // Icon files note
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = Background,
+            border = BorderStroke(1.dp, SurfaceBright),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🟡", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("App Icons — 10 PNG files",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold, color = Blue400)
+                    Text("mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi · generated at apply time",
+                        style = MaterialTheme.typography.labelSmall, color = Subtle)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileDiffCard(diff: PreviewFileDiff) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Background,
+        border = BorderStroke(1.dp, SurfaceBright),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            // File header row
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(diff.severity, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        diff.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold,
+                        color = Blue400,
+                        maxLines = 1
+                    )
+                    Text(
+                        diff.desc,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Subtle,
+                        maxLines = 1
+                    )
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (diff.addCount > 0) Text(
+                        "+${diff.addCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Green400,
+                        fontFamily = FontFamily.Monospace
+                    )
+                    if (diff.delCount > 0) Text(
+                        "−${diff.delCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold,
+                        color = Red400,
+                        fontFamily = FontFamily.Monospace
+                    )
+                }
+            }
+
+            // Diff lines
+            if (diff.lines.isNotEmpty()) {
+                Divider(color = SurfaceBright)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .background(Color(0xFF030814))
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Column { diff.lines.forEach { line -> DiffLineRow(line) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffLineRow(line: DiffLine) {
+    when (line.type) {
+        DiffLineType.HUNK_HEADER -> {
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .background(Color(0xFF0A1929))
+                    .padding(horizontal = 8.dp, vertical = 2.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    line.text,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Blue400.copy(alpha = 0.6f),
+                    fontFamily = FontFamily.Monospace,
+                    fontStyle = FontStyle.Italic
+                )
+            }
+        }
+        else -> {
+            val bg = when (line.type) {
+                DiffLineType.ADD -> Color(0xFF0B2211)
+                DiffLineType.DEL -> Color(0xFF220B0B)
+                else -> Color.Transparent
+            }
+            val textColor = when (line.type) {
+                DiffLineType.ADD -> Color(0xFFBBF7D0)
+                DiffLineType.DEL -> Color(0xFFFECACA)
+                else -> Muted
+            }
+            val sign = when (line.type) {
+                DiffLineType.ADD -> "+"; DiffLineType.DEL -> "−"; else -> " "
+            }
+            val signColor = when (line.type) {
+                DiffLineType.ADD -> Green400; DiffLineType.DEL -> Red400; else -> Color.Transparent
+            }
+            Row(
+                modifier = Modifier.fillMaxWidth().background(bg),
+                verticalAlignment = Alignment.Top
+            ) {
+                // Old line number
+                Text(
+                    text = line.oldNo?.toString() ?: "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Subtle.copy(alpha = 0.5f),
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.width(28.dp).padding(end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                )
+                // New line number
+                Text(
+                    text = line.newNo?.toString() ?: "",
+                    style = MaterialTheme.typography.labelSmall,
+                    color = Subtle.copy(alpha = 0.5f),
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.width(28.dp).padding(end = 4.dp, top = 2.dp, bottom = 2.dp),
+                    textAlign = androidx.compose.ui.text.style.TextAlign.End
+                )
+                // +/- sign
+                Text(
+                    text = sign,
+                    style = MaterialTheme.typography.labelSmall,
+                    fontWeight = FontWeight.Bold,
+                    color = signColor,
+                    fontFamily = FontFamily.Monospace,
+                    modifier = Modifier.width(12.dp).padding(top = 2.dp, bottom = 2.dp)
+                )
+                // Code content
+                Text(
+                    text = " " + line.text,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = textColor,
+                    fontFamily = FontFamily.Monospace,
+                    softWrap = false,
+                    modifier = Modifier.weight(1f).padding(top = 2.dp, bottom = 2.dp, end = 4.dp)
+                )
+            }
+        }
+    }
+}
+
+// ─── Real File Diff Composables ───────────────────────────────────────────────
+
+@Composable
+private fun FileDiffSection(diffs: List<PreviewFileDiff>) {
+    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text(
+            "📄 File Changes",
+            style = MaterialTheme.typography.labelMedium,
+            fontWeight = FontWeight.SemiBold,
+            color = OnSurfaceVariant
+        )
+        diffs.forEach { diff -> FileDiffCard(diff) }
+        Surface(
+            shape = RoundedCornerShape(8.dp),
+            color = Background,
+            border = BorderStroke(1.dp, SurfaceBright),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(
+                modifier = Modifier.padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text("🟡", style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(8.dp))
+                Column {
+                    Text("App Icons — 10 PNG files",
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold, color = Blue400)
+                    Text("mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi · generated at apply time",
+                        style = MaterialTheme.typography.labelSmall, color = Subtle)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun FileDiffCard(diff: PreviewFileDiff) {
+    Surface(
+        shape = RoundedCornerShape(10.dp),
+        color = Background,
+        border = BorderStroke(1.dp, SurfaceBright),
+        modifier = Modifier.fillMaxWidth()
+    ) {
+        Column {
+            Row(
+                modifier = Modifier.fillMaxWidth().padding(horizontal = 12.dp, vertical = 8.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(diff.severity, style = MaterialTheme.typography.bodyMedium)
+                Spacer(Modifier.width(8.dp))
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(diff.displayName,
+                        style = MaterialTheme.typography.labelMedium,
+                        fontWeight = FontWeight.SemiBold, color = Blue400, maxLines = 1)
+                    Text(diff.desc,
+                        style = MaterialTheme.typography.labelSmall,
+                        color = Subtle, maxLines = 1)
+                }
+                Spacer(Modifier.width(8.dp))
+                Row(horizontalArrangement = Arrangement.spacedBy(4.dp)) {
+                    if (diff.addCount > 0) Text("+${diff.addCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold, color = Green400,
+                        fontFamily = FontFamily.Monospace)
+                    if (diff.delCount > 0) Text("−${diff.delCount}",
+                        style = MaterialTheme.typography.labelSmall,
+                        fontWeight = FontWeight.Bold, color = Red400,
+                        fontFamily = FontFamily.Monospace)
+                }
+            }
+            if (diff.lines.isNotEmpty()) {
+                Divider(color = SurfaceBright)
+                Box(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .heightIn(max = 220.dp)
+                        .background(Color(0xFF030814))
+                        .verticalScroll(rememberScrollState())
+                ) {
+                    Column { diff.lines.forEach { line -> DiffLineRow(line) } }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun DiffLineRow(line: DiffLine) {
+    if (line.type == DiffLineType.HUNK_HEADER) {
+        Row(
+            modifier = Modifier.fillMaxWidth().background(Color(0xFF0A1929))
+                .padding(horizontal = 8.dp, vertical = 2.dp)
+        ) {
+            Text(line.text,
+                style = MaterialTheme.typography.labelSmall,
+                color = Blue400.copy(alpha = 0.6f),
+                fontFamily = FontFamily.Monospace,
+                fontStyle = FontStyle.Italic)
+        }
+        return
+    }
+    val bg = when (line.type) {
+        DiffLineType.ADD -> Color(0xFF0B2211)
+        DiffLineType.DEL -> Color(0xFF220B0B)
+        else             -> Color.Transparent
+    }
+    val textColor = when (line.type) {
+        DiffLineType.ADD -> Color(0xFFBBF7D0)
+        DiffLineType.DEL -> Color(0xFFFECACA)
+        else             -> Muted
+    }
+    val sign = when (line.type) { DiffLineType.ADD -> "+"; DiffLineType.DEL -> "−"; else -> " " }
+    val signColor = when (line.type) { DiffLineType.ADD -> Green400; DiffLineType.DEL -> Red400; else -> Color.Transparent }
+    Row(modifier = Modifier.fillMaxWidth().background(bg), verticalAlignment = Alignment.Top) {
+        Text(line.oldNo?.toString() ?: "", style = MaterialTheme.typography.labelSmall,
+            color = Subtle.copy(alpha = 0.5f), fontFamily = FontFamily.Monospace,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.width(28.dp).padding(end = 4.dp, top = 2.dp, bottom = 2.dp))
+        Text(line.newNo?.toString() ?: "", style = MaterialTheme.typography.labelSmall,
+            color = Subtle.copy(alpha = 0.5f), fontFamily = FontFamily.Monospace,
+            textAlign = androidx.compose.ui.text.style.TextAlign.End,
+            modifier = Modifier.width(28.dp).padding(end = 4.dp, top = 2.dp, bottom = 2.dp))
+        Text(sign, style = MaterialTheme.typography.labelSmall,
+            fontWeight = FontWeight.Bold, color = signColor,
+            fontFamily = FontFamily.Monospace,
+            modifier = Modifier.width(12.dp).padding(top = 2.dp, bottom = 2.dp))
+        Text(" " + line.text, style = MaterialTheme.typography.labelSmall,
+            color = textColor, fontFamily = FontFamily.Monospace,
+            softWrap = false,
+            modifier = Modifier.weight(1f).padding(top = 2.dp, bottom = 2.dp, end = 4.dp))
+    }
+}
+
+// ─────────────────────────────────────────────────────────────────────────────
 
 @Composable
 private fun fieldColors() = OutlinedTextFieldDefaults.colors(

@@ -102,6 +102,31 @@ body{min-height:100%;background:
 .diff-add{color:#4ade80;display:block}
 .diff-gap{display:block;height:4px}
 
+/* ── Real diff viewer ── */
+.diff-table-wrap{background:#030814;overflow-x:auto;max-height:300px;overflow-y:auto;border-top:1px solid rgba(255,255,255,.05)}
+.diff-table{width:100%;border-collapse:collapse;font-family:'SF Mono','Fira Code',monospace;font-size:11px;line-height:1.65}
+.diff-ln{width:42px;min-width:42px;padding:2px 8px;color:var(--dim);text-align:right;user-select:none;font-size:10px;white-space:nowrap;border-right:1px solid rgba(255,255,255,.04);vertical-align:top}
+.diff-sg{width:14px;padding:2px 4px;text-align:center;user-select:none;vertical-align:top;font-weight:700}
+.diff-code{padding:2px 14px 2px 4px;white-space:pre;color:var(--txt);vertical-align:top}
+.diff-row-add{background:rgba(74,222,128,.07)}
+.diff-row-add .diff-ln{background:rgba(74,222,128,.04);color:rgba(74,222,128,.5)}
+.diff-row-add .diff-sg{color:#4ade80}
+.diff-row-add .diff-code{color:#bbf7d0}
+.diff-row-del{background:rgba(248,113,113,.07)}
+.diff-row-del .diff-ln{background:rgba(248,113,113,.04);color:rgba(248,113,113,.5)}
+.diff-row-del .diff-sg{color:#f87171}
+.diff-row-del .diff-code{color:#fecaca}
+.diff-row-ctx .diff-ln,.diff-row-ctx .diff-sg{color:var(--dim)}
+.diff-row-ctx .diff-code{color:var(--dim)}
+.diff-row-hunk .diff-hunk-cell{background:rgba(56,189,248,.06);color:var(--info);font-size:10.5px;padding:3px 14px;font-style:italic;font-family:'SF Mono',monospace}
+.diff-stats-inline{display:flex;align-items:center;gap:10px;padding:6px 14px;background:rgba(255,255,255,.025);border-top:1px solid rgba(255,255,255,.05)}
+.diff-stat-add{font-size:10.5px;font-weight:700;color:#4ade80;font-family:monospace}
+.diff-stat-del{font-size:10.5px;font-weight:700;color:#f87171;font-family:monospace}
+.diff-stat-label{font-size:10px;color:var(--dim)}
+.diff-nochange{padding:8px 14px;color:var(--dim);font-size:11px;font-family:monospace;border-top:1px solid rgba(255,255,255,.04)}
+.diff-loading-bar{height:100%;background:linear-gradient(90deg,rgba(124,58,237,.5),rgba(37,99,235,.5));border-radius:2px;animation:diffShimmer 1.2s ease-in-out infinite alternate}
+@keyframes diffShimmer{from{opacity:.3}to{opacity:.9}}
+
 /* ── Favicon preview ── */
 .favicon-section{display:flex;align-items:center;gap:22px;padding:20px;background:rgba(255,255,255,.03);border-radius:var(--r-sm);border:1px solid var(--border);margin-bottom:22px}
 .favicon-grid{display:flex;align-items:flex-end;gap:12px;flex-shrink:0}
@@ -291,6 +316,7 @@ const S = {
   apkSize: null,
   apkVersion: null,
   commitSha: null,
+  _previewFiles: null,  // cached from preview step, reused by runApply
 };
 
 /** Suggest a branch name from a URL, e.g. "build/sciencelesson-in" */
@@ -625,6 +651,109 @@ function buildChanges(domain, appName) {
 }
 
 // ═══════════════════════════════════════════════════════════════════════════
+// REAL DIFF ENGINE
+// ═══════════════════════════════════════════════════════════════════════════
+
+/**
+ * Myers-style line diff using suffix LCS.
+ * Returns array of {type:'add'|'del'|'ctx', text, oldNo?, newNo?}
+ */
+function computeLineDiff(oldText, newText) {
+  const a = (oldText || '').split('\n');
+  const b = (newText || '').split('\n');
+  const m = a.length, n = b.length;
+
+  // Build suffix-LCS table dp[i][j] = LCS of a[i..m-1] and b[j..n-1]
+  const dp = Array.from({length: m + 1}, () => new Int32Array(n + 1));
+  for (let i = m - 1; i >= 0; i--) {
+    for (let j = n - 1; j >= 0; j--) {
+      dp[i][j] = a[i] === b[j]
+        ? dp[i+1][j+1] + 1
+        : Math.max(dp[i+1][j], dp[i][j+1]);
+    }
+  }
+
+  // Backtrack through the LCS table
+  const ops = [];
+  let i = 0, j = 0, oi = 1, ni = 1;
+  while (i < m || j < n) {
+    if (i < m && j < n && a[i] === b[j]) {
+      ops.push({type:'ctx', text:a[i], oldNo:oi++, newNo:ni++}); i++; j++;
+    } else if (i < m && (j >= n || dp[i+1][j] >= dp[i][j+1])) {
+      ops.push({type:'del', text:a[i], oldNo:oi++}); i++;
+    } else {
+      ops.push({type:'add', text:b[j], newNo:ni++}); j++;
+    }
+  }
+  return ops;
+}
+
+const DIFF_CTX_LINES = 3;
+
+/**
+ * Collapse long unchanged regions into hunk headers.
+ * Returns array of segments: {t:'show'|'hide', items:[op,...]}
+ */
+function buildDiffHunks(ops) {
+  const vis = new Set();
+  ops.forEach((op, k) => {
+    if (op.type !== 'ctx') {
+      for (let c = Math.max(0, k - DIFF_CTX_LINES); c <= Math.min(ops.length - 1, k + DIFF_CTX_LINES); c++) {
+        vis.add(c);
+      }
+    }
+  });
+  const segs = [];
+  let cur = null;
+  for (let k = 0; k < ops.length; k++) {
+    const t = vis.has(k) ? 'show' : 'hide';
+    if (!cur || cur.t !== t) { cur = {t, items: []}; segs.push(cur); }
+    cur.items.push(ops[k]);
+  }
+  return segs;
+}
+
+/** Render a file diff as HTML table with line numbers */
+function renderFileDiffHtml(oldText, newText) {
+  const ops  = computeLineDiff(oldText, newText);
+  const adds = ops.filter(o => o.type === 'add').length;
+  const dels = ops.filter(o => o.type === 'del').length;
+
+  if (adds === 0 && dels === 0) {
+    return `<div class="diff-nochange">✓ No text changes detected</div>`;
+  }
+
+  const segs = buildDiffHunks(ops);
+  let rows = '';
+  for (const seg of segs) {
+    if (seg.t === 'hide') {
+      const cnt = seg.items.length;
+      rows += `<tr class="diff-row-hunk"><td colspan="4" class="diff-hunk-cell">@@ ··· ${cnt} unchanged line${cnt === 1 ? '' : 's'} ···</td></tr>`;
+    } else {
+      for (const op of seg.items) {
+        const cls = op.type === 'add' ? 'diff-row-add' : op.type === 'del' ? 'diff-row-del' : 'diff-row-ctx';
+        const sgn = op.type === 'add' ? '+' : op.type === 'del' ? '-' : ' ';
+        rows += `<tr class="${cls}">
+          <td class="diff-ln">${op.oldNo ?? ''}</td>
+          <td class="diff-ln">${op.newNo ?? ''}</td>
+          <td class="diff-sg">${sgn}</td>
+          <td class="diff-code">${esc(op.text)}</td>
+        </tr>`;
+      }
+    }
+  }
+
+  return `<div class="diff-stats-inline">
+    <span class="diff-stat-label">Changes:</span>
+    ${adds > 0 ? `<span class="diff-stat-add">+${adds} added</span>` : ''}
+    ${dels > 0 ? `<span class="diff-stat-del">−${dels} removed</span>` : ''}
+  </div>
+  <div class="diff-table-wrap">
+    <table class="diff-table"><tbody>${rows}</tbody></table>
+  </div>`;
+}
+
+// ═══════════════════════════════════════════════════════════════════════════
 // FAVICON + CANVAS
 // ═══════════════════════════════════════════════════════════════════════════
 async function loadFavicon(domain) {
@@ -886,9 +1015,18 @@ function renderConfigure() {
 // ═══════════════════════════════════════════════════════════════════════════
 async function renderPreview() {
   const domain = getDomain(S.targetUrl);
-  S.changes    = buildChanges(domain, S.appName);
   const el     = $('#step-preview');
+  S._previewFiles = null;
 
+  const FILE_META = [
+    { name:'MainActivity.kt',   path:'app/src/main/java/com/pwlive/app/MainActivity.kt',   sev:'🔴', desc:'Startup URL, whitelist & reset toast' },
+    { name:'DownloadService.kt',path:'app/src/main/java/com/pwlive/app/DownloadService.kt',sev:'🔴', desc:'HTTP Referer header (prevents 403 on downloads)' },
+    { name:'strings.xml',       path:'app/src/main/res/values/strings.xml',                sev:'🟡', desc:'App name shown under the launcher icon' },
+    { name:'build.yml',         path:'.github/workflows/build.yml',                         sev:'🟡', desc:'CI icon-fetch URLs, APK name & release title' },
+    { name:'build.gradle',      path:'app/build.gradle',                                    sev:'🔴', desc:'Application ID — makes this APK independent from all others' },
+  ];
+
+  // ── Render shell with loading skeletons immediately ───────────────────
   el.innerHTML = `
     <div class="card">
       <div class="card-title"><div class="card-icon">👁</div>Preview Changes</div>
@@ -902,35 +1040,45 @@ async function renderPreview() {
 
       <div class="favicon-section">
         <div id="fav-grid" class="favicon-grid">
-          <div class="favicon-placeholder" id="fav-ph">${esc(S.appName.charAt(0))}</div>
+          <div class="favicon-placeholder" id="fav-ph">${esc(S.appName.slice(0,2).toUpperCase())}</div>
         </div>
         <div class="favicon-info">
           <h3 id="fav-domain">${esc(domain)}</h3>
-          <p id="fav-status"><span class="spin">⟳</span> Fetching favicon from ${esc(domain)}…</p>
+          <p id="fav-status"><span class="spin">⟳</span> Fetching icon from ${esc(domain)}…</p>
           <div id="fav-sizes" class="hidden" style="margin-top:7px;font-size:11px;color:var(--muted)">
-            Icons will be generated at: 48 · 72 · 96 · 144 · 192 px (square &amp; round)
+            Icons generated at: 48 · 72 · 96 · 144 · 192 px (square &amp; round)
           </div>
         </div>
       </div>
 
-      ${S.changes.map(c => `
+      <div id="diff-area">
+        <div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px">
+          📄 File Changes
+          <span id="diff-loading-badge" style="font-size:10px;color:var(--dim);font-weight:400;display:flex;align-items:center;gap:4px"><span class="spin">⟳</span> Fetching real diffs from GitHub…</span>
+        </div>
+        ${FILE_META.map(f => `
+          <div class="change-item" style="margin-bottom:8px">
+            <div class="ci-icon">${f.sev}</div>
+            <div style="width:100%">
+              <div class="ci-file">${esc(f.name)}</div>
+              <div class="ci-desc">${esc(f.desc)}</div>
+              <div style="margin-top:8px;height:3px;border-radius:2px;background:rgba(255,255,255,.05);overflow:hidden"><div class="diff-loading-bar"></div></div>
+            </div>
+          </div>`).join('')}
         <div class="change-item">
-          <div class="ci-icon">${c.severity}</div>
-          <div style="width:100%">
-            <div class="ci-file">${esc(c.file)}</div>
-            <div class="ci-desc">${esc(c.desc)}</div>
-            ${c.diffs.length ? `
-              <div class="change-diff">
-                ${c.diffs.map(d => `<span class="diff-del">- ${esc(d.del)}</span><span class="diff-add">+ ${esc(d.add)}</span><span class="diff-gap"></span>`).join('')}
-              </div>` : `<div style="font-size:12px;color:var(--muted);margin-top:7px">10 PNG files committed alongside text changes in one atomic push</div>`}
+          <div class="ci-icon">🟡</div>
+          <div>
+            <div class="ci-file">App Icons — 10 PNG files</div>
+            <div class="ci-desc">mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — generated from favicon</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:7px">Generated at apply time · not shown in preview</div>
           </div>
-        </div>`).join('')}
+        </div>
+      </div>
 
       <div class="alert alert-info" style="margin-top:16px">
         <span>ℹ</span>
-        <span>All changes are committed <strong>atomically in a single push</strong> — triggering exactly one GitHub Actions build.</span>
+        <span>All changes committed <strong>atomically in a single push</strong> — exactly one GitHub Actions build.</span>
       </div>
-
       <div id="prev-error" class="alert alert-err hidden" style="margin-top:12px"></div>
       <div class="btn-row">
         <button class="btn btn-secondary" onclick="goStep('configure')">← Back</button>
@@ -938,8 +1086,20 @@ async function renderPreview() {
       </div>
     </div>`;
 
-  // Load favicon async
-  const dataUrl = await loadFavicon(domain);
+  // ── Fetch favicon + source files in parallel ──────────────────────────
+  const [favResult, filesResult] = await Promise.allSettled([
+    loadFavicon(domain),
+    Promise.all([
+      getFile('app/src/main/java/com/pwlive/app/MainActivity.kt'),
+      getFile('app/src/main/java/com/pwlive/app/DownloadService.kt'),
+      getFile('app/src/main/res/values/strings.xml'),
+      getFile('.github/workflows/build.yml'),
+      getFile('app/build.gradle'),
+    ]),
+  ]);
+
+  // ── Update favicon UI ────────────────────────────────────────────────
+  const dataUrl = favResult.status === 'fulfilled' ? favResult.value : null;
   if (dataUrl) {
     S.faviconDataUrl = dataUrl;
     $('#fav-status').textContent = '✓ Favicon found — icons will be generated from this';
@@ -955,6 +1115,88 @@ async function renderPreview() {
     if (ph) ph.textContent = S.appName.slice(0,2).toUpperCase();
     $('#fav-status').textContent = "⚠ Couldn't fetch favicon — will use generated letter icon";
     $('#fav-sizes').classList.remove('hidden');
+  }
+
+  // ── Render real diffs or graceful fallback ────────────────────────────
+  const diffArea   = $('#diff-area');
+  const loadBadge  = $('#diff-loading-badge');
+  if (loadBadge) loadBadge.remove();
+
+  if (filesResult.status === 'fulfilled') {
+    const [maFile, dsFile, sxFile, wfFile, bgFile] = filesResult.value;
+    // Cache for the apply step — avoids re-fetching the same files
+    S._previewFiles = { maFile, dsFile, sxFile, wfFile, bgFile };
+
+    // Apply patches
+    const pMA = patchMainActivity(maFile.content, domain, S.appName);
+    const pDS = patchDownloadService(dsFile.content, domain);
+    const pSX = patchStringsXml(sxFile.content, S.appName);
+    const pWF = patchBuildYml(wfFile.content, domain, S.appName, S.branch);
+    const pBG = patchBuildGradle(bgFile.content, S.appId);
+
+    const patches = [
+      { ...FILE_META[0], old: maFile.content, patched: pMA },
+      { ...FILE_META[1], old: dsFile.content, patched: pDS },
+      { ...FILE_META[2], old: sxFile.content, patched: pSX },
+      { ...FILE_META[3], old: wfFile.content, patched: pWF },
+      { ...FILE_META[4], old: bgFile.content, patched: pBG },
+    ];
+
+    if (diffArea) {
+      let html = `<div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:12px">📄 File Changes</div>`;
+      for (const p of patches) {
+        const ops  = computeLineDiff(p.old, p.patched);
+        const adds = ops.filter(o => o.type === 'add').length;
+        const dels = ops.filter(o => o.type === 'del').length;
+        html += `
+          <div class="change-item" style="flex-direction:column;align-items:stretch;padding:0;gap:0;overflow:hidden;margin-bottom:10px">
+            <div style="display:flex;align-items:center;gap:10px;padding:12px 16px">
+              <div class="ci-icon" style="margin-top:0">${p.sev}</div>
+              <div style="flex:1;min-width:0">
+                <div style="display:flex;align-items:center;gap:8px;flex-wrap:wrap">
+                  <div class="ci-file">${esc(p.name)}</div>
+                  ${adds > 0 ? `<span class="diff-stat-add">+${adds}</span>` : ''}
+                  ${dels > 0 ? `<span class="diff-stat-del">−${dels}</span>` : ''}
+                </div>
+                <div class="ci-desc">${esc(p.desc)}</div>
+                <div style="font-size:10px;color:var(--dim);font-family:'SF Mono',monospace;margin-top:2px">${esc(p.path)}</div>
+              </div>
+            </div>
+            ${renderFileDiffHtml(p.old, p.patched)}
+          </div>`;
+      }
+      html += `
+        <div class="change-item">
+          <div class="ci-icon">🟡</div>
+          <div>
+            <div class="ci-file">App Icons — 10 PNG files</div>
+            <div class="ci-desc">mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — from favicon (committed in same push)</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:7px">Generated at apply time from the favicon above</div>
+          </div>
+        </div>`;
+      diffArea.innerHTML = html;
+    }
+
+  } else {
+    // File fetch failed — show error + hardcoded summary as fallback
+    const errEl = $('#prev-error');
+    if (errEl) {
+      errEl.textContent = `⚠ Could not fetch live diffs: ${filesResult.reason?.message || 'Unknown error'}. Changes will still be applied correctly.`;
+      errEl.classList.remove('hidden');
+    }
+    S.changes = buildChanges(domain, S.appName);
+    if (diffArea) {
+      diffArea.innerHTML = `<div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:12px">📄 File Changes <span style="color:var(--warn);font-size:11px;font-weight:400">(summary — live preview unavailable)</span></div>` +
+        S.changes.map(c => `
+          <div class="change-item">
+            <div class="ci-icon">${c.severity}</div>
+            <div style="width:100%">
+              <div class="ci-file">${esc(c.file)}</div>
+              <div class="ci-desc">${esc(c.desc)}</div>
+              ${c.diffs.length ? `<div class="change-diff">${c.diffs.map(d => `<span class="diff-del">- ${esc(d.del)}</span><span class="diff-add">+ ${esc(d.add)}</span><span class="diff-gap"></span>`).join('')}</div>` : `<div style="font-size:12px;color:var(--muted);margin-top:7px">10 PNG files committed alongside text changes in one atomic push</div>`}
+            </div>
+          </div>`).join('');
+    }
   }
 
   $('#btn-apply').onclick  = () => goStep('progress');
@@ -1010,16 +1252,23 @@ async function runApply() {
   _renderProgressList();
 
   try {
-    // ── 1. Fetch all files ──────────────────────────────────────────────
-    setProgressItem('fetch', 'running', 'Downloading 5 source files…');
-    const [maFile, dsFile, sxFile, wfFile, bgFile] = await Promise.all([
-      getFile('app/src/main/java/com/pwlive/app/MainActivity.kt'),
-      getFile('app/src/main/java/com/pwlive/app/DownloadService.kt'),
-      getFile('app/src/main/res/values/strings.xml'),
-      getFile('.github/workflows/build.yml'),
-      getFile('app/build.gradle'),
-    ]);
-    setProgressItem('fetch', 'done', '5 files downloaded');
+    // ── 1. Fetch all files (use preview cache when available) ───────────
+    setProgressItem('fetch', 'running',
+      S._previewFiles ? 'Using cached files from preview…' : 'Downloading 5 source files from GitHub…');
+    let maFile, dsFile, sxFile, wfFile, bgFile;
+    if (S._previewFiles) {
+      ({maFile, dsFile, sxFile, wfFile, bgFile} = S._previewFiles);
+      setProgressItem('fetch', 'done', '5 files loaded (preview cache — no extra API calls)');
+    } else {
+      [maFile, dsFile, sxFile, wfFile, bgFile] = await Promise.all([
+        getFile('app/src/main/java/com/pwlive/app/MainActivity.kt'),
+        getFile('app/src/main/java/com/pwlive/app/DownloadService.kt'),
+        getFile('app/src/main/res/values/strings.xml'),
+        getFile('.github/workflows/build.yml'),
+        getFile('app/build.gradle'),
+      ]);
+      setProgressItem('fetch', 'done', '5 files downloaded from GitHub');
+    }
 
     // ── 2. Patch & generate icons ───────────────────────────────────────
     setProgressItem('patch', 'running', 'Applying text patches…');
