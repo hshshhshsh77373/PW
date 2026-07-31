@@ -1085,6 +1085,71 @@ class MainActivity : AppCompatActivity() {
         return caps.hasCapability(NetworkCapabilities.NET_CAPABILITY_INTERNET)
     }
 
+    // ── Player Lock helper ────────────────────────────────────────────────────
+
+    /**
+     * Applies or removes the video player lock overlay, updates [videoPlayerLocked],
+     * and shows a toast. Call this from BOTH the settings-panel toggle and the
+     * volume-key shortcut so both paths produce identical behaviour.
+     */
+    private fun applyPlayerLock(locked: Boolean) {
+        videoPlayerLocked = locked
+        if (locked) {
+            binding.webView.evaluateJavascript("""
+                (function(){
+                  var p=document.querySelector('.video-js')||document.getElementById('vjs_video_3')||document.querySelector('video')?.parentElement;
+                  if(!p||document.getElementById('__vLock'))return;
+                  p.style.position='relative';
+                  var o=document.createElement('div');o.id='__vLock';
+                  Object.assign(o.style,{position:'absolute',inset:'0',background:'transparent',zIndex:'999999',touchAction:'none'});
+                  var ic=document.createElement('div');ic.innerHTML='&#x1F512;';
+                  Object.assign(ic.style,{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'68px',height:'68px',borderRadius:'50%',background:'rgba(0,0,0,.76)',color:'#fff',fontSize:'28px',display:'none',alignItems:'center',justifyContent:'center',pointerEvents:'none'});
+                  o.appendChild(ic);
+                  var sl=document.createElement('div');
+                  Object.assign(sl.style,{position:'absolute',top:'42%',transform:'translateY(-50%)',background:'rgba(0,0,0,.78)',color:'#fff',fontSize:'19px',fontWeight:'bold',borderRadius:'14px',padding:'7px 18px',display:'none',pointerEvents:'none',whiteSpace:'nowrap'});
+                  o.appendChild(sl);
+                  var SEEKS=[10,30,60,90];
+                  var taps=0,tx=0,ty=0,tRight=false,tTimer,hTimer;
+                  o.addEventListener('pointerdown',function(e){
+                    e.preventDefault();e.stopPropagation();
+                    var r=o.getBoundingClientRect();
+                    tx=e.clientX-r.left; ty=e.clientY-r.top;
+                    tRight=tx>r.width/2;
+                    taps++;
+                    clearTimeout(tTimer);
+                    tTimer=setTimeout(function(){
+                      var n=taps; taps=0; clearTimeout(hTimer);
+                      if(n===1){
+                        var dx=tx-r.width/2, dy=ty-r.height/2;
+                        if(ic.style.display==='flex'&&Math.sqrt(dx*dx+dy*dy)<44){
+                          o.remove();try{AndroidConsole.onVideoUnlocked();}catch(_){}return;
+                        }
+                        ic.style.display='flex'; sl.style.display='none';
+                        hTimer=setTimeout(function(){ic.style.display='none';},950);
+                        return;
+                      }
+                      var amt=SEEKS[Math.min(n-2,SEEKS.length-1)];
+                      var dir=tRight?1:-1;
+                      var v=document.querySelector('video');
+                      if(!v)return;
+                      v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+dir*amt));
+                      sl.textContent=(dir>0?'\u25B6\u25B6 +':'\u25C4\u25C4 \u2212')+amt+'s';
+                      sl.style.left=tRight?'55%':''; sl.style.right=tRight?'':'55%';
+                      sl.style.display='block'; ic.style.display='none';
+                      hTimer=setTimeout(function(){sl.style.display='none';},800);
+                    },320);
+                  },true);
+                  p.appendChild(o);
+                })();
+            """.trimIndent(), null)
+            Toast.makeText(this, "🔒 Player locked", Toast.LENGTH_SHORT).show()
+        } else {
+            binding.webView.evaluateJavascript(
+                "document.getElementById('__vLock')?.remove();", null)
+            Toast.makeText(this, "🔓 Player unlocked", Toast.LENGTH_SHORT).show()
+        }
+    }
+
     // ── Volume key handling ───────────────────────────────────────────────────
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -1113,8 +1178,9 @@ class MainActivity : AppCompatActivity() {
                 } else {
                     volDownMs = now
                     if (volumeLocked) {
-                        // Volume Lock on → Volume Down toggles playback lock on/off
-                        videoPlayerLocked = !videoPlayerLocked
+                        // Volume Lock on → Volume Down toggles playback lock on/off.
+                        // applyPlayerLock injects/removes the __vLock overlay AND shows a toast.
+                        applyPlayerLock(!videoPlayerLocked)
                         true
                     } else super.onKeyDown(keyCode, event)
                 }
@@ -2744,61 +2810,7 @@ class MainActivity : AppCompatActivity() {
                 iconColor = cWarn,
                 checked = videoPlayerLocked
             ) { isOn ->
-                videoPlayerLocked = isOn
-                if (isOn) {
-                    binding.webView.evaluateJavascript("""
-                        (function(){
-                          var p=document.querySelector('.video-js')||document.getElementById('vjs_video_3')||document.querySelector('video')?.parentElement;
-                          if(!p||document.getElementById('__vLock'))return;
-                          p.style.position='relative';
-                          var o=document.createElement('div');o.id='__vLock';
-                          Object.assign(o.style,{position:'absolute',inset:'0',background:'transparent',zIndex:'999999',touchAction:'none'});
-                          var ic=document.createElement('div');ic.innerHTML='&#x1F512;';
-                          Object.assign(ic.style,{position:'absolute',left:'50%',top:'50%',transform:'translate(-50%,-50%)',width:'68px',height:'68px',borderRadius:'50%',background:'rgba(0,0,0,.76)',color:'#fff',fontSize:'28px',display:'none',alignItems:'center',justifyContent:'center',pointerEvents:'none'});
-                          o.appendChild(ic);
-                          var sl=document.createElement('div');
-                          Object.assign(sl.style,{position:'absolute',top:'42%',transform:'translateY(-50%)',background:'rgba(0,0,0,.78)',color:'#fff',fontSize:'19px',fontWeight:'bold',borderRadius:'14px',padding:'7px 18px',display:'none',pointerEvents:'none',whiteSpace:'nowrap'});
-                          o.appendChild(sl);
-                          var SEEKS=[10,30,60,90];
-                          var taps=0,tx=0,ty=0,tRight=false,tTimer,hTimer;
-                          o.addEventListener('pointerdown',function(e){
-                            e.preventDefault();e.stopPropagation();
-                            var r=o.getBoundingClientRect();
-                            tx=e.clientX-r.left; ty=e.clientY-r.top;
-                            tRight=tx>r.width/2;
-                            taps++;
-                            clearTimeout(tTimer);
-                            tTimer=setTimeout(function(){
-                              var n=taps; taps=0; clearTimeout(hTimer);
-                              if(n===1){
-                                var dx=tx-r.width/2, dy=ty-r.height/2;
-                                if(ic.style.display==='flex'&&Math.sqrt(dx*dx+dy*dy)<44){
-                                  o.remove();try{AndroidConsole.onVideoUnlocked();}catch(_){}return;
-                                }
-                                ic.style.display='flex'; sl.style.display='none';
-                                hTimer=setTimeout(function(){ic.style.display='none';},950);
-                                return;
-                              }
-                              var amt=SEEKS[Math.min(n-2,SEEKS.length-1)];
-                              var dir=tRight?1:-1;
-                              var v=document.querySelector('video');
-                              if(!v)return;
-                              v.currentTime=Math.max(0,Math.min(v.duration,v.currentTime+dir*amt));
-                              sl.textContent=(dir>0?'\u25B6\u25B6 +':'\u25C4\u25C4 \u2212')+amt+'s';
-                              sl.style.left=tRight?'55%':''; sl.style.right=tRight?'':'55%';
-                              sl.style.display='block'; ic.style.display='none';
-                              hTimer=setTimeout(function(){sl.style.display='none';},800);
-                            },320);
-                          },true);
-                          p.appendChild(o);
-                        })();
-                    """.trimIndent(), null)
-                    Toast.makeText(this, "🔒 Player locked", Toast.LENGTH_SHORT).show()
-                } else {
-                    binding.webView.evaluateJavascript(
-                        "document.getElementById('__vLock')?.remove();", null)
-                    Toast.makeText(this, "🔓 Player unlocked", Toast.LENGTH_SHORT).show()
-                }
+                applyPlayerLock(isOn)
             })
         }
 

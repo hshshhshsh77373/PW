@@ -5,7 +5,7 @@
  */
 (function (g) {
   'use strict';
-  if (g.__pwConsole) { g.__pwConsole.show(); return; }
+  if (g.__pwConsole) { return; }  // already initialised — don't auto-show on SPA re-injection
 
   // ─── CONSTANTS ─────────────────────────────────────────────────────────────
   var MAX_ENTRIES  = 10000;
