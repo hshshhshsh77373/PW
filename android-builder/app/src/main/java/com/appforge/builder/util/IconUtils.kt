@@ -98,7 +98,9 @@ object IconUtils {
         }
 
         canvas.drawBitmap(src, 0f, 0f, null)
-        src.recycle()
+        // createScaledBitmap may return the original object when dimensions already match.
+        // Recycling it here would corrupt every subsequent density iteration.
+        if (src !== source) src.recycle()
 
         val out = ByteArrayOutputStream()
         result.compress(Bitmap.CompressFormat.PNG, 100, out)
