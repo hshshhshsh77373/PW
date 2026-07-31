@@ -199,13 +199,6 @@ jobs:
           echo "APK_NAME=${APK_NAME}" >> $GITHUB_ENV
           ls -lh output/
 
-      - name: Upload APK as artifact
-        uses: actions/upload-artifact@v4
-        with:
-          name: PW-Live-APK-${{ github.run_number }}
-          path: output/*.apk
-          retention-days: 30
-
       - name: Create GitHub Release
         if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.release == 'true')
         uses: softprops/action-gh-release@v2
