@@ -77,8 +77,21 @@ fun HomeScreen(
                     }
                 },
                 actions = {
-                    IconButton(onClick = onHistory) {
-                        Icon(Icons.Outlined.History, "History", tint = OnSurfaceVariant)
+                    // History icon with active-build badge
+                    Box {
+                        IconButton(onClick = onHistory) {
+                            Icon(Icons.Outlined.History, "History", tint = OnSurfaceVariant)
+                        }
+                        if (activeBuilds.isNotEmpty()) {
+                            Box(
+                                modifier = Modifier
+                                    .align(Alignment.TopEnd)
+                                    .padding(top = 8.dp, end = 8.dp)
+                                    .size(8.dp)
+                                    .clip(CircleShape)
+                                    .background(Blue400)
+                            )
+                        }
                     }
                     IconButton(onClick = onSettings) {
                         Icon(Icons.Outlined.Settings, "Settings", tint = OnSurfaceVariant)

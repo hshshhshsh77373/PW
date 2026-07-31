@@ -7,6 +7,8 @@ import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.text.KeyboardActions
+import androidx.compose.foundation.text.KeyboardOptions
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.*
 import androidx.compose.material.icons.outlined.*
@@ -17,7 +19,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
@@ -40,6 +44,8 @@ fun HistoryScreen(
     val filteredBuilds by historyVm.filteredBuilds.collectAsStateWithLifecycle()
 
     var showDeleteAllDialog by remember { mutableStateOf(false) }
+    var searchQuery by remember { mutableStateOf("") }
+    val focusManager = LocalFocusManager.current
 
     // Stats
     val totalBuilds   = allBuilds.size
@@ -90,6 +96,53 @@ fun HistoryScreen(
                     modifier = Modifier.padding(horizontal = 16.dp, vertical = 8.dp)
                 )
             }
+
+            // Search bar
+            OutlinedTextField(
+                value = searchQuery,
+                onValueChange = { q ->
+                    searchQuery = q
+                    historyVm.setSearch(q)
+                },
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(horizontal = 16.dp, vertical = 4.dp),
+                placeholder = {
+                    Text(
+                        "Search by name, domain, or repo…",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = Subtle
+                    )
+                },
+                leadingIcon = {
+                    Icon(Icons.Outlined.Search, null, tint = Subtle, modifier = Modifier.size(18.dp))
+                },
+                trailingIcon = {
+                    if (searchQuery.isNotEmpty()) {
+                        IconButton(onClick = {
+                            searchQuery = ""
+                            historyVm.setSearch("")
+                            focusManager.clearFocus()
+                        }) {
+                            Icon(Icons.Filled.Close, "Clear search", tint = Subtle, modifier = Modifier.size(16.dp))
+                        }
+                    }
+                },
+                singleLine = true,
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Search),
+                keyboardActions = KeyboardActions(onSearch = { focusManager.clearFocus() }),
+                shape = RoundedCornerShape(12.dp),
+                colors = OutlinedTextFieldDefaults.colors(
+                    focusedContainerColor = SurfaceVariant,
+                    unfocusedContainerColor = SurfaceVariant,
+                    focusedBorderColor = Violet600.copy(alpha = 0.6f),
+                    unfocusedBorderColor = SurfaceBright,
+                    cursorColor = Violet300,
+                    focusedTextColor = OnSurface,
+                    unfocusedTextColor = OnSurface
+                ),
+                textStyle = MaterialTheme.typography.bodySmall
+            )
 
             // Filter chips
             val filters = listOf(

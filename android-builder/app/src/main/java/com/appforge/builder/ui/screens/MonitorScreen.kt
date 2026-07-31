@@ -7,6 +7,7 @@ import android.content.Intent
 import android.net.Uri
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
+import androidx.compose.foundation.combinedClickable
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -225,6 +226,48 @@ fun MonitorScreen(
             item { Spacer(Modifier.height(24.dp)) }
         }
     }
+
+    // ─── Cancel confirmation dialog ───────────────────────────────────────────
+    if (showCancelDialog) {
+        AlertDialog(
+            onDismissRequest = { showCancelDialog = false },
+            icon = {
+                Icon(Icons.Filled.Stop, null, tint = Red400, modifier = Modifier.size(28.dp))
+            },
+            title = { Text("Cancel Build?", fontWeight = FontWeight.SemiBold) },
+            text = {
+                Text(
+                    "This will send a cancellation request to GitHub Actions and stop the workflow immediately. Any progress so far will be lost.",
+                    style = MaterialTheme.typography.bodySmall,
+                    color = OnSurfaceVariant
+                )
+            },
+            confirmButton = {
+                Button(
+                    onClick = {
+                        showCancelDialog = false
+                        buildVm.cancelBuild()
+                    },
+                    colors = ButtonDefaults.buttonColors(
+                        containerColor = Red500.copy(alpha = 0.85f),
+                        contentColor = Color.White
+                    )
+                ) {
+                    Icon(Icons.Filled.Stop, null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text("Stop Build", fontWeight = FontWeight.SemiBold)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = { showCancelDialog = false }) {
+                    Text("Keep Running", color = OnSurfaceVariant)
+                }
+            },
+            containerColor = SurfaceVariant,
+            titleContentColor = OnBackground,
+            textContentColor = OnSurfaceVariant
+        )
+    }
 }
 
 // ─── Elapsed time text ────────────────────────────────────────────────────────
@@ -360,35 +403,42 @@ private fun FailedCard(
     context: android.content.Context,
     onNewBuild: () -> Unit
 ) {
+    val isCancelled = message.contains("Cancelled", ignoreCase = true)
+    val accentColor = if (isCancelled) Amber400 else Red400
+    val bgColor     = if (isCancelled) Amber400.copy(alpha = 0.08f) else Red500.copy(alpha = 0.08f)
+    val borderColor = if (isCancelled) Amber400.copy(alpha = 0.3f)  else Red500.copy(alpha = 0.3f)
+    val titleText   = if (isCancelled) "Build Cancelled" else "Build Failed"
+    val titleIcon   = if (isCancelled) Icons.Filled.Block else Icons.Filled.Cancel
+
     Surface(
         shape = RoundedCornerShape(16.dp),
-        color = Red500.copy(alpha = 0.08f),
-        border = BorderStroke(1.dp, Red500.copy(alpha = 0.3f)),
+        color = bgColor,
+        border = BorderStroke(1.dp, borderColor),
         modifier = Modifier.fillMaxWidth()
     ) {
         Column(modifier = Modifier.padding(20.dp), verticalArrangement = Arrangement.spacedBy(12.dp)) {
             Row(verticalAlignment = Alignment.CenterVertically) {
-                Icon(Icons.Filled.Cancel, null, tint = Red400, modifier = Modifier.size(22.dp))
+                Icon(titleIcon, null, tint = accentColor, modifier = Modifier.size(22.dp))
                 Spacer(Modifier.width(8.dp))
                 Text(
-                    "Build Failed",
+                    titleText,
                     style = MaterialTheme.typography.titleMedium,
                     fontWeight = FontWeight.Bold,
-                    color = Red400
+                    color = accentColor
                 )
             }
-            Text(message, style = MaterialTheme.typography.bodySmall, color = Red400.copy(alpha = 0.8f))
+            Text(message, style = MaterialTheme.typography.bodySmall, color = accentColor.copy(alpha = 0.8f))
             Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                 if (runUrl.isNotEmpty()) {
                     OutlinedButton(
                         onClick = { context.startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(runUrl))) },
                         modifier = Modifier.weight(1f),
-                        border = BorderStroke(1.dp, Red400.copy(alpha = 0.5f)),
-                        colors = ButtonDefaults.outlinedButtonColors(contentColor = Red400)
+                        border = BorderStroke(1.dp, accentColor.copy(alpha = 0.5f)),
+                        colors = ButtonDefaults.outlinedButtonColors(contentColor = accentColor)
                     ) {
                         Icon(Icons.Outlined.OpenInBrowser, null, modifier = Modifier.size(14.dp))
                         Spacer(Modifier.width(4.dp))
-                        Text("View Logs", style = MaterialTheme.typography.labelMedium)
+                        Text(if (isCancelled) "View Run" else "View Logs", style = MaterialTheme.typography.labelMedium)
                     }
                 }
                 Button(
@@ -535,8 +585,10 @@ private fun JobStatusIcon(status: String, conclusion: String?, size: Int = 16) {
 
 // ─── Build Info Card ──────────────────────────────────────────────────────────
 
+@OptIn(ExperimentalFoundationApi::class)
 @Composable
 private fun BuildInfoCard(monitorState: com.appforge.builder.viewmodel.MonitorState) {
+    val context = LocalContext.current
     val rows = buildList<Triple<String, String, Color>> {
         if (monitorState.repo.isNotEmpty())
             add(Triple("Repository", monitorState.repo, OnSurface))
@@ -558,8 +610,22 @@ private fun BuildInfoCard(monitorState: com.appforge.builder.viewmodel.MonitorSt
     }
     if (rows.isEmpty()) return
 
+    // Clipboard copy helper
+    fun copyToClipboard(label: String, value: String) {
+        val cm = context.getSystemService(Context.CLIPBOARD_SERVICE) as? ClipboardManager ?: return
+        cm.setPrimaryClip(ClipData.newPlainText(label, value))
+    }
+
+    var copiedLabel by remember { mutableStateOf<String?>(null) }
+
     Column {
-        SectionHeader(title = "Build Details")
+        SectionHeader(title = "Build Details", action = {
+            Text(
+                "Long-press to copy",
+                style = MaterialTheme.typography.labelSmall,
+                color = Subtle
+            )
+        })
         Spacer(Modifier.height(8.dp))
         Surface(
             shape = RoundedCornerShape(16.dp),
@@ -569,12 +635,20 @@ private fun BuildInfoCard(monitorState: com.appforge.builder.viewmodel.MonitorSt
         ) {
             Column(modifier = Modifier.padding(4.dp)) {
                 rows.forEachIndexed { idx, (label, value, valueColor) ->
+                    val isCopied = copiedLabel == label
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
                             .then(
                                 if (idx % 2 == 0) Modifier.background(Color(0x08FFFFFF))
                                 else Modifier
+                            )
+                            .combinedClickable(
+                                onClick = {},
+                                onLongClick = {
+                                    copyToClipboard(label, value)
+                                    copiedLabel = label
+                                }
                             )
                             .padding(horizontal = 14.dp, vertical = 10.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
@@ -586,14 +660,44 @@ private fun BuildInfoCard(monitorState: com.appforge.builder.viewmodel.MonitorSt
                             color = OnSurfaceVariant,
                             modifier = Modifier.width(108.dp)
                         )
-                        Text(
-                            value,
-                            style = MaterialTheme.typography.bodySmall,
-                            fontFamily = FontFamily.Monospace,
-                            color = valueColor,
-                            modifier = Modifier.weight(1f),
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
+                        if (isCopied) {
+                            LaunchedEffect(label) {
+                                delay(1500)
+                                copiedLabel = null
+                            }
+                            Row(
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp),
+                                modifier = Modifier.weight(1f)
+                            ) {
+                                Icon(
+                                    Icons.Filled.Check,
+                                    null,
+                                    tint = Green400,
+                                    modifier = Modifier.size(12.dp)
+                                )
+                                Text(
+                                    "Copied!",
+                                    style = MaterialTheme.typography.bodySmall,
+                                    color = Green400
+                                )
+                            }
+                        } else {
+                            Text(
+                                value,
+                                style = MaterialTheme.typography.bodySmall,
+                                fontFamily = FontFamily.Monospace,
+                                color = valueColor,
+                                modifier = Modifier.weight(1f),
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Icon(
+                            Icons.Outlined.ContentCopy,
+                            null,
+                            tint = if (isCopied) Green400 else Subtle.copy(alpha = 0.4f),
+                            modifier = Modifier.size(12.dp).padding(start = 0.dp)
                         )
                     }
                     if (idx < rows.lastIndex) {
