@@ -5106,7 +5106,13 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
                             leftMargin = 14.dp(); rightMargin = 14.dp(); bottomMargin = 4.dp()
                         }
                         setVerticalScrollBarEnabled(true)
-                        isScrollbarFadingEnabled = false
+                        // Do NOT set isScrollbarFadingEnabled = false here.
+                        // Disabling fade forces the scrollbar to draw on every frame; on
+                        // certain Android versions the ScrollBarDrawable is null at that
+                        // point, triggering the same NPE as ScrollView.draw(). Leave
+                        // fading enabled (the default) so the drawable is only needed
+                        // when the user is actively scrolling, by which time the OS has
+                        // initialised it.
                         overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
                     }
                     setHorizontallyScrolling(false)
