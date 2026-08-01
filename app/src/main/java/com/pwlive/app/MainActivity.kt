@@ -3821,6 +3821,45 @@ ALWAYS push to state.elements the moment you create any element, even inside han
   document.addEventListener('click', clickFn);
   state.listeners.push({el: document, type: 'click', fn: clickFn});
 
+BUG 6 — INVISIBLE EFFECTS (state tracked but NEVER drawn — most common failure):
+The single most deadly mistake: tracking objects in arrays but NEVER rendering them.
+WRONG — this loop moves numbers in memory but draws NOTHING:
+  function animateDuck(duck) { duck.y += duck.vy; /* moves state, invisible */ }
+  function animate() { state.ducks.forEach(animateDuck); requestAnimationFrame(animate); }
+RIGHT — EVERY animation loop MUST draw to canvas OR move a DOM element:
+  // CANVAS approach (preferred for particles/physics):
+  function animate() {
+    ctx.clearRect(0, 0, canvas.width, canvas.height);  // ← MUST clear each frame
+    state.items.forEach(function(item) {
+      ctx.fillText(item.emoji, item.x, item.y);         // ← MUST draw each item
+    });
+    requestAnimationFrame(animate);
+  }
+  // DOM approach (for emoji rain, falling elements):
+  function spawnItem() {
+    const el = document.createElement('div');
+    el.textContent = '🐱';
+    el.style.cssText = 'position:fixed;font-size:30px;pointer-events:none;';
+    el.style.left = Math.random() * window.innerWidth + 'px';
+    el.style.top = '-40px';
+    state.elements.push(el);   // ← tracked
+    document.body.appendChild(el);
+    // animate it with rAF or CSS transition
+  }
+NEVER use a "Start" button as the only way to make an effect visible.
+Effects MUST produce visible output immediately when the script runs — start the rAF loop unconditionally, spawn the first elements right away. Control panels / sliders for tuning are fine extras, but the effect itself must already be running.
+
+BUG 7 — CANVAS NOT IN DOM (canvas created but never appended):
+ALWAYS follow this exact order:
+  const canvas = document.createElement('canvas');
+  canvas.width = window.innerWidth; canvas.height = window.innerHeight;
+  canvas.style.cssText = 'position:fixed;top:0;left:0;pointer-events:none;z-index:99999;';
+  state.canvases.push(canvas);    // ← track BEFORE append
+  state.elements.push(canvas);    // ← also in elements for cleanup
+  document.body.appendChild(canvas);  // ← MUST append to DOM
+  const ctx = canvas.getContext('2d');
+NEVER get context before appending. ALWAYS set z-index:99999 so the canvas is visible above page content.
+
 ═══════════════════════════════════════════════════
 VISUAL QUALITY (all required):
 ═══════════════════════════════════════════════════
