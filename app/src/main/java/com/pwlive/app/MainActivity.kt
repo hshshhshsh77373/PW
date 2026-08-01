@@ -4553,23 +4553,35 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     // ── JS Console mode ───────────────────────────────────────────────────────
 
     private fun openConsoleMode() {
+        if (isConsoleMode) return          // already open — nothing to do
         isConsoleMode = true
-        // Re-inject pw_console.js: if already loaded the guard at the top calls show() and returns.
-        // If not yet loaded it initialises fully; the second evaluateJavascript then calls show().
-        // Settings panel is intentionally left untouched — it stays exactly as it is.
+
+        // Inject pw_console.js into the main browser WebView.
+        // If it was already injected the guard at the top of pw_console.js calls
+        // show() immediately and returns, so there are no duplicate panels.
+        // If injection hasn't happened yet (e.g. page was loading) it initialises
+        // fully; the second evaluateJavascript call then calls show().
+        // WebView serialises evaluateJavascript calls so the order is guaranteed.
         val js = loadAsset("pw_console.js")
-        if (js != null) {
-            binding.webView.evaluateJavascript(js, null)
-        }
-        // Direct show() runs after the injection completes (WebView serialises JS calls).
+        if (js != null) binding.webView.evaluateJavascript(js, null)
         binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.show()", null)
+
+        // Collapse the Settings panel to the mini-pill so the WebView console
+        // overlay is fully visible.  Panel content is NEVER modified — tapping
+        // the pill restores the exact same settings view.
+        isMinimized = true
+        panelCard?.visibility = View.GONE
+        miniPillView?.visibility = View.VISIBLE
     }
 
     private fun closeConsoleMode() {
-        if (!isConsoleMode) return   // guard against re-entrant calls from the JS bridge
+        if (!isConsoleMode) return         // guard against re-entrant calls
         isConsoleMode = false
-        // Hide the overlay — settings panel was never touched so nothing to restore.
         binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.hide()", null)
+        // Automatically restore the Settings panel from mini-pill.
+        isMinimized = false
+        miniPillView?.visibility = View.GONE
+        panelCard?.visibility = View.VISIBLE
     }
 
     private fun friendlyFolderName(uri: Uri): String {
