@@ -100,10 +100,39 @@ class MainActivity : AppCompatActivity() {
     private val activeAiFeatures        = mutableSetOf<String>()              // IDs of enabled AI features
     private val activeScripts           = mutableMapOf<String, String>()      // codeKey → cleanupJs (from "// To disable:" comment)
 
+    // ── Custom Scripts Manager state ───────────────────────────────────────────
+    /** All saved user scripts (maintained in display order). */
+    private val customScriptsList   = mutableListOf<CustomScript>()
+    /** IDs of scripts that are currently enabled. */
+    private val activeCustomScripts = mutableSetOf<String>()
+
     // ── JS Console ────────────────────────────────────────────────────────────
     data class ConsoleEntry(val type: String, val msg: String, val timeMs: Long = System.currentTimeMillis())
     data class AiFeature(val id: String, val name: String, val icon: String,
                          val description: String, val enableJs: String, val disableJs: String)
+
+    /**
+     * A user-saved JavaScript snippet that becomes a permanent ON/OFF toggle.
+     *
+     * @param id          Unique ID (UUID-like, never changes)
+     * @param name        Display name
+     * @param icon        Emoji or short text icon
+     * @param script      The JavaScript to run
+     * @param enabled     Whether the toggle is ON
+     * @param category    Optional category label
+     * @param runTiming   "page_start" (onPageStarted) or "page_end" (onPageFinished)
+     * @param domains     Comma-separated allowed domains, "" = all sites
+     */
+    data class CustomScript(
+        val id: String,
+        val name: String,
+        val icon: String,
+        val script: String,
+        val enabled: Boolean,
+        val category: String = "",
+        val runTiming: String = "page_end",
+        val domains: String = ""
+    )
     private val consoleLog           = mutableListOf<ConsoleEntry>()
     private var isConsoleMode        = false
     private var chipBarWrapper       : LinearLayout? = null
@@ -142,6 +171,11 @@ class MainActivity : AppCompatActivity() {
         const val PREF_AI_FEATURES            = "ai_permanent_features"
         const val PREF_AI_FEAT_ACTIVE         = "ai_feat_active"
         const val PREF_CHAT_TIMESTAMP         = "ai_chat_first_msg_ts"  // 24h auto-clear
+
+        // ── Custom Scripts Manager ─────────────────────────────────────────────
+        const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
+        const val PREF_CS_ACTIVE              = "custom_scripts_active"    // comma-sep enabled IDs
+        const val PREF_CS_ORDER               = "custom_scripts_order"     // comma-sep ordered IDs
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -219,11 +253,14 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "display", "downloads", "tools", "videoplayer", "visualeffects")
+            val defaults = listOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { ordered.add(it) }
             chipOrder = ordered
+        } else {
+            // First launch — include customscripts in defaults
+            chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
         }
         activeFilterChip = prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all"
 
@@ -234,6 +271,9 @@ class MainActivity : AppCompatActivity() {
         prefs.getString(PREF_AI_FEAT_ACTIVE, "")
             ?.split(",")?.filter { it.isNotBlank() }
             ?.forEach { activeAiFeatures.add(it) }
+
+        // Load saved custom scripts
+        loadCustomScriptsFromPrefs(prefs)
 
         // Keep screen on — honour saved preference
         if (keepScreenOnEnabled) {
@@ -784,6 +824,8 @@ class MainActivity : AppCompatActivity() {
                 binding.progressBar.visibility = View.VISIBLE
                 injectBlobHooks(view)
                 injectConsoleHooks(view)
+                // Inject "page_start" custom scripts
+                injectCustomScriptsForTiming(view, url, "page_start")
             }
 
             override fun onPageFinished(view: WebView, url: String) {
@@ -857,6 +899,9 @@ class MainActivity : AppCompatActivity() {
                           });
                     })();""", null
                 )
+
+                // ── Inject "page_end" custom scripts ──────────────────────
+                injectCustomScriptsForTiming(view, url, "page_end")
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -1713,7 +1758,8 @@ class MainActivity : AppCompatActivity() {
             "tools"         to "Tools",
             "ai"            to "AI",
             "videoplayer"   to "VideoPlayer",
-            "visualeffects" to "✨ Effects"
+            "visualeffects" to "✨ Effects",
+            "customscripts" to "⚡ Scripts"
         )
 
         fun chipBg(active: Boolean): android.graphics.drawable.Drawable =
@@ -3959,6 +4005,13 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
             }
         }
 
+        // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: Custom Scripts Manager  ⚡
+        // ═══════════════════════════════════════════════════════════════════════
+        if (showAll || activeFilterChip == "customscripts") {
+            buildCustomScriptsSection(container, cBg, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger, cSuccess, cWarn)
+        }
+
         // Bottom padding
         container.addView(View(this).apply {
             layoutParams = LinearLayout.LayoutParams(
@@ -4550,5 +4603,975 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
                 }
             }
         }
+    }
+
+    // ═══════════════════════════════════════════════════════════════════════════
+    //  CUSTOM SCRIPTS MANAGER — helpers
+    // ═══════════════════════════════════════════════════════════════════════════
+
+    // ── Persistence ──────────────────────────────────────────────────────────
+
+    private fun loadCustomScriptsFromPrefs(prefs: android.content.SharedPreferences) {
+        customScriptsList.clear()
+        activeCustomScripts.clear()
+        try {
+            val json = prefs.getString(PREF_CUSTOM_SCRIPTS, "[]") ?: "[]"
+            val arr  = org.json.JSONArray(json)
+            val orderRaw = prefs.getString(PREF_CS_ORDER, "") ?: ""
+            val orderIds = orderRaw.split(",").filter { it.isNotBlank() }
+
+            val tmpMap = mutableMapOf<String, CustomScript>()
+            for (i in 0 until arr.length()) {
+                val o  = arr.getJSONObject(i)
+                val cs = CustomScript(
+                    id        = o.optString("id", "cs_$i"),
+                    name      = o.optString("name", "Script ${i + 1}"),
+                    icon      = o.optString("icon", "⚡"),
+                    script    = o.optString("script", ""),
+                    enabled   = o.optBoolean("enabled", false),
+                    category  = o.optString("category", ""),
+                    runTiming = o.optString("runTiming", "page_end"),
+                    domains   = o.optString("domains", "")
+                )
+                tmpMap[cs.id] = cs
+            }
+            val ordered = mutableListOf<CustomScript>()
+            orderIds.forEach { id -> tmpMap[id]?.let { ordered.add(it) } }
+            tmpMap.values.forEach { cs -> if (ordered.none { it.id == cs.id }) ordered.add(cs) }
+            customScriptsList.addAll(ordered)
+        } catch (_: Exception) {}
+
+        prefs.getString(PREF_CS_ACTIVE, "")
+            ?.split(",")?.filter { it.isNotBlank() }
+            ?.forEach { activeCustomScripts.add(it) }
+
+        // Keep enabled flag in sync with activeCustomScripts
+        val synced = customScriptsList.map { cs -> cs.copy(enabled = activeCustomScripts.contains(cs.id)) }
+        customScriptsList.clear(); customScriptsList.addAll(synced)
+    }
+
+    private fun persistCustomScripts() {
+        val arr = org.json.JSONArray()
+        customScriptsList.forEach { cs ->
+            arr.put(
+                org.json.JSONObject()
+                    .put("id",        cs.id)
+                    .put("name",      cs.name)
+                    .put("icon",      cs.icon)
+                    .put("script",    cs.script)
+                    .put("enabled",   cs.enabled)
+                    .put("category",  cs.category)
+                    .put("runTiming", cs.runTiming)
+                    .put("domains",   cs.domains)
+            )
+        }
+        val orderStr = customScriptsList.joinToString(",") { it.id }
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putString(PREF_CUSTOM_SCRIPTS, arr.toString())
+            .putString(PREF_CS_ACTIVE,      activeCustomScripts.joinToString(","))
+            .putString(PREF_CS_ORDER,       orderStr)
+            .apply()
+    }
+
+    // ── Injection & cleanup ───────────────────────────────────────────────────
+
+    /**
+     * Injects every enabled script whose [CustomScript.runTiming] matches [timing]
+     * and whose domain filter allows [pageUrl].
+     *
+     * Each injection is guarded by `window.__cs_done_<id>` so a script is never
+     * run twice in the same page context.
+     *
+     * If the script returns `{ cleanup() { … } }` the cleanup function is stored at
+     * `window.__cs_cleanup_<id>` so [disableCustomScript] can call it later.
+     */
+    private fun injectCustomScriptsForTiming(view: WebView, pageUrl: String, timing: String) {
+        val enabled = customScriptsList.filter { cs ->
+            cs.enabled && cs.runTiming == timing && isDomainAllowed(pageUrl, cs.domains)
+        }
+        if (enabled.isEmpty()) return
+
+        enabled.forEach { cs ->
+            val safeId     = cs.id.replace("-", "_")
+            val guardKey   = "__cs_done_$safeId"
+            val cleanupKey = "__cs_cleanup_$safeId"
+            val escapedName = cs.name.replace("'", "\\'")
+            // Embed the user script as an IIFE so `return { cleanup(){} }` works
+            val js = """
+                (function(){
+                  try {
+                    if(window['$guardKey']) return;
+                    window['$guardKey'] = true;
+                    var __r = (function(){
+                      ${cs.script}
+                    })();
+                    if(__r && typeof __r.cleanup === 'function'){
+                      window['$cleanupKey'] = __r.cleanup;
+                    }
+                  } catch(e) {
+                    try{ AndroidConsole.log('error','[Script: $escapedName] '+e.toString()); }catch(_){}
+                  }
+                })();
+            """.trimIndent()
+            view.evaluateJavascript(js, null)
+        }
+    }
+
+    /**
+     * Calls the cleanup function for a script (if it registered one), then clears
+     * the injection guard so the script can be re-injected if turned on again.
+     */
+    private fun disableCustomScript(cs: CustomScript) {
+        val safeId     = cs.id.replace("-", "_")
+        val cleanupKey = "__cs_cleanup_$safeId"
+        val guardKey   = "__cs_done_$safeId"
+        binding.webView.evaluateJavascript("""
+            (function(){
+              try {
+                var fn = window['$cleanupKey'];
+                if (typeof fn === 'function') { fn(); }
+                delete window['$cleanupKey'];
+                delete window['$guardKey'];
+                if (typeof window.__cleanupFunction === 'function') {
+                  try { window.__cleanupFunction(); } catch(_) {}
+                }
+              } catch(e) {}
+            })();
+        """.trimIndent(), null)
+    }
+
+    private fun isDomainAllowed(pageUrl: String, domainFilter: String): Boolean {
+        if (domainFilter.isBlank()) return true
+        return try {
+            val host = android.net.Uri.parse(pageUrl).host ?: return false
+            domainFilter.split(",").any { d ->
+                val t = d.trim()
+                t.isNotBlank() && (host == t || host.endsWith(".$t"))
+            }
+        } catch (_: Exception) { true }
+    }
+
+    // ── Section UI builder ───────────────────────────────────────────────────
+
+    @SuppressLint("ClickableViewAccessibility", "SetTextI18n")
+    private fun buildCustomScriptsSection(
+        container: LinearLayout,
+        cBg: Int, cRow: Int, cAccent: Int, cAccent2: Int,
+        cText: Int, cSub: Int, cDiv: Int, cDanger: Int, cSuccess: Int, cWarn: Int
+    ) {
+        val dp = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+
+        fun div() = View(this).apply {
+            setBackgroundColor(cDiv)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+        }
+
+        // ── Section header ────────────────────────────────────────────────────
+        val headerRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(16.dp(), 14.dp(), 16.dp(), 6.dp())
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        headerRow.addView(TextView(this).apply {
+            text = "⚡ CUSTOM SCRIPTS"
+            textSize = 10.5f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#7C6FF7"))
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        val cnt = customScriptsList.size
+        if (cnt > 0) {
+            headerRow.addView(TextView(this).apply {
+                text = "$cnt script${if (cnt != 1) "s" else ""}"
+                textSize = 10f; setTextColor(cSub)
+                setPadding(0, 0, 4.dp(), 0)
+            })
+        }
+        container.addView(headerRow)
+
+        // ── Active count badge ────────────────────────────────────────────────
+        val activeCount = customScriptsList.count { it.enabled }
+        if (activeCount > 0) {
+            val badge = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                setBackgroundColor(Color.argb(30, 124, 111, 247))
+                setPadding(16.dp(), 7.dp(), 16.dp(), 7.dp())
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            badge.addView(TextView(this).apply {
+                text = "⚡  $activeCount script${if (activeCount > 1) "s" else ""} active"
+                textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(Color.parseColor("#A89CF8"))
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            badge.addView(TextView(this).apply {
+                text = "Disable all"
+                textSize = 11f; setTextColor(cDanger); typeface = Typeface.DEFAULT_BOLD
+                setPadding(10.dp(), 5.dp(), 10.dp(), 5.dp())
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(40, 255, 107, 107)); cornerRadius = 14.dp().toFloat()
+                }
+                setOnClickListener {
+                    customScriptsList.filter { it.enabled }.forEach { cs ->
+                        disableCustomScript(cs)
+                        activeCustomScripts.remove(cs.id)
+                    }
+                    val disabledAll = customScriptsList.map { it.copy(enabled = false) }
+                customScriptsList.clear(); customScriptsList.addAll(disabledAll)
+                    persistCustomScripts()
+                    binding.root.post { refreshPanelContent() }
+                }
+            })
+            container.addView(badge)
+            container.addView(div())
+        }
+
+        // ── Search (shown once there are 4+ scripts) ──────────────────────────
+        var searchQuery = ""
+        val searchField: EditText? = if (customScriptsList.size >= 4) {
+            EditText(this).apply {
+                hint = "🔍  Search scripts…"
+                textSize = 12f; setTextColor(cText); setHintTextColor(cSub)
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#211E45")); cornerRadius = 10.dp().toFloat()
+                    setStroke(1, Color.argb(60, 168, 156, 248))
+                }
+                setPadding(12.dp(), 9.dp(), 12.dp(), 9.dp())
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = 12.dp(); rightMargin = 12.dp(); topMargin = 4.dp(); bottomMargin = 6.dp() }
+            }.also { container.addView(it) }
+        } else null
+
+        // ── Script cards container ────────────────────────────────────────────
+        val cardsContainer = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        container.addView(cardsContainer)
+
+        fun buildScriptCards(query: String) {
+            cardsContainer.removeAllViews()
+            val filtered = if (query.isBlank()) customScriptsList
+                           else customScriptsList.filter {
+                               it.name.contains(query, true) || it.category.contains(query, true)
+                           }
+
+            if (filtered.isEmpty() && customScriptsList.isNotEmpty()) {
+                cardsContainer.addView(TextView(this).apply {
+                    text = "No scripts match \"$query\""
+                    textSize = 12f; setTextColor(cSub); gravity = Gravity.CENTER
+                    setPadding(0, 18.dp(), 0, 18.dp())
+                })
+                return
+            }
+
+            filtered.forEach { cs ->
+                val isOn      = cs.enabled
+                val iconColor = if (isOn) cSuccess else cAccent2
+
+                val cardWrap = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity     = Gravity.CENTER_VERTICAL
+                    setBackgroundColor(cRow)
+                }
+
+                // Icon circle
+                cardWrap.addView(TextView(this).apply {
+                    text = cs.icon.take(2); textSize = 16f; setTextColor(iconColor)
+                    gravity = Gravity.CENTER
+                    val sz = 38.dp()
+                    layoutParams = LinearLayout.LayoutParams(sz, sz).apply {
+                        leftMargin = 14.dp(); rightMargin = 10.dp()
+                        topMargin  = 10.dp(); bottomMargin = 10.dp()
+                    }
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.argb(40, Color.red(iconColor), Color.green(iconColor), Color.blue(iconColor)))
+                        cornerRadius = 19.dp().toFloat()
+                    }
+                })
+
+                // Name + meta column
+                val metaCol = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                }
+                metaCol.addView(TextView(this).apply {
+                    text = cs.name; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText)
+                })
+                val metaTxt = buildString {
+                    if (cs.category.isNotBlank()) append("${cs.category}  ·  ")
+                    append(if (cs.runTiming == "page_start") "At page start" else "After load")
+                    if (cs.domains.isNotBlank()) append("  ·  ${cs.domains.split(",").first().trim()}")
+                    append("  ·  ${cs.script.lines().size} lines")
+                }
+                metaCol.addView(TextView(this).apply {
+                    text = metaTxt; textSize = 10.5f; setTextColor(cSub)
+                    setPadding(0, 2.dp(), 0, 0)
+                })
+                cardWrap.addView(metaCol)
+
+                // Edit button
+                val csRef = cs
+                cardWrap.addView(TextView(this).apply {
+                    text = "✏"; textSize = 14f; setTextColor(Color.parseColor("#A89CF8"))
+                    gravity = Gravity.CENTER
+                    setPadding(8.dp(), 0, 4.dp(), 0)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+                    setBackgroundColor(cRow)
+                    setOnClickListener {
+                        val current = customScriptsList.find { it.id == csRef.id } ?: return@setOnClickListener
+                        showAddEditScriptDialog(current) { updated ->
+                            val idx = customScriptsList.indexOfFirst { it.id == csRef.id }
+                            if (idx >= 0) {
+                                if (updated.enabled || activeCustomScripts.contains(csRef.id)) {
+                                    disableCustomScript(current)
+                                }
+                                customScriptsList[idx] = updated.copy(enabled = activeCustomScripts.contains(updated.id))
+                                if (activeCustomScripts.contains(updated.id)) {
+                                    injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", updated.runTiming)
+                                }
+                                persistCustomScripts()
+                                binding.root.post { refreshPanelContent() }
+                                Toast.makeText(this@MainActivity, "✓ Script updated", Toast.LENGTH_SHORT).show()
+                            }
+                        }
+                    }
+                })
+
+                // Delete button
+                cardWrap.addView(TextView(this).apply {
+                    text = "🗑"; textSize = 14f; setTextColor(Color.argb(160, 255, 100, 100))
+                    gravity = Gravity.CENTER
+                    setPadding(4.dp(), 0, 10.dp(), 0)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+                    setBackgroundColor(cRow)
+                    setOnClickListener {
+                        val toDelete = customScriptsList.find { it.id == csRef.id } ?: return@setOnClickListener
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Delete Script?")
+                            .setMessage("Permanently delete \"${toDelete.name}\"?\nThis cannot be undone.")
+                            .setPositiveButton("Delete") { _, _ ->
+                                if (activeCustomScripts.contains(csRef.id)) {
+                                    disableCustomScript(toDelete)
+                                    activeCustomScripts.remove(csRef.id)
+                                }
+                                customScriptsList.removeAll { it.id == csRef.id }
+                                persistCustomScripts()
+                                Toast.makeText(this@MainActivity, "🗑 Deleted \"${toDelete.name}\"", Toast.LENGTH_SHORT).show()
+                                binding.root.post { refreshPanelContent() }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                })
+
+                // Toggle switch
+                cardWrap.addView(android.widget.Switch(this).apply {
+                    isChecked = isOn
+                    thumbTintList = android.content.res.ColorStateList.valueOf(
+                        if (isOn) cSuccess else Color.parseColor("#6B6B8F"))
+                    trackTintList = android.content.res.ColorStateList.valueOf(
+                        if (isOn) Color.argb(100, Color.red(cSuccess), Color.green(cSuccess), Color.blue(cSuccess))
+                        else Color.parseColor("#30FFFFFF"))
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { rightMargin = 8.dp() }
+                    setOnCheckedChangeListener { _, wantOn ->
+                        thumbTintList = android.content.res.ColorStateList.valueOf(
+                            if (wantOn) cSuccess else Color.parseColor("#6B6B8F"))
+                        trackTintList = android.content.res.ColorStateList.valueOf(
+                            if (wantOn) Color.argb(100, Color.red(cSuccess), Color.green(cSuccess), Color.blue(cSuccess))
+                            else Color.parseColor("#30FFFFFF"))
+
+                        val idx = customScriptsList.indexOfFirst { it.id == csRef.id }
+                        if (idx < 0) return@setOnCheckedChangeListener
+                        val updated = customScriptsList[idx].copy(enabled = wantOn)
+                        customScriptsList[idx] = updated
+                        if (wantOn) {
+                            activeCustomScripts.add(csRef.id)
+                            injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", updated.runTiming)
+                        } else {
+                            activeCustomScripts.remove(csRef.id)
+                            disableCustomScript(updated)
+                        }
+                        persistCustomScripts()
+                    }
+                })
+
+                cardsContainer.addView(cardWrap)
+                cardsContainer.addView(div())
+            }
+
+            // Empty state
+            if (customScriptsList.isEmpty()) {
+                cardsContainer.addView(LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity     = Gravity.CENTER
+                    setPadding(16.dp(), 24.dp(), 16.dp(), 16.dp())
+                    addView(TextView(this@MainActivity).apply {
+                        text = "⚡"; textSize = 36f; gravity = Gravity.CENTER
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = "No scripts yet"
+                        textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText); gravity = Gravity.CENTER
+                        setPadding(0, 8.dp(), 0, 4.dp())
+                    })
+                    addView(TextView(this@MainActivity).apply {
+                        text = "Tap + Add Script to create your first\npermanent JavaScript toggle"
+                        textSize = 12f; setTextColor(cSub); gravity = Gravity.CENTER
+                    })
+                })
+            }
+        }
+
+        buildScriptCards("")
+        searchField?.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                searchQuery = s?.toString() ?: ""; buildScriptCards(searchQuery)
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
+
+        // ── Import / Export row ───────────────────────────────────────────────
+        val ioRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(12.dp(), 8.dp(), 12.dp(), 4.dp())
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        fun ioBtn(label: String, color: Int, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+                setTextColor(color); gravity = Gravity.CENTER
+                setPadding(10.dp(), 7.dp(), 10.dp(), 7.dp())
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = 6.dp() }
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(30, Color.red(color), Color.green(color), Color.blue(color)))
+                    cornerRadius = 10.dp().toFloat()
+                    setStroke(1, Color.argb(80, Color.red(color), Color.green(color), Color.blue(color)))
+                }
+                setOnClickListener { action() }
+            }
+        ioRow.addView(ioBtn("📤 Export All", cAccent2) { exportCustomScripts() })
+        ioRow.addView(ioBtn("📥 Import",     cAccent2) { importCustomScripts() })
+        container.addView(ioRow)
+        container.addView(div())
+
+        // ── Add Script button ─────────────────────────────────────────────────
+        container.addView(TextView(this).apply {
+            text = "＋  Add Script"
+            textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(0, 13.dp(), 0, 13.dp())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = 12.dp(); rightMargin = 12.dp(); topMargin = 6.dp(); bottomMargin = 8.dp() }
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#7C6FF7")); cornerRadius = 12.dp().toFloat()
+            }
+            elevation = 4.dp().toFloat()
+            setOnClickListener {
+                showAddEditScriptDialog(null) { newScript ->
+                    customScriptsList.add(newScript)
+                    if (newScript.enabled) {
+                        activeCustomScripts.add(newScript.id)
+                        injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", newScript.runTiming)
+                    }
+                    persistCustomScripts()
+                    Toast.makeText(this@MainActivity, "✓ Script \"${newScript.name}\" saved!", Toast.LENGTH_SHORT).show()
+                    binding.root.post { refreshPanelContent() }
+                }
+            }
+        })
+    }
+
+    // ── Add / Edit Script Dialog ──────────────────────────────────────────────
+
+    @SuppressLint("SetTextI18n")
+    private fun showAddEditScriptDialog(existing: CustomScript?, onSave: (CustomScript) -> Unit) {
+        val dp = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+
+        val isEdit = existing != null
+        val C_BG   = Color.parseColor("#1A1836")
+        val C_TEXT = Color.parseColor("#EDE9FF")
+        val C_SUB  = Color.parseColor("#9892C8")
+        val C_ACC  = Color.parseColor("#7C6FF7")
+        val C_ACC2 = Color.parseColor("#A89CF8")
+        val C_DIV  = Color.parseColor("#302D60")
+
+        fun fieldBg() = GradientDrawable().apply {
+            setColor(Color.parseColor("#0F0D2B"))
+            cornerRadius = 10.dp().toFloat()
+            setStroke(1, Color.argb(80, 168, 156, 248))
+        }
+
+        // Root view (inside a ScrollView)
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C_BG)
+        }
+
+        // Dialog header
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setBackgroundColor(Color.parseColor("#23204A"))
+            setPadding(18.dp(), 16.dp(), 18.dp(), 16.dp())
+            gravity = Gravity.CENTER_VERTICAL
+            addView(TextView(this@MainActivity).apply {
+                text = "⚡"; textSize = 22f
+                layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = 10.dp() }
+            })
+            addView(LinearLayout(this@MainActivity).apply {
+                orientation = LinearLayout.VERTICAL
+                addView(TextView(this@MainActivity).apply {
+                    text = if (isEdit) "Edit Script" else "New Custom Script"
+                    textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(C_TEXT)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "Persists across page loads & restarts"
+                    textSize = 10f; setTextColor(C_SUB); setPadding(0, 2.dp(), 0, 0)
+                })
+            })
+        })
+
+        // Helper: labelled field with optional AI-fill button
+        fun labelRow(label: String, aiAction: (() -> Unit)? = null): LinearLayout =
+            LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(16.dp(), 10.dp(), 16.dp(), 2.dp())
+                addView(TextView(this@MainActivity).apply {
+                    text = label; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(C_ACC2)
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                })
+                if (aiAction != null) {
+                    addView(TextView(this@MainActivity).apply {
+                        text = "🤖 AI Fill"
+                        textSize = 10f; typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(C_ACC)
+                        setPadding(8.dp(), 4.dp(), 8.dp(), 4.dp())
+                        background = GradientDrawable().apply {
+                            setColor(Color.argb(40, 124, 111, 247))
+                            cornerRadius = 8.dp().toFloat()
+                            setStroke(1, Color.argb(80, 168, 156, 248))
+                        }
+                        setOnClickListener { aiAction() }
+                    })
+                }
+            }
+
+        fun editField(hint: String, initVal: String = "", multiline: Boolean = false, minLines: Int = 1): EditText =
+            EditText(this).apply {
+                this.hint = hint; textSize = 13f
+                setText(initVal); setTextColor(C_TEXT); setHintTextColor(C_SUB)
+                background = fieldBg()
+                setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
+                if (multiline) {
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                            android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
+                            android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+                    isSingleLine = false
+                    this.minLines = minLines; maxLines = Int.MAX_VALUE
+                    setHorizontallyScrolling(false)
+                    gravity = Gravity.TOP or Gravity.START
+                    typeface = Typeface.MONOSPACE
+                    textSize = 11.5f
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = 14.dp(); rightMargin = 14.dp(); bottomMargin = 4.dp() }
+            }
+
+        // ── Script code (comes first so AI fill can read it) ──────────────────
+        root.addView(labelRow("JavaScript Code  *"))
+        val scriptField = editField(
+            hint      = "// Your JavaScript here…\n// Tip: return { cleanup(){ … } } to enable auto-cleanup",
+            initVal   = existing?.script ?: "",
+            multiline = true, minLines = 10
+        )
+        root.addView(scriptField)
+
+        // ── Name ──────────────────────────────────────────────────────────────
+        lateinit var nameField:     EditText
+        lateinit var iconField:     EditText
+        lateinit var categoryField: EditText
+
+        fun doAiFill(target: String) {
+            val code = scriptField.text.toString().trim()
+            if (code.length < 10) {
+                Toast.makeText(this, "Paste your script first, then tap AI Fill", Toast.LENGTH_SHORT).show()
+                return
+            }
+            callGroqForScriptMeta(code) { name, icon, _, category ->
+                runOnUiThread {
+                    when (target) {
+                        "name"     -> nameField.setText(name)
+                        "icon"     -> iconField.setText(icon)
+                        "category" -> categoryField.setText(category)
+                        "all"      -> { nameField.setText(name); iconField.setText(icon); categoryField.setText(category) }
+                    }
+                }
+            }
+        }
+
+        root.addView(labelRow("Script Name  *") { doAiFill("name") })
+        nameField = editField("e.g. Motion Blur", initVal = existing?.name ?: "")
+        root.addView(nameField)
+
+        root.addView(labelRow("Icon (emoji or text)") { doAiFill("icon") })
+        iconField = editField("e.g. 🎬", initVal = existing?.icon ?: "⚡")
+        root.addView(iconField)
+
+        root.addView(labelRow("Category (optional)") { doAiFill("category") })
+        categoryField = editField("e.g. Display, Video, Utilities…", initVal = existing?.category ?: "")
+        root.addView(categoryField)
+
+        // ── Run timing ────────────────────────────────────────────────────────
+        root.addView(labelRow("Run Timing"))
+        var chosenTiming = existing?.runTiming ?: "page_end"
+
+        val btnPageEnd   = TextView(this)
+        val btnPageStart = TextView(this)
+        fun timingBg(active: Boolean) = GradientDrawable().apply {
+            cornerRadius = 10.dp().toFloat()
+            if (active) setColor(C_ACC) else { setColor(Color.argb(25, 255, 255, 255)); setStroke(1, Color.argb(80, 168, 156, 248)) }
+        }
+        fun refreshTimingBtns() {
+            btnPageEnd.setTextColor(if (chosenTiming == "page_end") Color.WHITE else C_SUB)
+            btnPageEnd.background   = timingBg(chosenTiming == "page_end")
+            btnPageStart.setTextColor(if (chosenTiming == "page_start") Color.WHITE else C_SUB)
+            btnPageStart.background = timingBg(chosenTiming == "page_start")
+        }
+        btnPageEnd.apply {
+            text = "After page loads"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setPadding(8.dp(), 7.dp(), 8.dp(), 7.dp())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply { rightMargin = 6.dp() }
+            setOnClickListener { chosenTiming = "page_end"; refreshTimingBtns() }
+        }
+        btnPageStart.apply {
+            text = "At page start"; textSize = 11f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER; setPadding(8.dp(), 7.dp(), 8.dp(), 7.dp())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            setOnClickListener { chosenTiming = "page_start"; refreshTimingBtns() }
+        }
+        refreshTimingBtns()
+        root.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(14.dp(), 4.dp(), 14.dp(), 4.dp())
+            addView(btnPageEnd); addView(btnPageStart)
+        })
+
+        // ── Domain filter ─────────────────────────────────────────────────────
+        root.addView(labelRow("Run only on domains (blank = everywhere)"))
+        val domainsField = editField("e.g. pw.live, youtube.com", initVal = existing?.domains ?: "")
+        root.addView(domainsField)
+
+        // ── "AI Fill All" shortcut ────────────────────────────────────────────
+        root.addView(TextView(this).apply {
+            text = "🤖  Fill all fields from script"
+            textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(C_ACC2); gravity = Gravity.CENTER
+            setPadding(0, 8.dp(), 0, 8.dp())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = 14.dp(); rightMargin = 14.dp(); topMargin = 4.dp() }
+            background = GradientDrawable().apply {
+                setColor(Color.argb(30, 124, 111, 247))
+                cornerRadius = 10.dp().toFloat()
+                setStroke(1, Color.argb(80, 168, 156, 248))
+            }
+            setOnClickListener { doAiFill("all") }
+        })
+
+        // ── Error / validation message ────────────────────────────────────────
+        val errorText = TextView(this).apply {
+            textSize = 11f; setTextColor(Color.parseColor("#FF6B6B"))
+            setPadding(16.dp(), 4.dp(), 16.dp(), 4.dp())
+            visibility = View.GONE
+        }
+        root.addView(errorText)
+
+        root.addView(View(this).apply {
+            setBackgroundColor(C_DIV)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { topMargin = 8.dp() }
+        })
+
+        // ── Buttons ───────────────────────────────────────────────────────────
+        val btnRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(12.dp(), 10.dp(), 12.dp(), 12.dp())
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            setBackgroundColor(C_BG)
+        }
+
+        // Build dialog (wrapping root in a ScrollView)
+        val scrollWrap = ScrollView(this).apply { setBackgroundColor(C_BG); addView(root) }
+        val dialog = AlertDialog.Builder(this).setView(scrollWrap).create()
+        dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
+            setColor(C_BG); cornerRadius = 18.dp().toFloat()
+        })
+
+        btnRow.addView(TextView(this).apply {
+            text = "Cancel"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(C_SUB); gravity = Gravity.CENTER
+            setPadding(18.dp(), 10.dp(), 18.dp(), 10.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.argb(25, 255, 255, 255)); cornerRadius = 10.dp().toFloat()
+                setStroke(1, Color.argb(60, 168, 156, 248))
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = 8.dp() }
+            setOnClickListener { dialog.dismiss() }
+        })
+        btnRow.addView(TextView(this).apply {
+            text = if (isEdit) "💾  Save Changes" else "💾  Save Script"
+            textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE); gravity = Gravity.CENTER
+            setPadding(18.dp(), 10.dp(), 18.dp(), 10.dp())
+            background = GradientDrawable().apply {
+                setColor(C_ACC); cornerRadius = 10.dp().toFloat()
+            }
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+            setOnClickListener {
+                val code    = scriptField.text.toString()
+                val nm      = nameField.text.toString().trim()
+                val ic      = iconField.text.toString().trim().let { if (it.isBlank()) "⚡" else it }
+                errorText.visibility = View.GONE
+
+                if (code.isBlank()) {
+                    errorText.text = "⚠ Script code cannot be empty"
+                    errorText.visibility = View.VISIBLE; return@setOnClickListener
+                }
+                if (nm.isBlank()) {
+                    errorText.text = "⚠ Script name cannot be empty"
+                    errorText.visibility = View.VISIBLE; return@setOnClickListener
+                }
+                val syntaxErr = validateJsSyntaxBasic(code)
+                if (syntaxErr != null) {
+                    errorText.text = "⚠ Syntax: $syntaxErr"
+                    errorText.visibility = View.VISIBLE; return@setOnClickListener
+                }
+
+                val savedScript = CustomScript(
+                    id        = existing?.id ?: "cs_${System.currentTimeMillis()}",
+                    name      = nm,
+                    icon      = ic,
+                    script    = code,
+                    enabled   = existing?.enabled ?: false,
+                    category  = categoryField.text.toString().trim(),
+                    runTiming = chosenTiming,
+                    domains   = domainsField.text.toString().trim()
+                )
+                dialog.dismiss()
+                onSave(savedScript)
+            }
+        })
+
+        root.addView(btnRow)
+        dialog.show()
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.93f).toInt(),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    // ── JS Syntax Validator ───────────────────────────────────────────────────
+
+    /**
+     * Lightweight structural JS syntax check (no JS engine required).
+     * Catches unbalanced braces, brackets, parens and unclosed strings.
+     * Returns an error description or null if no obvious issues found.
+     */
+    private fun validateJsSyntaxBasic(code: String): String? {
+        var braceDepth    = 0
+        var bracketDepth  = 0
+        var parenDepth    = 0
+        var inSingle      = false
+        var inDouble      = false
+        var inTemplate    = false
+        var inLineComment = false
+        var inBlockComment = false
+        var i = 0
+        while (i < code.length) {
+            val c  = code[i]
+            val nc = if (i + 1 < code.length) code[i + 1] else '\u0000'
+            when {
+                inLineComment   -> { if (c == '\n') inLineComment   = false; i++; continue }
+                inBlockComment  -> {
+                    if (c == '*' && nc == '/') { inBlockComment = false; i += 2 } else i++; continue
+                }
+                inSingle        -> { if (c == '\\') { i += 2; continue }; if (c == '\'') inSingle   = false; i++; continue }
+                inDouble        -> { if (c == '\\') { i += 2; continue }; if (c == '"')  inDouble   = false; i++; continue }
+                inTemplate      -> { if (c == '\\') { i += 2; continue }; if (c == '`')  inTemplate = false; i++; continue }
+                c == '/' && nc == '/'  -> { inLineComment = true;  i += 2; continue }
+                c == '/' && nc == '*'  -> { inBlockComment = true; i += 2; continue }
+                c == '\'' -> { inSingle   = true; i++; continue }
+                c == '"'  -> { inDouble   = true; i++; continue }
+                c == '`'  -> { inTemplate = true; i++; continue }
+                c == '{'  -> braceDepth++
+                c == '}'  -> { braceDepth--;   if (braceDepth   < 0) return "Unexpected '}' near position $i" }
+                c == '['  -> bracketDepth++
+                c == ']'  -> { bracketDepth--; if (bracketDepth < 0) return "Unexpected ']' near position $i" }
+                c == '('  -> parenDepth++
+                c == ')'  -> { parenDepth--;   if (parenDepth   < 0) return "Unexpected ')' near position $i" }
+            }
+            i++
+        }
+        if (inSingle)      return "Unclosed single-quote string"
+        if (inDouble)      return "Unclosed double-quote string"
+        if (inTemplate)    return "Unclosed template literal"
+        if (inBlockComment)return "Unclosed block comment (/* … */)"
+        if (braceDepth > 0)   return "Missing $braceDepth closing brace${if (braceDepth > 1) "s" else ""} '}'"
+        if (bracketDepth > 0) return "Missing $bracketDepth closing bracket${if (bracketDepth > 1) "s" else ""} ']'"
+        if (parenDepth > 0)   return "Missing $parenDepth closing paren${if (parenDepth > 1) "s" else ""} ')'"
+        return null
+    }
+
+    // ── Groq AI autofill ─────────────────────────────────────────────────────
+
+    private fun callGroqForScriptMeta(
+        scriptCode: String,
+        onResult: (name: String, icon: String, desc: String, category: String) -> Unit
+    ) {
+        val apiKey = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(PREF_GROQ_API_KEY, "") ?: ""
+        if (apiKey.isBlank()) {
+            Toast.makeText(this, "⚠️ Add a Groq API key in the AI tab to use AI Fill", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "🤖 AI is reading your script…", Toast.LENGTH_SHORT).show()
+
+        val sys = "You are a JavaScript script labeler. Output ONLY a raw single-line JSON with these 4 keys: " +
+                  "\"name\" (max 30 chars, friendly display name), " +
+                  "\"icon\" (single emoji matching the script purpose), " +
+                  "\"description\" (max 60 chars, one line, what it does), " +
+                  "\"category\" (one of: Display, Video, CSS, Utilities, Performance, Privacy, Productivity, Other). " +
+                  "No markdown, no code fences, no extra text."
+        val prompt = "Label this JS script:\n\n${scriptCode.take(3000)}"
+
+        callGroqApi(listOf("system" to sys, "user" to prompt)) { response, _ ->
+            if (response == null) { onResult("", "⚡", "", ""); return@callGroqApi }
+            try {
+                val raw = when {
+                    response.trimStart().startsWith("{") -> response.trim()
+                    else -> {
+                        val s = response.indexOf("{"); val e = response.lastIndexOf("}") + 1
+                        if (s >= 0 && e > s) response.substring(s, e) else response.trim()
+                    }
+                }
+                val o = org.json.JSONObject(raw)
+                onResult(
+                    o.optString("name", ""),
+                    o.optString("icon", "⚡"),
+                    o.optString("description", ""),
+                    o.optString("category", "")
+                )
+            } catch (_: Exception) { onResult("", "⚡", "", "") }
+        }
+    }
+
+    // ── Import / Export ───────────────────────────────────────────────────────
+
+    private fun exportCustomScripts() {
+        if (customScriptsList.isEmpty()) {
+            Toast.makeText(this, "No scripts to export", Toast.LENGTH_SHORT).show(); return
+        }
+        val arr = org.json.JSONArray()
+        customScriptsList.forEach { cs ->
+            arr.put(org.json.JSONObject()
+                .put("id", cs.id).put("name", cs.name).put("icon", cs.icon)
+                .put("script", cs.script).put("enabled", cs.enabled)
+                .put("category", cs.category).put("runTiming", cs.runTiming)
+                .put("domains", cs.domains))
+        }
+        val json = arr.toString(2)
+        try {
+            val f = File(cacheDir, "custom_scripts_export.json")
+            f.writeText(json)
+            val uri = androidx.core.content.FileProvider.getUriForFile(
+                this, "${packageName}.fileprovider", f)
+            startActivity(Intent.createChooser(
+                Intent(Intent.ACTION_SEND).apply {
+                    type = "application/json"
+                    putExtra(Intent.EXTRA_STREAM, uri)
+                    putExtra(Intent.EXTRA_SUBJECT, "Custom Scripts Export")
+                    addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
+                }, "Export ${customScriptsList.size} scripts"))
+        } catch (_: Exception) {
+            val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+            cm.setPrimaryClip(android.content.ClipData.newPlainText("custom_scripts", json))
+            Toast.makeText(this, "📋 JSON copied to clipboard (${customScriptsList.size} scripts)", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun importCustomScripts() {
+        val dp = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+        val C_BG   = Color.parseColor("#1A1836")
+        val C_TEXT = Color.parseColor("#EDE9FF")
+        val C_SUB  = Color.parseColor("#9892C8")
+
+        val root = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setBackgroundColor(C_BG); setPadding(16.dp(), 16.dp(), 16.dp(), 8.dp())
+        }
+        root.addView(TextView(this).apply {
+            text = "📥  Import Scripts"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            setTextColor(C_TEXT); setPadding(0, 0, 0, 4.dp())
+        })
+        root.addView(TextView(this).apply {
+            text = "Paste JSON exported from this app.\nScripts with duplicate IDs are skipped.\nImported scripts start disabled."
+            textSize = 11f; setTextColor(C_SUB); setPadding(0, 0, 0, 10.dp())
+        })
+        val pasteField = EditText(this).apply {
+            hint = "[{\"id\":\"cs_…\",\"name\":\"…\", …}]"
+            textSize = 11f; setTextColor(C_TEXT); setHintTextColor(C_SUB)
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0F0D2B")); cornerRadius = 10.dp().toFloat()
+                setStroke(1, Color.argb(80, 168, 156, 248))
+            }
+            setPadding(10.dp(), 8.dp(), 10.dp(), 8.dp())
+            minLines = 6; isSingleLine = false
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
+            setHorizontallyScrolling(false)
+        }
+        root.addView(pasteField)
+
+        AlertDialog.Builder(this).setView(root)
+            .setPositiveButton("Import") { _, _ ->
+                val raw = pasteField.text.toString().trim()
+                if (raw.isBlank()) { Toast.makeText(this, "Nothing to import", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                try {
+                    val arr = org.json.JSONArray(raw)
+                    var imported = 0; var skipped = 0
+                    val existingIds = customScriptsList.map { it.id }.toSet()
+                    for (i in 0 until arr.length()) {
+                        val o  = arr.getJSONObject(i)
+                        val id = o.optString("id").ifBlank { "cs_${System.currentTimeMillis()}_$i" }
+                        if (existingIds.contains(id)) { skipped++; continue }
+                        customScriptsList.add(CustomScript(
+                            id        = id,
+                            name      = o.optString("name", "Imported Script"),
+                            icon      = o.optString("icon", "⚡"),
+                            script    = o.optString("script", ""),
+                            enabled   = false,
+                            category  = o.optString("category", ""),
+                            runTiming = o.optString("runTiming", "page_end"),
+                            domains   = o.optString("domains", "")
+                        ))
+                        imported++
+                    }
+                    persistCustomScripts()
+                    Toast.makeText(this,
+                        "✓ Imported $imported script${if (imported != 1) "s" else ""}${if (skipped > 0) " ($skipped skipped)" else ""}",
+                        Toast.LENGTH_LONG).show()
+                    binding.root.post { refreshPanelContent() }
+                } catch (e: Exception) {
+                    Toast.makeText(this, "⚠ Invalid JSON: ${e.message?.take(80)}", Toast.LENGTH_LONG).show()
+                }
+            }
+            .setNegativeButton("Cancel", null).show()
     }
 }
