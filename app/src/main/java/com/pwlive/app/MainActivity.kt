@@ -3493,7 +3493,6 @@ class MainActivity : AppCompatActivity() {
                         } else {
                             val lines = segment.lines()
                             val lang = if (lines.firstOrNull()?.all { it.isLetter()||it=='-' } == true) lines.first() else ""
-                            val isAiFeat = lang == "ai-feature"
                             val code = (if (lang.isNotEmpty()) lines.drop(1) else lines).joinToString("\n").trim()
                             if (code.isBlank()) return@forEachIndexed
 
@@ -3507,7 +3506,7 @@ class MainActivity : AppCompatActivity() {
                                 setPadding(10.dp(),6.dp(),10.dp(),6.dp()); setBackgroundColor(Color.parseColor("#161B22"))
                             }
                             codeHeader.addView(TextView(this).apply {
-                                text = if (isAiFeat) "🤖 ai-feature" else if (lang.isNotEmpty()) "◈ $lang" else "◈ code"
+                                text = if (lang.isNotEmpty()) "◈ $lang" else "◈ code"
                                 textSize = 10f; setTextColor(Color.parseColor("#7EE787")); typeface = Typeface.MONOSPACE
                                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                             })
@@ -3524,7 +3523,7 @@ class MainActivity : AppCompatActivity() {
                                 }
                             })
                             // Run / Stop button (JS blocks only)
-                            if (!isAiFeat && (lang.contains("js",true)||lang.contains("javascript",true)||lang.isEmpty())) {
+                            if (lang.contains("js",true)||lang.contains("javascript",true)||lang.isEmpty()) {
                                 val codeKey = code.hashCode().toString()
                                 // Extract cleanup JS from "// To disable: ..." comment inside the script
                                 val cleanupJs: String? = Regex(
@@ -3580,12 +3579,10 @@ class MainActivity : AppCompatActivity() {
                                     })
                                 }
 
-                                // ── 🔀 Make Toggle button ─────────────────────────────────────────────
-                                // Sends this JS to AI and asks it to produce an installable ai-feature block
+                                // Make Toggle opens the Script Manager editor.
                                 val codeForToggle = code
-                                val cleanupHintForToggle = cleanupJs ?: ""
                                 codeHeader.addView(TextView(this).apply {
-                                    text = "🔀"; textSize = 13f
+                                    text = "⚡ Make Toggle"; textSize = 10.5f
                                     setTextColor(Color.parseColor("#A89CF8")); typeface = Typeface.DEFAULT_BOLD
                                     setPadding(8.dp(), 4.dp(), 8.dp(), 4.dp())
                                     background = GradientDrawable().apply {
@@ -3597,108 +3594,29 @@ class MainActivity : AppCompatActivity() {
                                         LinearLayout.LayoutParams.WRAP_CONTENT,
                                         LinearLayout.LayoutParams.WRAP_CONTENT
                                     ).apply { leftMargin = 4.dp() }
-                                    val selfBtn = this
                                     setOnClickListener {
-                                        val apiKey = prefs.getString(PREF_GROQ_API_KEY, "") ?: ""
-                                        if (apiKey.isBlank()) {
-                                            Toast.makeText(this@MainActivity, "⚠️ Add Groq API key in AI tab first", Toast.LENGTH_SHORT).show()
-                                            return@setOnClickListener
-                                        }
-                                        selfBtn.text = "⏳"; selfBtn.isClickable = false
-                                        Toast.makeText(this@MainActivity, "🤖 Converting to toggle…", Toast.LENGTH_SHORT).show()
-
-                                        // ── RELIABILITY FIX ────────────────────────────────────────────────
-                                        // We build the ai-feature JSON ourselves in Kotlin.
-                                        // enableJs = ORIGINAL CODE stored via JSONObject.put() — perfectly
-                                        // escaped, never touched by AI, byte-for-byte identical to Run.
-                                        // AI's only job: write id / name / icon / description / disableJs.
-                                        val toggleSys = "You are a JavaScript cleanup analyzer. Output ONLY a raw single-line JSON object — no markdown, no code fences, no explanation at all. Required keys: id (snake_case unique), name (max 30 chars), icon (1 emoji), description (max 60 chars), disableJs (single-line JS string, inner double-quotes escaped as \\\\\"). The disableJs must fully stop the given script: remove every DOM element it created, cancel every requestAnimationFrame, clear every setInterval/setTimeout, restore all original styles to empty string."
-
-                                        val togglePrompt = buildString {
-                                            appendLine("Output ONLY a raw single-line JSON with keys: id, name, icon, description, disableJs.")
-                                            appendLine("disableJs: single-line JS that fully reverses the script below.")
-                                            if (cleanupHintForToggle.isNotBlank()) {
-                                                appendLine("Cleanup hint already in the script (use this as disableJs base): $cleanupHintForToggle")
+                                        showAddEditScriptDialog(
+                                            existing = null,
+                                            prefilledScript = codeForToggle,
+                                            autoAiFill = true
+                                        ) { newScript ->
+                                            customScriptsList.add(newScript)
+                                            if (newScript.enabled) {
+                                                activeCustomScripts.add(newScript.id)
+                                                injectCustomScriptsForTiming(
+                                                    binding.webView,
+                                                    binding.webView.url ?: "",
+                                                    newScript.runTiming
+                                                )
                                             }
-                                            appendLine()
-                                            append(codeForToggle.take(2000))
-                                        }
-
-                                        val messages = listOf(
-                                            "system" to toggleSys,
-                                            "user" to togglePrompt
-                                        )
-
-                                        callGroqApi(messages) { response, error ->
-                                            selfBtn.text = "🔀"; selfBtn.isClickable = true
-                                            if (response != null) {
-                                                // Build the final ai-feature JSON in Kotlin:
-                                                // enableJs = original code (Kotlin escapes via JSONObject — 100% safe)
-                                                // disableJs = AI output (its only actual job)
-                                                val finalResponse = try {
-                                                    // Strip fences if AI ignored instructions
-                                                    val raw = when {
-                                                        response.trimStart().startsWith("{") -> response.trim()
-                                                        else -> {
-                                                            val s = response.indexOf("{")
-                                                            val e = response.lastIndexOf("}") + 1
-                                                            if (s >= 0 && e > s) response.substring(s, e) else response.trim()
-                                                        }
-                                                    }
-                                                    val aiObj = org.json.JSONObject(raw)
-                                                    // Assemble final object — enableJs comes from us, not AI
-                                                    val finalObj = org.json.JSONObject().apply {
-                                                        put("id",          aiObj.optString("id", "feat_${System.currentTimeMillis()}"))
-                                                        put("name",        aiObj.optString("name", "Custom Feature"))
-                                                        put("icon",        aiObj.optString("icon", "⚡"))
-                                                        put("description", aiObj.optString("description", "AI-generated toggle"))
-                                                        put("enableJs",    codeForToggle)   // ← ORIGINAL, not AI-rewritten
-                                                        put("disableJs",   aiObj.optString("disableJs",
-                                                            cleanupHintForToggle.ifBlank { "console.log('Toggle disabled');" }))
-                                                    }
-                                                    "✅ Toggle ready — tap ⚡ Install to add it permanently:\n\n```ai-feature\n$finalObj\n```"
-                                                } catch (_: Exception) {
-                                                    // AI returned garbage JSON — build entire object ourselves
-                                                    // enableJs is still the original code, always safe
-                                                    val safeObj = org.json.JSONObject().apply {
-                                                        put("id",          "feat_${System.currentTimeMillis()}")
-                                                        put("name",        "Custom Feature")
-                                                        put("icon",        "⚡")
-                                                        put("description", "AI-generated toggle")
-                                                        put("enableJs",    codeForToggle)   // always original
-                                                        put("disableJs",   cleanupHintForToggle.ifBlank {
-                                                            "console.log('Reload page to fully reset.');"
-                                                        })
-                                                    }
-                                                    "⚠️ Built toggle from your original code (AI parse issue — disableJs may need editing):\n\n```ai-feature\n$safeObj\n```"
-                                                }
-                                                aiChatHistory.add("user" to "🔀 Make toggle for script (${codeForToggle.length} chars)")
-                                                aiChatHistory.add("assistant" to finalResponse)
-                                            } else {
-                                                Toast.makeText(this@MainActivity, "❌ Toggle failed: $error", Toast.LENGTH_LONG).show()
-                                            }
+                                            persistCustomScripts()
+                                            Toast.makeText(
+                                                this@MainActivity,
+                                                "✓ Script \"${newScript.name}\" saved!",
+                                                Toast.LENGTH_SHORT
+                                            ).show()
                                             binding.root.post { refreshPanelContent() }
                                         }
-                                    }
-                                })
-                            }
-                            // Install button (ai-feature blocks)
-                            if (isAiFeat) {
-                                codeHeader.addView(TextView(this).apply {
-                                    text = "⚡ Install"; textSize = 10.5f; setTextColor(Color.parseColor("#E3B341")); typeface = Typeface.DEFAULT_BOLD
-                                    setPadding(8.dp(),4.dp(),8.dp(),4.dp()); background = GradientDrawable().apply { setColor(Color.argb(60,227,179,65)); cornerRadius = 6.dp().toFloat(); setStroke(1,Color.argb(100,227,179,65)) }
-                                    val cRef = code
-                                    setOnClickListener {
-                                        try {
-                                            val featObj = org.json.JSONObject(cRef)
-                                            val existing = org.json.JSONArray(prefs.getString(PREF_AI_FEATURES,"[]") ?: "[]")
-                                            val newId = featObj.optString("id")
-                                            var found = false; for(k in 0 until existing.length()) if(existing.getJSONObject(k).optString("id")==newId){found=true;break}
-                                            if (!found) existing.put(featObj)
-                                            prefs.edit().putString(PREF_AI_FEATURES, existing.toString()).apply()
-                                            Toast.makeText(this@MainActivity,"✅ Feature installed!",Toast.LENGTH_SHORT).show()
-                                            binding.root.post { refreshPanelContent() }
-                                        } catch (e: Exception) { Toast.makeText(this@MainActivity,"Bad JSON: ${e.message}",Toast.LENGTH_SHORT).show() }
                                     }
                                 })
                             }
@@ -3806,7 +3724,6 @@ STRICT OUTPUT RULES — follow these exactly:
 5. Everything — ALL code — must be INSIDE a single (function() { 'use strict'; ... })(); IIFE. NEVER define functions at the top level then call them — this causes ReferenceError.
 6. NEVER reference any variable or function not defined within the same code block.
 7. Always add: // To disable: window.__pwCleanup_EFFECTNAME && window.__pwCleanup_EFFECTNAME() at the bottom.
-8. For permanent toggles: output config in a separate ```ai-feature ... ``` block: {"id":"snake_case_id","name":"Name","icon":"emoji","description":"Short desc","enableJs":"js","disableJs":"js"}.
 
 ═══════════════════════════════════════════════════
 MANDATORY QUALITY STANDARD — every effect MUST have:
@@ -5089,7 +5006,12 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
     // ── Add / Edit Script Dialog ──────────────────────────────────────────────
 
     @SuppressLint("SetTextI18n")
-    private fun showAddEditScriptDialog(existing: CustomScript?, onSave: (CustomScript) -> Unit) {
+    private fun showAddEditScriptDialog(
+        existing: CustomScript?,
+        prefilledScript: String? = null,
+        autoAiFill: Boolean = false,
+        onSave: (CustomScript) -> Unit
+    ) {
         val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
 
@@ -5174,22 +5096,36 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
                             android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE or
                             android.text.InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
                     isSingleLine = false
-                    this.minLines = minLines; maxLines = Int.MAX_VALUE
+                    this.minLines = minLines
+                    maxLines = if (minLines >= 8) Int.MAX_VALUE else minLines
+                    if (minLines >= 8) {
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT,
+                            220.dp()
+                        ).apply {
+                            leftMargin = 14.dp(); rightMargin = 14.dp(); bottomMargin = 4.dp()
+                        }
+                        setVerticalScrollBarEnabled(true)
+                        isScrollbarFadingEnabled = false
+                        overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
+                    }
                     setHorizontallyScrolling(false)
                     gravity = Gravity.TOP or Gravity.START
                     typeface = Typeface.MONOSPACE
                     textSize = 11.5f
                 }
-                layoutParams = LinearLayout.LayoutParams(
-                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { leftMargin = 14.dp(); rightMargin = 14.dp(); bottomMargin = 4.dp() }
+                if (layoutParams == null) {
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                    ).apply { leftMargin = 14.dp(); rightMargin = 14.dp(); bottomMargin = 4.dp() }
+                }
             }
 
         // ── Script code (comes first so AI fill can read it) ──────────────────
         root.addView(labelRow("JavaScript Code  *"))
         val scriptField = editField(
             hint      = "// Your JavaScript here…\n// Tip: return { cleanup(){ … } } to enable auto-cleanup",
-            initVal   = existing?.script ?: "",
+            initVal   = prefilledScript ?: existing?.script ?: "",
             multiline = true, minLines = 10
         )
         root.addView(scriptField)
@@ -5375,6 +5311,9 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
             (resources.displayMetrics.widthPixels * 0.93f).toInt(),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
+        if (autoAiFill) {
+            scriptField.post { doAiFill("all") }
+        }
     }
 
     // ── JS Syntax Validator ───────────────────────────────────────────────────

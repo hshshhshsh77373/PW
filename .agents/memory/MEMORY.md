@@ -1,0 +1,1 @@
+- [Script toggle flow](script-toggle-flow.md) — JavaScript toggles should enter through Script Manager, with AI as optional metadata assistance rather than a second install system.
