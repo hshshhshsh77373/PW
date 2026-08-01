@@ -138,6 +138,7 @@ class MainActivity : AppCompatActivity() {
     private var chipBarWrapper       : LinearLayout? = null
     private var aiStickyContainer    : LinearLayout? = null   // AI chat input pinned below scroll
     private var consoleView          : LinearLayout? = null
+    private var aiWebView            : android.webkit.WebView? = null  // ChatGPT.com WebView in AI tab
 
     // ── VideoPlayer panel state ───────────────────────────────────────────────
     private var videoPlayerLocked    = false
@@ -2157,6 +2158,8 @@ class MainActivity : AppCompatActivity() {
         // Remove any sticky AI input that was pinned below the scroll on the previous build
         aiStickyContainer?.let { panelCard?.removeView(it) }
         aiStickyContainer = null
+        // Restore scroll view and remove ChatGPT WebView when switching away from AI tab
+        if (activeFilterChip != "ai") { hideAiWebView() }
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
 
@@ -3413,6 +3416,12 @@ class MainActivity : AppCompatActivity() {
         // SECTION: AI Chat — ONLY in the dedicated "AI" tab, NEVER in "All"
         // ═══════════════════════════════════════════════════════════════════════
         if (activeFilterChip == "ai") {
+            // ── ChatGPT.com opens as a full WebView in the AI tab ──────────────
+            showAiWebView()
+            return
+
+            // ▼▼▼ Legacy Groq chat UI — kept for reference, unreachable ▼▼▼
+            @Suppress("UNREACHABLE_CODE")
             container.addView(sectionLabel("🤖 GROQ AI"))
 
             val apiKey = prefs.getString(PREF_GROQ_API_KEY, "") ?: ""
@@ -4049,6 +4058,193 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     /** Called when content needs to reflect fresh state (e.g. after folder picked). */
 
+    // ── ChatGPT.com WebView — AI tab ──────────────────────────────────────────
+
+    /** JS injected into chatgpt.com to add Run / Make Toggle / Copy / Console buttons under every code block. */
+    private val PW_CHATGPT_JS = """
+(function(){
+  'use strict';
+  if(window.__pwBtnsActive)return;
+  window.__pwBtnsActive=true;
+  var s=document.createElement('style');
+  s.textContent='.pw-row{display:flex;gap:5px;padding:5px 8px;background:#1a1a2e;flex-wrap:wrap;border-top:1px solid #2d2d50;margin-top:-1px;border-radius:0 0 6px 6px}.pw-btn{border:none;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;font-family:-apple-system,sans-serif}.pw-run{background:#10a37f;color:#fff}.pw-tog{background:#6c4ae6;color:#fff}.pw-copy{background:#21262d;color:#b0b8c8;border:1px solid #30363d}.pw-cons{background:#21262d;color:#b0b8c8;border:1px solid #30363d}';
+  document.head.appendChild(s);
+  function isJS(pre){
+    var c=(pre.querySelector('code')||{}).className||'';
+    return !c||c.indexOf('javascript')>=0||c.indexOf('language-js')>=0||c.indexOf('typescript')>=0||c.indexOf('language-ts')>=0;
+  }
+  function addBtns(pre){
+    if(pre.dataset.pwOk)return;
+    pre.dataset.pwOk='1';
+    var codeEl=pre.querySelector('code');
+    var code=codeEl?codeEl.innerText:pre.innerText;
+    var row=document.createElement('div');
+    row.className='pw-row';
+    if(isJS(pre)){
+      var run=document.createElement('button');
+      run.className='pw-btn pw-run';run.textContent='▶ Run';
+      run.onclick=function(){PwBridge.runCode(code);run.textContent='⏳…';setTimeout(function(){run.textContent='▶ Run';},2800);};
+      row.appendChild(run);
+      var tog=document.createElement('button');
+      tog.className='pw-btn pw-tog';tog.textContent='⚡ Make Toggle';
+      tog.onclick=function(){PwBridge.makeToggle(code);};
+      row.appendChild(tog);
+    }
+    var copy=document.createElement('button');
+    copy.className='pw-btn pw-copy';copy.textContent='📋 Copy';
+    copy.onclick=function(){PwBridge.copyCode(code);copy.textContent='✓ Copied!';setTimeout(function(){copy.textContent='📋 Copy';},1500);};
+    row.appendChild(copy);
+    var cons=document.createElement('button');
+    cons.className='pw-btn pw-cons';cons.textContent='🖥 Console';
+    cons.onclick=function(){PwBridge.openConsole();};
+    row.appendChild(cons);
+    var p=pre.parentNode;
+    if(p)p.insertBefore(row,pre.nextSibling);
+  }
+  function scan(){document.querySelectorAll('pre:not([data-pw-ok])').forEach(addBtns);}
+  new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
+  scan();
+})();
+""".trimIndent()
+
+    /** Get-or-create the ChatGPT.com WebView (never reloads once created). */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun getOrInitAiWebView(): android.webkit.WebView {
+        aiWebView?.let { return it }
+        val wv = android.webkit.WebView(this)
+        wv.settings.apply {
+            javaScriptEnabled      = true
+            domStorageEnabled      = true
+            databaseEnabled        = true
+            allowFileAccess        = false
+            useWideViewPort        = true
+            loadWithOverviewMode   = true
+            setSupportZoom(true)
+            builtInZoomControls    = false
+            displayZoomControls    = false
+            mixedContentMode       = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString        = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
+        }
+        wv.addJavascriptInterface(PwBridge(), "PwBridge")
+        wv.webViewClient = object : android.webkit.WebViewClient() {
+            override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                view.evaluateJavascript(PW_CHATGPT_JS, null)
+            }
+            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                view.loadUrl(request.url.toString())
+                return true
+            }
+        }
+        wv.webChromeClient = android.webkit.WebChromeClient()
+        wv.loadUrl("https://chatgpt.com")
+        aiWebView = wv
+        return wv
+    }
+
+    /** Show the ChatGPT WebView — hide normal scroll area. */
+    private fun showAiWebView() {
+        val card = panelCard ?: return
+        // Remove any old sticky AI input
+        aiStickyContainer?.let { card.removeView(it) }; aiStickyContainer = null
+        // Hide scroll view
+        panelScrollView?.visibility = View.GONE
+        val wv = getOrInitAiWebView()
+        if (wv.parent != null) return   // already attached
+        // Use same height as the scroll view would occupy
+        val h = if (panelScrollHeight > 0) panelScrollHeight
+                else (resources.displayMetrics.heightPixels * 0.60f).toInt()
+        wv.layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, h)
+        // Insert right after the scroll view's position (index 2 = after header + chipbar)
+        val insertIdx = (panelScrollView?.let { card.indexOfChild(it) } ?: -1)
+            .let { if (it >= 0) it else card.childCount }
+        card.addView(wv, insertIdx)
+    }
+
+    /** Remove the ChatGPT WebView from the panel and restore the scroll area. */
+    private fun hideAiWebView() {
+        aiWebView?.let { wv ->
+            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+        }
+        panelScrollView?.visibility = View.VISIBLE
+    }
+
+    /** Sends a message into the chatgpt.com textarea and submits it. */
+    fun sendMessageToChatGpt(text: String) {
+        val wv = aiWebView ?: return
+        val escaped = text
+            .replace("\\", "\\\\")
+            .replace("`", "\\`")
+            .replace("\$", "\\\$")
+        wv.evaluateJavascript("""
+            (function(){
+                var el = document.querySelector('#prompt-textarea,textarea[data-id="root"],.ProseMirror');
+                if(!el) return;
+                if(el.tagName==='TEXTAREA'){
+                    var setter=Object.getOwnPropertyDescriptor(window.HTMLTextAreaElement.prototype,'value').set;
+                    setter.call(el,'${escaped.replace("'", "\\'")}');
+                    el.dispatchEvent(new Event('input',{bubbles:true}));
+                } else {
+                    el.innerHTML='${escaped.replace("'", "\\'")}';
+                    el.dispatchEvent(new InputEvent('input',{bubbles:true}));
+                }
+                el.focus();
+                setTimeout(function(){
+                    var btn=document.querySelector('[data-testid="send-button"],button[aria-label*="Send"]');
+                    if(btn&&!btn.disabled)btn.click();
+                },300);
+            })();
+        """.trimIndent(), null)
+    }
+
+    /** JavaScript interface bridging ChatGPT.com code blocks → main WebView + panel actions. */
+    inner class PwBridge {
+        @android.webkit.JavascriptInterface
+        fun runCode(code: String) {
+            runOnUiThread {
+                aiPendingRunLogs.clear()
+                val runJs = "(function(){try{\n$code\n}catch(__e){try{AndroidConsole.log('error',__e.toString());}catch(_){}}})();"
+                binding.webView.evaluateJavascript(runJs, null)
+                binding.root.postDelayed({
+                    showJsRunDialog(code, aiPendingRunLogs.toList())
+                }, 900)
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun makeToggle(code: String) {
+            runOnUiThread {
+                showAddEditScriptDialog(
+                    existing        = null,
+                    prefilledScript = code,
+                    autoAiFill      = true
+                ) { newScript ->
+                    customScriptsList.add(newScript)
+                    if (newScript.enabled) {
+                        activeCustomScripts.add(newScript.id)
+                        injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", newScript.runTiming)
+                    }
+                    persistCustomScripts()
+                    Toast.makeText(this@MainActivity, "✓ Toggle \"${newScript.name}\" saved!", Toast.LENGTH_SHORT).show()
+                    binding.root.post { refreshPanelContent() }
+                }
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun copyCode(code: String) {
+            runOnUiThread {
+                val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("code", code))
+                Toast.makeText(this@MainActivity, "📋 Copied!", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun openConsole() {
+            runOnUiThread { openConsoleMode() }
+        }
+    }
+
     // ── AI Provider Router — Groq primary, OpenRouter automatic fallback ──────
     private fun callAiApi(messages: List<Pair<String,String>>, onResult: (String?,String?) -> Unit) {
         lifecycleScope.launch(Dispatchers.IO) {
@@ -4252,9 +4448,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 val hadErrors = logs.any { it.startsWith("[error]") || it.startsWith("error:",true) }
                 val msg = if (hadErrors) "I ran this JS and got errors:\n\n```javascript\n$code\n```\n\nErrors:\n$logText\n\nPlease fix it."
                           else           "I ran this JS and got this output:\n\n```javascript\n$code\n```\n\nOutput:\n$logText\n\nPlease review and improve if needed."
-                aiChatHistory.add("user" to msg)
                 activeFilterChip = "ai"
-                binding.root.post { refreshPanelContent() }
+                binding.root.post {
+                    refreshPanelContent()                  // opens ChatGPT WebView
+                    binding.root.postDelayed({ sendMessageToChatGpt(msg) }, 600)
+                }
             }
         })
         root.addView(actionRow)
