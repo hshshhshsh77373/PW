@@ -168,6 +168,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_AD_BLOCK               = "ad_block_enabled"
         const val PREF_LOCK_ZOOM              = "lock_zoom_enabled"
         const val PREF_GROQ_API_KEY           = "groq_api_key"
+        const val PREF_OPENROUTER_API_KEY     = "openrouter_api_key"
         const val PREF_AI_FEATURES            = "ai_permanent_features"
         const val PREF_AI_FEAT_ACTIVE         = "ai_feat_active"
         const val PREF_CHAT_TIMESTAMP         = "ai_chat_first_msg_ts"  // 24h auto-clear
@@ -3415,8 +3416,9 @@ class MainActivity : AppCompatActivity() {
             container.addView(sectionLabel("🤖 GROQ AI"))
 
             val apiKey = prefs.getString(PREF_GROQ_API_KEY, "") ?: ""
+            val orKey  = prefs.getString(PREF_OPENROUTER_API_KEY, "") ?: ""
 
-            if (apiKey.isBlank()) {
+            if (apiKey.isBlank() && orKey.isBlank()) {
                 // ── API Key Setup Card ─────────────────────────────────────────
                 val setupCard = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
@@ -3465,7 +3467,7 @@ class MainActivity : AppCompatActivity() {
                 }
                 setupCard.addView(keyInput)
                 setupCard.addView(TextView(this).apply {
-                    text = "💾  Save API Key"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                    text = "💾  Save Groq Key"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, 11.dp(), 0, 11.dp())
                     layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dp() }
                     background = GradientDrawable().apply { setColor(cAccent); cornerRadius = 10.dp().toFloat() }
@@ -3473,8 +3475,46 @@ class MainActivity : AppCompatActivity() {
                         val key = keyInput.text.toString().trim()
                         if (key.length < 20) { Toast.makeText(this@MainActivity, "API key looks too short", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
                         prefs.edit().putString(PREF_GROQ_API_KEY, key).apply()
-                        Toast.makeText(this@MainActivity, "✅ API key saved!", Toast.LENGTH_SHORT).show()
+                        Toast.makeText(this@MainActivity, "✅ Groq key saved!", Toast.LENGTH_SHORT).show()
                         binding.root.post { refreshPanelContent() }
+                    }
+                })
+                // ── Optional OpenRouter fallback key ──────────────────────────
+                setupCard.addView(View(this).apply {
+                    setBackgroundColor(Color.argb(40, 168, 156, 248))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1).apply { topMargin = 16.dp(); bottomMargin = 12.dp() }
+                })
+                setupCard.addView(TextView(this).apply {
+                    text = "🔀 OpenRouter Fallback (optional)"; textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(cSub)
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 4.dp() }
+                })
+                setupCard.addView(TextView(this).apply {
+                    text = "Automatically used when Groq hits rate limits. Get a free key at openrouter.ai"
+                    textSize = 10.5f; setTextColor(Color.argb(160, 200, 200, 220))
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 8.dp() }
+                })
+                val orKeyInput = EditText(this).apply {
+                    hint = "Paste your OpenRouter key (sk-or-v1-…)"; textSize = 12f; setTextColor(cText); setHintTextColor(cSub)
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                    background = GradientDrawable().apply { setColor(Color.parseColor("#0D1B12")); cornerRadius = 10.dp().toFloat(); setStroke(1, Color.argb(80, 100, 220, 130)) }
+                    setPadding(12.dp(), 11.dp(), 12.dp(), 11.dp())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                    // Pre-fill if already saved
+                    setText(prefs.getString(PREF_OPENROUTER_API_KEY, "") ?: "")
+                }
+                setupCard.addView(orKeyInput)
+                setupCard.addView(TextView(this).apply {
+                    text = "💾  Save OpenRouter Key"; textSize = 13f; typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.WHITE); gravity = Gravity.CENTER; setPadding(0, 11.dp(), 0, 11.dp())
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 8.dp() }
+                    background = GradientDrawable().apply { setColor(Color.parseColor("#1A7A3A")); cornerRadius = 10.dp().toFloat() }
+                    setOnClickListener {
+                        val key = orKeyInput.text.toString().trim()
+                        if (key.isNotBlank() && key.length < 20) { Toast.makeText(this@MainActivity, "Key looks too short", Toast.LENGTH_SHORT).show(); return@setOnClickListener }
+                        prefs.edit().putString(PREF_OPENROUTER_API_KEY, key).apply()
+                        if (key.isBlank()) Toast.makeText(this@MainActivity, "OpenRouter key cleared", Toast.LENGTH_SHORT).show()
+                        else { Toast.makeText(this@MainActivity, "✅ OpenRouter key saved!", Toast.LENGTH_SHORT).show(); binding.root.post { refreshPanelContent() } }
                     }
                 })
                 container.addView(setupCard)
@@ -3897,7 +3937,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     loadingRow.visibility = View.VISIBLE; sendBtn.isEnabled = false
                     val messages = mutableListOf("system" to systemPrompt)
                     messages.addAll(if (aiChatHistory.size > 12) aiChatHistory.takeLast(12) else aiChatHistory.toList())
-                    callGroqApi(messages) { response, error ->
+                    callAiApi(messages) { response, error ->
                         loadingRow.visibility = View.GONE; sendBtn.isEnabled = true
                         aiChatHistory.add("assistant" to (response ?: "❌ Error: $error"))
                         binding.root.post { refreshPanelContent() }
@@ -3916,9 +3956,59 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     setOnClickListener { aiChatHistory.clear(); aiPendingRunLogs.clear(); binding.root.post { refreshPanelContent() } }
                 })
                 footerRow.addView(TextView(this).apply {
-                    text = "🔑 Change Key"; textSize = 11.5f; setTextColor(cSub); typeface = Typeface.DEFAULT_BOLD
+                    text = "🔑 Groq Key"; textSize = 11.5f; setTextColor(cSub); typeface = Typeface.DEFAULT_BOLD
                     setPadding(8.dp(),6.dp(),8.dp(),6.dp()); background = GradientDrawable().apply { setColor(Color.argb(30,168,156,248)); cornerRadius = 8.dp().toFloat() }
+                    layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { rightMargin = 6.dp() }
                     setOnClickListener { prefs.edit().remove(PREF_GROQ_API_KEY).apply(); aiChatHistory.clear(); binding.root.post { refreshPanelContent() } }
+                })
+                val savedOrKey = prefs.getString(PREF_OPENROUTER_API_KEY, "") ?: ""
+                footerRow.addView(TextView(this).apply {
+                    text = if (savedOrKey.isNotBlank()) "🔀 OR ✓" else "🔀 OR Key"
+                    textSize = 11.5f
+                    setTextColor(if (savedOrKey.isNotBlank()) Color.parseColor("#3FB950") else cSub)
+                    typeface = Typeface.DEFAULT_BOLD
+                    setPadding(8.dp(),6.dp(),8.dp(),6.dp())
+                    background = GradientDrawable().apply {
+                        setColor(if (savedOrKey.isNotBlank()) Color.argb(30,63,185,80) else Color.argb(30,100,180,100))
+                        cornerRadius = 8.dp().toFloat()
+                    }
+                    setOnClickListener {
+                        val dlgLayout = LinearLayout(this@MainActivity).apply {
+                            orientation = LinearLayout.VERTICAL
+                            setPadding(20.dp(), 16.dp(), 20.dp(), 8.dp())
+                        }
+                        dlgLayout.addView(TextView(this@MainActivity).apply {
+                            text = "🔀 OpenRouter Fallback Key"; textSize = 14f; typeface = Typeface.DEFAULT_BOLD
+                            setTextColor(Color.WHITE)
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 6.dp() }
+                        })
+                        dlgLayout.addView(TextView(this@MainActivity).apply {
+                            text = "Used automatically when Groq hits rate limits (429).\nGet a free key at openrouter.ai"
+                            textSize = 11f; setTextColor(Color.LTGRAY)
+                            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT).apply { bottomMargin = 12.dp() }
+                        })
+                        val inp = EditText(this@MainActivity).apply {
+                            hint = "sk-or-v1-…"; textSize = 12f; setTextColor(Color.WHITE); setHintTextColor(Color.GRAY)
+                            inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                            setText(savedOrKey)
+                            setPadding(10.dp(), 10.dp(), 10.dp(), 10.dp())
+                        }
+                        dlgLayout.addView(inp)
+                        val dlg = android.app.AlertDialog.Builder(this@MainActivity)
+                            .setView(dlgLayout)
+                            .setPositiveButton("Save") { _, _ ->
+                                val k = inp.text.toString().trim()
+                                if (k.isNotBlank() && k.length < 20) { Toast.makeText(this@MainActivity, "Key looks too short", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
+                                prefs.edit().putString(PREF_OPENROUTER_API_KEY, k).apply()
+                                val msg = if (k.isBlank()) "OpenRouter key cleared" else "✅ OpenRouter key saved!"
+                                Toast.makeText(this@MainActivity, msg, Toast.LENGTH_SHORT).show()
+                                binding.root.post { refreshPanelContent() }
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .create()
+                        dlg.window?.setBackgroundDrawable(GradientDrawable().apply { setColor(Color.parseColor("#1C1C2E")); cornerRadius = 16.dp().toFloat() })
+                        dlg.show()
+                    }
                 })
 
                 // ── Sticky bottom: input + footer always visible below the scroll ──
@@ -3958,33 +4048,109 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     /** Called when content needs to reflect fresh state (e.g. after folder picked). */
-    // ── Groq AI: HTTP call ────────────────────────────────────────────────────
-    private fun callGroqApi(messages: List<Pair<String,String>>, onResult: (String?,String?) -> Unit) {
+
+    // ── AI Provider Router — Groq primary, OpenRouter automatic fallback ──────
+    private fun callAiApi(messages: List<Pair<String,String>>, onResult: (String?,String?) -> Unit) {
         lifecycleScope.launch(Dispatchers.IO) {
-            try {
-                val apiKey = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(PREF_GROQ_API_KEY,"") ?: ""
-                val url = java.net.URL("https://api.groq.com/openai/v1/chat/completions")
-                val conn = url.openConnection() as java.net.HttpURLConnection
-                conn.requestMethod = "POST"
-                conn.setRequestProperty("Content-Type","application/json")
-                conn.setRequestProperty("Authorization","Bearer $apiKey")
-                conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
-                val msgsArr = org.json.JSONArray()
-                messages.forEach { (role,content) -> msgsArr.put(org.json.JSONObject().put("role",role).put("content",content)) }
-                val body = org.json.JSONObject().put("model","llama-3.3-70b-versatile").put("messages",msgsArr).put("max_tokens",4096).put("temperature",0.7).toString()
-                conn.outputStream.use { it.write(body.toByteArray()) }
-                val code = conn.responseCode
-                val resp = if (code==200) conn.inputStream.bufferedReader().readText() else conn.errorStream?.bufferedReader()?.readText() ?: "HTTP $code"
-                if (code==200) {
-                    val content = org.json.JSONObject(resp).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content")
+            val p = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            val groqKey = p.getString(PREF_GROQ_API_KEY, "") ?: ""
+            val orKey   = p.getString(PREF_OPENROUTER_API_KEY, "") ?: ""
+
+            // 1. Try Groq first
+            if (groqKey.isNotBlank()) {
+                val (content, err) = callGroqDirect(groqKey, messages)
+                if (content != null) {
+                    android.util.Log.d("AI_ROUTER", "✅ Groq responded OK")
+                    withContext(Dispatchers.Main) { onResult(content, null) }
+                    return@launch
+                }
+                val isRecoverable = err != null && (err.contains("429") || err.contains("503") ||
+                    err.contains("502") || err.contains("500") ||
+                    err.contains("timeout", ignoreCase = true) ||
+                    err.contains("connect", ignoreCase = true) ||
+                    err.contains("network", ignoreCase = true))
+                android.util.Log.w("AI_ROUTER", "⚠️ Groq failed (recoverable=$isRecoverable): $err")
+                if (!isRecoverable) {
+                    withContext(Dispatchers.Main) { onResult(null, err) }
+                    return@launch
+                }
+                // Recoverable — fall through to OpenRouter
+            }
+
+            // 2. Try OpenRouter fallback
+            if (orKey.isNotBlank()) {
+                android.util.Log.i("AI_ROUTER", "🔀 Switching to OpenRouter fallback")
+                val (content, err) = callOpenRouterDirect(orKey, messages)
+                if (content != null) {
+                    android.util.Log.d("AI_ROUTER", "✅ OpenRouter fallback responded OK")
                     withContext(Dispatchers.Main) { onResult(content, null) }
                 } else {
-                    withContext(Dispatchers.Main) { onResult(null,"API error $code: ${resp.take(200)}") }
+                    android.util.Log.e("AI_ROUTER", "❌ OpenRouter also failed: $err")
+                    withContext(Dispatchers.Main) { onResult(null, err) }
                 }
-            } catch (e: Exception) {
-                withContext(Dispatchers.Main) { onResult(null, e.message ?: "Network error") }
+                return@launch
             }
+
+            // 3. No working provider
+            val msg = when {
+                groqKey.isBlank() && orKey.isBlank() -> "No API key set. Add a Groq or OpenRouter key in the AI tab."
+                orKey.isBlank() -> "❌ Rate limit reached. Tap 🔀 OR Key in the footer to add an OpenRouter fallback key."
+                else -> "All AI providers failed. Check your keys and network."
+            }
+            withContext(Dispatchers.Main) { onResult(null, msg) }
         }
+    }
+
+    /** Raw Groq HTTP call — returns (responseText, errorMessage). */
+    private fun callGroqDirect(apiKey: String, messages: List<Pair<String,String>>): Pair<String?,String?> {
+        return try {
+            val url  = java.net.URL("https://api.groq.com/openai/v1/chat/completions")
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $apiKey")
+            conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
+            val arr = org.json.JSONArray()
+            messages.forEach { (r,c) -> arr.put(org.json.JSONObject().put("role",r).put("content",c)) }
+            val body = org.json.JSONObject()
+                .put("model", "llama-3.3-70b-versatile")
+                .put("messages", arr).put("max_tokens", 4096).put("temperature", 0.7).toString()
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val resp = if (code == 200) conn.inputStream.bufferedReader().readText()
+                       else conn.errorStream?.bufferedReader()?.readText() ?: "HTTP $code"
+            if (code == 200)
+                Pair(org.json.JSONObject(resp).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content"), null)
+            else
+                Pair(null, "API error $code: ${resp.take(300)}")
+        } catch (e: Exception) { Pair(null, e.message ?: "Network error") }
+    }
+
+    /** Raw OpenRouter HTTP call — returns (responseText, errorMessage). */
+    private fun callOpenRouterDirect(apiKey: String, messages: List<Pair<String,String>>): Pair<String?,String?> {
+        return try {
+            val url  = java.net.URL("https://openrouter.ai/api/v1/chat/completions")
+            val conn = url.openConnection() as java.net.HttpURLConnection
+            conn.requestMethod = "POST"
+            conn.setRequestProperty("Content-Type", "application/json")
+            conn.setRequestProperty("Authorization", "Bearer $apiKey")
+            conn.setRequestProperty("HTTP-Referer", "https://pw.live")
+            conn.setRequestProperty("X-Title", "PW Browser")
+            conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
+            val arr = org.json.JSONArray()
+            messages.forEach { (r,c) -> arr.put(org.json.JSONObject().put("role",r).put("content",c)) }
+            val body = org.json.JSONObject()
+                .put("model", "openai/gpt-4o-mini")   // fast + cheap fallback model
+                .put("messages", arr).put("max_tokens", 4096).put("temperature", 0.7).toString()
+            conn.outputStream.use { it.write(body.toByteArray()) }
+            val code = conn.responseCode
+            val resp = if (code == 200) conn.inputStream.bufferedReader().readText()
+                       else conn.errorStream?.bufferedReader()?.readText() ?: "HTTP $code"
+            if (code == 200)
+                Pair(org.json.JSONObject(resp).getJSONArray("choices").getJSONObject(0).getJSONObject("message").getString("content"), null)
+            else
+                Pair(null, "OpenRouter error $code: ${resp.take(300)}")
+        } catch (e: Exception) { Pair(null, e.message ?: "OpenRouter network error") }
     }
 
     // ── Groq AI: JS run output dialog ────────────────────────────────────────
@@ -5401,9 +5567,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         scriptCode: String,
         onResult: (name: String, icon: String, desc: String, category: String) -> Unit
     ) {
-        val apiKey = getSharedPreferences(PREFS_NAME, MODE_PRIVATE).getString(PREF_GROQ_API_KEY, "") ?: ""
-        if (apiKey.isBlank()) {
-            Toast.makeText(this, "⚠️ Add a Groq API key in the AI tab to use AI Fill", Toast.LENGTH_SHORT).show()
+        val p2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val hasKey = (p2.getString(PREF_GROQ_API_KEY, "") ?: "").isNotBlank() ||
+                     (p2.getString(PREF_OPENROUTER_API_KEY, "") ?: "").isNotBlank()
+        if (!hasKey) {
+            Toast.makeText(this, "⚠️ Add a Groq or OpenRouter key in the AI tab to use AI Fill", Toast.LENGTH_SHORT).show()
             return
         }
         Toast.makeText(this, "🤖 AI is reading your script…", Toast.LENGTH_SHORT).show()
@@ -5416,8 +5584,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                   "No markdown, no code fences, no extra text."
         val prompt = "Label this JS script:\n\n${scriptCode.take(3000)}"
 
-        callGroqApi(listOf("system" to sys, "user" to prompt)) { response, _ ->
-            if (response == null) { onResult("", "⚡", "", ""); return@callGroqApi }
+        callAiApi(listOf("system" to sys, "user" to prompt)) { response, _ ->
+            if (response == null) { onResult("", "⚡", "", ""); return@callAiApi }
             try {
                 val raw = when {
                     response.trimStart().startsWith("{") -> response.trim()
