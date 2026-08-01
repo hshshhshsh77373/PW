@@ -3567,8 +3567,13 @@ class MainActivity : AppCompatActivity() {
                                         setOnClickListener {
                                             text = "⏳ Running…"; isClickable = false
                                             aiPendingRunLogs.clear()
-                                            binding.webView.evaluateJavascript(
-                                                "(function(){try{var __r=eval(${org.json.JSONObject.quote(cRef)});if(__r!==undefined)AndroidConsole.log('log',String(__r));}catch(e){AndroidConsole.log('error',e.toString());}})();", null)
+                                            // Inline the code directly — do NOT wrap in eval().
+                                            // eval() is blocked by Content Security Policy on most
+                                            // real-world sites (script-src without 'unsafe-eval'),
+                                            // which caused every AI script to fail with a CSP error.
+                                            // evaluateJavascript() itself bypasses CSP; inner eval() does not.
+                                            val runJs = "(function(){try{\n" + cRef + "\n}catch(__e){try{AndroidConsole.log('error',__e.toString());}catch(_){}}})();"
+                                            binding.webView.evaluateJavascript(runJs, null)
                                             binding.root.postDelayed({
                                                 // Mark script as active; store cleanup code (or "" if none found)
                                                 activeScripts[codeKey] = cleanupJs ?: ""
