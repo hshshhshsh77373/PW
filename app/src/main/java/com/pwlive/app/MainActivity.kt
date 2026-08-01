@@ -137,7 +137,7 @@ class MainActivity : AppCompatActivity() {
     private var isConsoleMode        = false
     private var chipBarWrapper       : LinearLayout? = null
     private var aiStickyContainer    : LinearLayout? = null   // AI chat input pinned below scroll
-    private var consoleView          : LinearLayout? = null
+    // consoleView removed — panel is never swapped during console mode
     private var aiWebView            : android.webkit.WebView? = null  // ChatGPT.com WebView in AI tab
 
     // ── VideoPlayer panel state ───────────────────────────────────────────────
@@ -1634,14 +1634,8 @@ class MainActivity : AppCompatActivity() {
                         v.visibility = View.GONE
                         panelCard?.visibility = View.VISIBLE
                         panelResizeHandle?.visibility = View.VISIBLE
-                        if (isConsoleMode) {
-                            // Console mode — keep scroll/chips hidden, show the indicator
-                            chipBarWrapper?.visibility = View.GONE
-                            panelScrollView?.visibility = View.GONE
-                        } else {
-                            panelScrollView?.visibility = View.VISIBLE
-                            refreshPanelContent()
-                        }
+                        panelScrollView?.visibility = View.VISIBLE
+                        refreshPanelContent()
                     }
                 }
             }
@@ -4537,9 +4531,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
         }
 
-        // Refresh the panel content only when the panel is open and NOT in
-        // console mode (in console mode the panel just shows the indicator row).
-        if (floatingPanel?.isShown == true && !isConsoleMode) {
+        if (floatingPanel?.isShown == true) {
             refreshPanelContent()
         }
     }
@@ -4560,72 +4552,24 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     // ── JS Console mode ───────────────────────────────────────────────────────
 
-    @SuppressLint("ClickableViewAccessibility")
     private fun openConsoleMode() {
         isConsoleMode = true
-
-        // Show the JS overlay panel (pw_console.js must already be injected)
-        binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.show()", null)
-
-        // Swap panel content to a minimal "Console active" indicator
-        chipBarWrapper?.visibility = View.GONE
-        panelScrollView?.visibility = View.GONE
-
-        consoleView?.let { panelCard?.removeView(it) }
-
-        val dp = resources.displayMetrics.density
-        fun Int.dp() = (this * dp + 0.5f).toInt()
-
-        val indicator = LinearLayout(this).apply {
-            orientation = LinearLayout.VERTICAL
-            layoutParams = LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT)
-            setBackgroundColor(Color.parseColor("#0D1117"))
-            setPadding(14.dp(), 14.dp(), 14.dp(), 14.dp())
-            gravity = Gravity.CENTER_HORIZONTAL
+        // Re-inject pw_console.js: if already loaded the guard at the top calls show() and returns.
+        // If not yet loaded it initialises fully; the second evaluateJavascript then calls show().
+        // Settings panel is intentionally left untouched — it stays exactly as it is.
+        val js = loadAsset("pw_console.js")
+        if (js != null) {
+            binding.webView.evaluateJavascript(js, null)
         }
-
-        indicator.addView(TextView(this).apply {
-            text = "Console active — inspect the page overlay"
-            textSize = 11f
-            setTextColor(Color.parseColor("#3FB950"))
-            typeface = Typeface.MONOSPACE
-            gravity = Gravity.CENTER
-        })
-
-        indicator.addView(TextView(this).apply {
-            text = "← Close console"
-            textSize = 10.5f
-            typeface = Typeface.DEFAULT_BOLD
-            setTextColor(Color.parseColor("#7C6FF7"))
-            gravity = Gravity.CENTER
-            setPadding(0, 10.dp(), 0, 0)
-            setOnClickListener { closeConsoleMode() }
-        })
-
-        consoleView = indicator
-
-        val resizeIdx = panelCard?.indexOfChild(panelResizeHandle) ?: -1
-        panelCard?.addView(indicator, if (resizeIdx >= 0) resizeIdx else (panelCard?.childCount ?: 0))
-        panelCard?.bringChildToFront(panelResizeHandle ?: return)
-
-        // Auto-collapse the settings panel so the JS console overlay is fully visible.
-        // The panel minimizes to the floating pill — tap it to bring settings back.
-        isMinimized = true
-        panelCard?.visibility = View.GONE
-        miniPillView?.visibility = View.VISIBLE
+        // Direct show() runs after the injection completes (WebView serialises JS calls).
+        binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.show()", null)
     }
 
     private fun closeConsoleMode() {
         if (!isConsoleMode) return   // guard against re-entrant calls from the JS bridge
         isConsoleMode = false
+        // Hide the overlay — settings panel was never touched so nothing to restore.
         binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.hide()", null)
-        panelScrollView?.visibility = View.VISIBLE
-        chipBarWrapper?.visibility = View.VISIBLE
-        consoleView?.let { panelCard?.removeView(it) }
-        consoleView = null
-        refreshPanelContent()
     }
 
     private fun friendlyFolderName(uri: Uri): String {
