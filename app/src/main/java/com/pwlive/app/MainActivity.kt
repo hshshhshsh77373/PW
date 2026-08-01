@@ -4081,7 +4081,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     if(!isBalanced(code))return false;
     if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
     if(/^\s*(body|html|#[\w-]+|\.[\w-]+)\s*\{[\s\S]*\}\s*$/i.test(code))return false;
-    if(!lang && !/(?:\b(?:const|let|var|function|class|if|for|while|try|async|await|return|new)\b|=>|[;{}]|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(])/m.test(code))return false;
+    if(!lang && !/(?:\b(?:const|let|var|function|class|if|else|for|while|do|switch|try|catch|finally|async|await|return|new|delete|typeof|instanceof|void|throw|yield|import|export|default|extends|super|this|static|of|in)\b|=>|\?\.|??|[;{}]|\b(?:document|window|console|location|navigator|fetch|alert|confirm|prompt|setTimeout|setInterval|clearTimeout|clearInterval|requestAnimationFrame|cancelAnimationFrame|addEventListener|removeEventListener|querySelector|querySelectorAll|getElementById|getElementsByClassName|createElement|appendChild|removeChild|innerHTML|innerText|textContent|classList|style|getAttribute|setAttribute|localStorage|sessionStorage|indexedDB|history|performance|MutationObserver|IntersectionObserver|ResizeObserver|Promise|Object|Array|Math|JSON|Date|Map|Set|WeakMap|WeakSet|Symbol|Proxy|Reflect|URL|URLSearchParams|FormData|Headers|Request|Response|XMLHttpRequest|WebSocket|Worker|Blob|FileReader|crypto|btoa|atob|encodeURIComponent|decodeURIComponent)\s*[.([\s])/m.test(code))return false;
     return true;
   }
   function removeRow(pre){
@@ -5463,8 +5463,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
 
         val hasJavaScriptSignal = Regex(
-            "(?s)\\b(const|let|var|function|class|if|for|while|try|async|await|return|new)\\b" +
-                "|=>|[;{}]|\\b(document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\\s*[.(]"
+            "(?s)\\b(const|let|var|function|class|if|else|for|while|do|switch|try|catch|finally|async|await|return|new|delete|typeof|instanceof|void|throw|yield|import|export|extends|super|static)\\b" +
+                "|=>|\\?\\.|\\.\\?|\\?\\?|[;{}]" +
+                "|\\b(document|window|console|location|navigator|fetch|alert|confirm|prompt" +
+                "|setTimeout|setInterval|clearTimeout|clearInterval|requestAnimationFrame|cancelAnimationFrame" +
+                "|addEventListener|removeEventListener|querySelector|querySelectorAll|getElementById|getElementsBy" +
+                "|createElement|appendChild|innerHTML|innerText|classList|style|getAttribute|setAttribute" +
+                "|localStorage|sessionStorage|indexedDB|history|performance" +
+                "|MutationObserver|IntersectionObserver|ResizeObserver" +
+                "|Promise|Object|Array|Math|JSON|Date|Map|Set|WeakMap|WeakSet|Symbol|Proxy|Reflect" +
+                "|URL|URLSearchParams|FormData|Headers|Request|Response|XMLHttpRequest|WebSocket|Worker" +
+                "|Blob|FileReader|crypto|btoa|atob|encodeURIComponent|decodeURIComponent)\\s*[.(\\[]"
         ).containsMatchIn(code)
         if (!hasJavaScriptSignal) {
             Toast.makeText(this, "⚠ No browser JavaScript was detected in this block", Toast.LENGTH_SHORT).show()
