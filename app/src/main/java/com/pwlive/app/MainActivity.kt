@@ -1215,7 +1215,7 @@ class MainActivity : AppCompatActivity() {
         })
         root.addView(header)
 
-        val scroll = ScrollView(this).apply {
+        val scroll = SafeScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(ViewGroup.LayoutParams.MATCH_PARENT, 230.dp())
         }
         scroll.addView(TextView(this).apply {
@@ -1573,7 +1573,7 @@ class MainActivity : AppCompatActivity() {
         }
         panelContentArea = contentList
 
-        val scroll = ScrollView(this).apply {
+        val scroll = SafeScrollView(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
             isVerticalScrollBarEnabled = false
             val defaultH = (dm.heightPixels * 0.55f).toInt()
@@ -4004,7 +4004,7 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
         root.addView(header)
 
         // Log entries
-        val logScroll = ScrollView(this).apply {
+        val logScroll = SafeScrollView(this).apply {
             layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, (250 * dm.density).toInt())
             setBackgroundColor(Color.parseColor("#0D1117"))
         }
@@ -5244,7 +5244,7 @@ Be DETAILED and LENGTHY. Full physics loops, multiple element types, interactive
         }
 
         // Build dialog (wrapping root in a ScrollView)
-        val scrollWrap = ScrollView(this).apply { setBackgroundColor(C_BG); addView(root) }
+        val scrollWrap = SafeScrollView(this).apply { setBackgroundColor(C_BG); addView(root) }
         val dialog = AlertDialog.Builder(this).setView(scrollWrap).create()
         dialog.window?.setBackgroundDrawable(GradientDrawable().apply {
             setColor(C_BG); cornerRadius = 18.dp().toFloat()
