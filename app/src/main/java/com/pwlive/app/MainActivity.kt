@@ -3649,28 +3649,7 @@ class MainActivity : AppCompatActivity() {
                                         LinearLayout.LayoutParams.WRAP_CONTENT
                                     ).apply { leftMargin = 4.dp() }
                                     setOnClickListener {
-                                        showAddEditScriptDialog(
-                                            existing = null,
-                                            prefilledScript = codeForToggle,
-                                            autoAiFill = true
-                                        ) { newScript ->
-                                            customScriptsList.add(newScript)
-                                            if (newScript.enabled) {
-                                                activeCustomScripts.add(newScript.id)
-                                                injectCustomScriptsForTiming(
-                                                    binding.webView,
-                                                    binding.webView.url ?: "",
-                                                    newScript.runTiming
-                                                )
-                                            }
-                                            persistCustomScripts()
-                                            Toast.makeText(
-                                                this@MainActivity,
-                                                "✓ Script \"${newScript.name}\" saved!",
-                                                Toast.LENGTH_SHORT
-                                            ).show()
-                                            binding.root.post { refreshPanelContent() }
-                                        }
+                                         openDetectedScriptEditor(codeForToggle)
                                     }
                                 })
                             }
@@ -4069,30 +4048,79 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
   var s=document.createElement('style');
   s.textContent='.pw-row{display:flex;gap:5px;padding:5px 8px;background:#1a1a2e;flex-wrap:wrap;border-top:1px solid #2d2d50;margin-top:-1px;border-radius:0 0 6px 6px}.pw-btn{border:none;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;font-family:-apple-system,sans-serif}.pw-run{background:#10a37f;color:#fff}.pw-tog{background:#6c4ae6;color:#fff}.pw-copy{background:#21262d;color:#b0b8c8;border:1px solid #30363d}.pw-cons{background:#21262d;color:#b0b8c8;border:1px solid #30363d}';
   document.head.appendChild(s);
-  function isJS(pre){
-    var c=(pre.querySelector('code')||{}).className||'';
-    return !c||c.indexOf('javascript')>=0||c.indexOf('language-js')>=0||c.indexOf('typescript')>=0||c.indexOf('language-ts')>=0;
+  function codeText(pre){
+    var codeEl=pre.querySelector('code');
+    return ((codeEl?codeEl.innerText:pre.innerText)||'').replace(/\r\n?/g,'\n').trim();
+  }
+  function language(pre){
+    var codeEl=pre.querySelector('code');
+    var c=((codeEl&&codeEl.className)||'')+' '+(pre.className||'');
+    var m=c.match(/(?:language|lang)-([a-z0-9+#-]+)/i);
+    return m?m[1].toLowerCase():'';
+  }
+  function isBalanced(code){
+    var stack=[],single=false,double=false,template=false,line=false,block=false;
+    for(var i=0;i<code.length;i++){
+      var c=code[i],n=code[i+1];
+      if(line){if(c==='\n')line=false;continue;}
+      if(block){if(c==='*'&&n==='/'){block=false;i++;}continue;}
+      if(single){if(c==='\\')i++;else if(c==="'")single=false;continue;}
+      if(double){if(c==='\\')i++;else if(c==='"')double=false;continue;}
+      if(template){if(c==='\\')i++;else if(c==='`')template=false;continue;}
+      if(c==='/'&&n==='/'){line=true;i++;continue;}
+      if(c==='/'&&n==='*'){block=true;i++;continue;}
+      if(c==="'"){single=true;continue;}
+      if(c==='"'){double=true;continue;}
+      if(c==='`'){template=true;continue;}
+      if(c==='('||c==='['||c==='{')stack.push(c);
+      else if(c===')'||c===']'||c==='}'){
+        var open=stack.pop();
+        if((c===')'&&open!=='(')||(c===']'&&open!=='[')||(c==='}'&&open!=='{'))return false;
+      }
+    }
+    return !single&&!double&&!template&&!line&&!block&&!stack.length;
+  }
+  function looksLikeJavaScript(pre,code){
+    var lang=language(pre);
+    if(lang && !/^(js|javascript|mjs|cjs|ecmascript)$/.test(lang))return false;
+    if(!code || code.length<8)return false;
+    if(!isBalanced(code))return false;
+    if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
+    if(/^\s*(body|html|#[\w-]+|\.[\w-]+)\s*\{[\s\S]*\}\s*$/i.test(code))return false;
+    if(!lang && !/(?:\b(?:const|let|var|function|class|if|for|while|try|async|await|return|new)\b|=>|[;{}]|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(])/m.test(code))return false;
+    return true;
+  }
+  function removeRow(pre){
+    var next=pre.nextElementSibling;
+    if(next&&next.dataset&&next.dataset.pwRow==='1')next.remove();
   }
   function addBtns(pre){
-    if(pre.dataset.pwOk)return;
+    var code=codeText(pre);
+    if(!looksLikeJavaScript(pre,code)){removeRow(pre);pre.dataset.pwOk='0';return;}
+    removeRow(pre);
     pre.dataset.pwOk='1';
-    var codeEl=pre.querySelector('code');
-    var code=codeEl?codeEl.innerText:pre.innerText;
     var row=document.createElement('div');
     row.className='pw-row';
-    if(isJS(pre)){
-      var run=document.createElement('button');
-      run.className='pw-btn pw-run';run.textContent='▶ Run';
-      run.onclick=function(){PwBridge.runCode(code);run.textContent='⏳…';setTimeout(function(){run.textContent='▶ Run';},2800);};
-      row.appendChild(run);
-      var tog=document.createElement('button');
-      tog.className='pw-btn pw-tog';tog.textContent='⚡ Make Toggle';
-      tog.onclick=function(){PwBridge.makeToggle(code);};
-      row.appendChild(tog);
-    }
+    row.dataset.pwRow='1';
+    var run=document.createElement('button');
+    run.className='pw-btn pw-run';run.textContent='▶ Run';
+    run.onclick=function(){
+      var latest=codeText(pre);
+      if(!looksLikeJavaScript(pre,latest)){run.textContent='⚠ Wait for complete JS';setTimeout(function(){run.textContent='▶ Run';},1800);return;}
+      PwBridge.runCode(latest);run.textContent='⏳…';setTimeout(function(){run.textContent='▶ Run';},2800);
+    };
+    row.appendChild(run);
+    var tog=document.createElement('button');
+    tog.className='pw-btn pw-tog';tog.textContent='⚡ Make Toggle';
+    tog.onclick=function(){
+      var latest=codeText(pre);
+      if(!looksLikeJavaScript(pre,latest)){tog.textContent='⚠ Wait for complete JS';setTimeout(function(){tog.textContent='⚡ Make Toggle';},1800);return;}
+      PwBridge.makeToggle(latest);
+    };
+    row.appendChild(tog);
     var copy=document.createElement('button');
     copy.className='pw-btn pw-copy';copy.textContent='📋 Copy';
-    copy.onclick=function(){PwBridge.copyCode(code);copy.textContent='✓ Copied!';setTimeout(function(){copy.textContent='📋 Copy';},1500);};
+    copy.onclick=function(){PwBridge.copyCode(codeText(pre));copy.textContent='✓ Copied!';setTimeout(function(){copy.textContent='📋 Copy';},1500);};
     row.appendChild(copy);
     var cons=document.createElement('button');
     cons.className='pw-btn pw-cons';cons.textContent='🖥 Console';
@@ -4101,8 +4129,24 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     var p=pre.parentNode;
     if(p)p.insertBefore(row,pre.nextSibling);
   }
-  function scan(){document.querySelectorAll('pre:not([data-pw-ok])').forEach(addBtns);}
-  new MutationObserver(scan).observe(document.body,{childList:true,subtree:true});
+  function schedule(pre){
+    if(!pre)return;
+    if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
+    pre.__pwTimer=setTimeout(function(){pre.__pwTimer=null;addBtns(pre);},800);
+  }
+  function scan(){
+    document.querySelectorAll('pre').forEach(function(pre){
+      if(pre.dataset.pwSeen!=='1'){pre.dataset.pwSeen='1';schedule(pre);}
+    });
+  }
+  new MutationObserver(function(records){
+    scan();
+    records.forEach(function(r){
+      var n=r.target;
+      var pre=n&&n.nodeType===1?n.closest('pre'):(n&&n.parentElement?n.parentElement.closest('pre'):null);
+      if(pre)schedule(pre);
+    });
+  }).observe(document.body,{childList:true,subtree:true,characterData:true});
   scan();
 })();
 """.trimIndent()
@@ -4201,11 +4245,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun runCode(code: String) {
             runOnUiThread {
+                val safeCode = normalizeDetectedJavaScript(code)
+                if (safeCode == null) return@runOnUiThread
                 aiPendingRunLogs.clear()
-                val runJs = "(function(){try{\n$code\n}catch(__e){try{AndroidConsole.log('error',__e.toString());}catch(_){}}})();"
+                val runJs = "(function(){try{\n$safeCode\n}catch(__e){try{AndroidConsole.log('error',__e.toString());}catch(_){}}})();"
                 binding.webView.evaluateJavascript(runJs, null)
                 binding.root.postDelayed({
-                    showJsRunDialog(code, aiPendingRunLogs.toList())
+                    showJsRunDialog(safeCode, aiPendingRunLogs.toList())
                 }, 900)
             }
         }
@@ -4213,20 +4259,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun makeToggle(code: String) {
             runOnUiThread {
-                showAddEditScriptDialog(
-                    existing        = null,
-                    prefilledScript = code,
-                    autoAiFill      = true
-                ) { newScript ->
-                    customScriptsList.add(newScript)
-                    if (newScript.enabled) {
-                        activeCustomScripts.add(newScript.id)
-                        injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", newScript.runTiming)
-                    }
-                    persistCustomScripts()
-                    Toast.makeText(this@MainActivity, "✓ Toggle \"${newScript.name}\" saved!", Toast.LENGTH_SHORT).show()
-                    binding.root.post { refreshPanelContent() }
-                }
+                openDetectedScriptEditor(code)
             }
         }
 
@@ -5388,6 +5421,102 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         })
     }
 
+    /**
+     * Single entry point for code detected in ChatGPT.
+     *
+     * The WebView-side detector is intentionally conservative, but it cannot
+     * parse a block while ChatGPT is still streaming it. Always validate again
+     * on the Android side before opening Script Manager so a partial or
+     * non-browser block can never become a saved toggle.
+     */
+    private fun openDetectedScriptEditor(rawCode: String) {
+        val code = normalizeDetectedJavaScript(rawCode) ?: return
+        showAddEditScriptDialog(
+            existing        = null,
+            prefilledScript = code,
+            autoAiFill      = true
+        ) { newScript ->
+            customScriptsList.add(newScript)
+            if (newScript.enabled) {
+                activeCustomScripts.add(newScript.id)
+                injectCustomScriptsForTiming(
+                    binding.webView,
+                    binding.webView.url ?: "",
+                    newScript.runTiming
+                )
+            }
+            persistCustomScripts()
+            Toast.makeText(
+                this@MainActivity,
+                "✓ Toggle \"${newScript.name}\" saved!",
+                Toast.LENGTH_SHORT
+            ).show()
+            binding.root.post { refreshPanelContent() }
+        }
+    }
+
+    /**
+     * Normalizes only harmless code-block wrappers. It deliberately does not
+     * try to guess where code starts or ends inside prose; guessing is what
+     * caused half scripts and non-console content to reach Script Manager.
+     */
+    private fun normalizeDetectedJavaScript(rawCode: String): String? {
+        var code = rawCode
+            .replace("\u200B", "")
+            .replace("\uFEFF", "")
+            .replace("\r\n", "\n")
+            .replace("\r", "\n")
+            .trim()
+
+        if (code.startsWith("```") && code.endsWith("```")) {
+            val lines = code.split('\n').toMutableList()
+            if (lines.size >= 2) {
+                lines.removeAt(0)
+                lines.removeAt(lines.lastIndex)
+                code = lines.joinToString("\n").trim()
+            }
+        }
+
+        val firstLine = code.lineSequence().firstOrNull()?.trim()?.lowercase(Locale.US)
+        if (firstLine != null && firstLine.matches(Regex("^(javascript|js|ecmascript|mjs|cjs)$"))) {
+            code = code.lineSequence().drop(1).joinToString("\n").trim()
+        }
+
+        if (code.length < 8) {
+            Toast.makeText(this, "⚠ The detected block is too short to be a script", Toast.LENGTH_SHORT).show()
+            return null
+        }
+
+        val looksNonBrowser = listOf(
+            Regex("(?im)^\\s*<(!doctype|html|head|body|style|script|div)\\b"),
+            Regex("(?im)^\\s*(SELECT|INSERT|UPDATE|DELETE|CREATE)\\b"),
+            Regex("(?im)^\\s*(#!/|echo\\s+|sudo\\s+|npm\\s+|pip\\s+|python\\s+)"),
+            Regex("(?m)^\\s*(def\\s+\\w+\\s*\\(|from\\s+\\w+\\s+import\\s+|print\\s*\\()"),
+            Regex("(?s)^\\s*(body|html|#[\\w-]+|\\.[\\w-]+)\\s*\\{.*\\}\\s*$"),
+            Regex("(?s)^\\s*\\{\\s*[\"'][\\w-]+[\"']\\s*:")
+        ).any { it.containsMatchIn(code) }
+        if (looksNonBrowser) {
+            Toast.makeText(this, "⚠ This block is not browser JavaScript", Toast.LENGTH_SHORT).show()
+            return null
+        }
+
+        val hasJavaScriptSignal = Regex(
+            "(?s)\\b(const|let|var|function|class|if|for|while|try|async|await|return|new)\\b" +
+                "|=>|[;{}]|\\b(document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\\s*[.(]"
+        ).containsMatchIn(code)
+        if (!hasJavaScriptSignal) {
+            Toast.makeText(this, "⚠ No browser JavaScript was detected in this block", Toast.LENGTH_SHORT).show()
+            return null
+        }
+
+        val syntaxErr = validateJsSyntaxBasic(code)
+        if (syntaxErr != null) {
+            Toast.makeText(this, "⚠ Script is incomplete: $syntaxErr", Toast.LENGTH_LONG).show()
+            return null
+        }
+        return code
+    }
+
     // ── Add / Edit Script Dialog ──────────────────────────────────────────────
 
     @SuppressLint("SetTextI18n")
@@ -5715,9 +5844,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      * Returns an error description or null if no obvious issues found.
      */
     private fun validateJsSyntaxBasic(code: String): String? {
-        var braceDepth    = 0
-        var bracketDepth  = 0
-        var parenDepth    = 0
+        val delimiters = ArrayDeque<Char>()
         var inSingle      = false
         var inDouble      = false
         var inTemplate    = false
@@ -5740,12 +5867,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 c == '\'' -> { inSingle   = true; i++; continue }
                 c == '"'  -> { inDouble   = true; i++; continue }
                 c == '`'  -> { inTemplate = true; i++; continue }
-                c == '{'  -> braceDepth++
-                c == '}'  -> { braceDepth--;   if (braceDepth   < 0) return "Unexpected '}' near position $i" }
-                c == '['  -> bracketDepth++
-                c == ']'  -> { bracketDepth--; if (bracketDepth < 0) return "Unexpected ']' near position $i" }
-                c == '('  -> parenDepth++
-                c == ')'  -> { parenDepth--;   if (parenDepth   < 0) return "Unexpected ')' near position $i" }
+                c == '{' || c == '[' || c == '(' -> delimiters.addLast(c)
+                c == '}', ']', ')' -> {
+                    val expected = when (c) {
+                        '}' -> '{'
+                        ']' -> '['
+                        else -> '('
+                    }
+                    if (delimiters.isEmpty() || delimiters.removeLast() != expected) {
+                        return "Mismatched '$c' near position $i"
+                    }
+                }
             }
             i++
         }
@@ -5753,9 +5885,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         if (inDouble)      return "Unclosed double-quote string"
         if (inTemplate)    return "Unclosed template literal"
         if (inBlockComment)return "Unclosed block comment (/* … */)"
-        if (braceDepth > 0)   return "Missing $braceDepth closing brace${if (braceDepth > 1) "s" else ""} '}'"
-        if (bracketDepth > 0) return "Missing $bracketDepth closing bracket${if (bracketDepth > 1) "s" else ""} ']'"
-        if (parenDepth > 0)   return "Missing $parenDepth closing paren${if (parenDepth > 1) "s" else ""} ')'"
+        if (delimiters.isNotEmpty()) {
+            val missing = when (delimiters.last()) {
+                '{' -> '}'
+                '[' -> ']'
+                else -> ')'
+            }
+            return "Missing closing '$missing'"
+        }
         return null
     }
 
