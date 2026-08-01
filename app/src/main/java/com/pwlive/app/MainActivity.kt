@@ -4076,7 +4076,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
   }
   function looksLikeJavaScript(pre,code){
     var lang=language(pre);
-    if(lang && !/^(js|javascript|mjs|cjs|ecmascript)$/.test(lang))return false;
+    if(lang && !/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|coffeescript|coffee|livescript|flow|react|vue|svelte|angular|solid|next|nuxt|astro)$/.test(lang))return false;
     if(!code || code.length<8)return false;
     if(!isBalanced(code))return false;
     if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
@@ -5443,14 +5443,20 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             return null
         }
 
+        // NOTE: do NOT use the 'm' (multiline) flag here.  With 'm', '^' matches the
+        // start of every line, which causes false-positives for JS code that contains
+        // HTML inside template literals (e.g. `panel.innerHTML = \`<div>…\``) or SQL
+        // strings.  Without 'm', '^' only matches the very start of the whole string,
+        // so only code that literally *begins* with HTML / SQL / shell is rejected.
+        val preamble = code.take(400)   // check only the opening of the block
         val looksNonBrowser = listOf(
-            Regex("(?im)^\\s*<(!doctype|html|head|body|style|script|div)\\b"),
-            Regex("(?im)^\\s*(SELECT|INSERT|UPDATE|DELETE|CREATE)\\b"),
-            Regex("(?im)^\\s*(#!/|echo\\s+|sudo\\s+|npm\\s+|pip\\s+|python\\s+)"),
-            Regex("(?m)^\\s*(def\\s+\\w+\\s*\\(|from\\s+\\w+\\s+import\\s+|print\\s*\\()"),
+            Regex("(?i)^\\s*<(!doctype|html|head|body|style|script|div)\\b"),
+            Regex("(?i)^\\s*(SELECT|INSERT|UPDATE|DELETE|CREATE)\\s"),
+            Regex("(?i)^\\s*(#!/|echo\\s+|sudo\\s+|npm\\s+|pip\\s+|python\\s+)"),
+            Regex("^\\s*(def\\s+\\w+\\s*\\(|from\\s+\\w+\\s+import\\s+)"),
             Regex("(?s)^\\s*(body|html|#[\\w-]+|\\.[\\w-]+)\\s*\\{.*\\}\\s*$"),
             Regex("(?s)^\\s*\\{\\s*[\"'][\\w-]+[\"']\\s*:")
-        ).any { it.containsMatchIn(code) }
+        ).any { it.containsMatchIn(preamble) }
         if (looksNonBrowser) {
             Toast.makeText(this, "⚠ This block is not browser JavaScript", Toast.LENGTH_SHORT).show()
             return null
