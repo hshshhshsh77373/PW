@@ -5868,7 +5868,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 c == '"'  -> { inDouble   = true; i++; continue }
                 c == '`'  -> { inTemplate = true; i++; continue }
                 c == '{' || c == '[' || c == '(' -> delimiters.addLast(c)
-                c == '}', ']', ')' -> {
+                c == '}' || c == ']' || c == ')' -> {
                     val expected = when (c) {
                         '}' -> '{'
                         ']' -> '['
