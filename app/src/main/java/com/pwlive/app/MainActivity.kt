@@ -182,6 +182,7 @@ class MainActivity : AppCompatActivity() {
         // ── ChatGPT WebView persistence ────────────────────────────────────────
         const val PREF_CHATGPT_URL            = "chatgpt_last_url"         // last visited URL
         const val PREF_CHATGPT_HISTORY        = "chatgpt_url_history"      // JSON array of URLs (back stack)
+        const val PREF_CHATGPT_DEFAULT_URL    = "chatgpt_default_url"      // user-chosen default/home URL
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -1807,7 +1808,8 @@ class MainActivity : AppCompatActivity() {
                     // ── Vertical resize (ScrollView height OR AI WebView height) ──
                     val minScrollH = 120.dp()
                     val maxScrollH = (dm.heightPixels * 0.75f).toInt()
-                    val newH = (rStartScrollH + (ev.rawY - rStartY)).toInt()
+                    // Dampen sensitivity to ~45% so one finger-swipe doesn't over-resize
+                    val newH = (rStartScrollH + ((ev.rawY - rStartY) * 0.45f).toInt())
                         .coerceIn(minScrollH, maxScrollH)
                     panelScrollView?.let { sv ->
                         (sv.layoutParams as? LinearLayout.LayoutParams)?.height = newH
@@ -2727,6 +2729,84 @@ class MainActivity : AppCompatActivity() {
             }
 
             container.addView(defaultPageCard)
+
+            // ── ChatGPT AI Tab — Default URL card ────────────────────────────
+            val savedAiDefaultUrl  = prefs.getString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com") ?: "https://chatgpt.com"
+            val currentAiUrl       = aiWebView?.url?.trimEnd('/') ?: savedAiDefaultUrl.trimEnd('/')
+            val isAiCurrentDefault = currentAiUrl == savedAiDefaultUrl.trimEnd('/')
+
+            val aiDefaultCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 13.dp(), 16.dp(), 13.dp())
+            }
+
+            val aiTopRow = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            aiTopRow.addView(TextView(this).apply {
+                text = "🤖"
+                textSize = 17f
+                setTextColor(cAccent)
+                gravity = Gravity.CENTER
+                val sz = 38.dp()
+                layoutParams = LinearLayout.LayoutParams(sz, sz).apply { rightMargin = 12.dp() }
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.OVAL
+                    setColor(Color.argb(40, Color.red(cAccent), Color.green(cAccent), Color.blue(cAccent)))
+                    cornerRadius = 19.dp().toFloat()
+                }
+            })
+            val aiLabelCol = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            }
+            aiLabelCol.addView(TextView(this).apply {
+                text = "ChatGPT AI Tab — Default URL"
+                textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+            })
+            aiLabelCol.addView(TextView(this).apply {
+                text = "Opens: ${shortLabel(savedAiDefaultUrl)}"
+                textSize = 11f
+                setTextColor(cSub)
+                setPadding(0, 2.dp(), 0, 0)
+            })
+            aiTopRow.addView(aiLabelCol)
+
+            val cbAiDefault = android.widget.CheckBox(this).apply {
+                isChecked = isAiCurrentDefault
+                buttonTintList = android.content.res.ColorStateList.valueOf(cAccent)
+            }
+            aiTopRow.addView(cbAiDefault)
+            aiDefaultCard.addView(aiTopRow)
+
+            // Status line showing the current AI-tab URL
+            val aiCpColor  = if (isAiCurrentDefault) cSuccess else cSub
+            val aiCpPrefix = if (isAiCurrentDefault) "✔ Default: " else "📍 Current AI tab: "
+            aiDefaultCard.addView(TextView(this).apply {
+                text = "$aiCpPrefix${shortLabel(currentAiUrl)}"
+                textSize = 10.5f
+                setTextColor(aiCpColor)
+                setPadding(50.dp(), 6.dp(), 0, 0)
+            })
+
+            cbAiDefault.setOnCheckedChangeListener { _, isChecked ->
+                if (isChecked) {
+                    val url = aiWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+                        ?: "https://chatgpt.com"
+                    prefs.edit().putString(PREF_CHATGPT_DEFAULT_URL, url).apply()
+                    Toast.makeText(this, "✓ AI tab default saved!", Toast.LENGTH_SHORT).show()
+                } else {
+                    prefs.edit().putString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com").apply()
+                    Toast.makeText(this, "Reset to chatgpt.com", Toast.LENGTH_SHORT).show()
+                }
+                binding.root.post { refreshPanelContent() }
+            }
+
+            container.addView(aiDefaultCard)
         }
 
         // ═══════════════════════════════════════════════════════════════════════
@@ -4264,8 +4344,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
     pre.__pwTimer=setTimeout(function(){pre.__pwTimer=null;addBtns(pre);},800);
   }
+  // Only process the OUTERMOST <pre> — ChatGPT sometimes nests a <pre> inside
+  // another <pre>, which caused duplicate button rows for the same code block.
+  function isNestedPre(pre){return !!(pre.parentElement&&pre.parentElement.closest('pre'));}
   function scan(){
     document.querySelectorAll('pre').forEach(function(pre){
+      if(isNestedPre(pre))return;
       if(pre.dataset.pwSeen!=='1'){pre.dataset.pwSeen='1';schedule(pre);}
     });
   }
@@ -4274,10 +4358,25 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     records.forEach(function(r){
       var n=r.target;
       var pre=n&&n.nodeType===1?n.closest('pre'):(n&&n.parentElement?n.parentElement.closest('pre'):null);
-      if(pre)schedule(pre);
+      if(pre&&!isNestedPre(pre))schedule(pre);
     });
   }).observe(document.body,{childList:true,subtree:true,characterData:true});
   scan();
+
+  // ── Intercept SPA URL changes (pushState / replaceState) ───────────────────
+  // ChatGPT uses the History API for chat navigation so onPageFinished never
+  // fires for those URL changes. We hook them here so the Kotlin layer can
+  // persist the correct URL even when the app is killed via the recents screen.
+  (function(){
+    function notifyUrl(){
+      try{PwBridge.onAiUrlChanged(location.href);}catch(e){}
+    }
+    var _push=history.pushState.bind(history);
+    var _replace=history.replaceState.bind(history);
+    history.pushState=function(){_push.apply(history,arguments);notifyUrl();};
+    history.replaceState=function(){_replace.apply(history,arguments);notifyUrl();};
+    window.addEventListener('popstate',notifyUrl);
+  })();
 
   // ── Inject persistent Back button into ChatGPT's native header ─────────
   function injectBackBtn(){
@@ -4386,9 +4485,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
         }
         wv.webChromeClient = android.webkit.WebChromeClient()
-        // Always resume at the last visited URL (survives restart/close)
-        val resumeUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            .getString(PREF_CHATGPT_URL, "https://chatgpt.com") ?: "https://chatgpt.com"
+        // Resume at last-visited URL; fall back to user-chosen default; then chatgpt.com
+        val prefs2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val resumeUrl = prefs2.getString(PREF_CHATGPT_URL, null)
+            ?: prefs2.getString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com")
+            ?: "https://chatgpt.com"
         wv.loadUrl(resumeUrl)
         aiWebView = wv
         return wv
@@ -4484,6 +4585,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun openConsole() {
             runOnUiThread { openConsoleMode() }
+        }
+
+        /** Called by the injected JS whenever ChatGPT's SPA changes the URL via pushState/replaceState.
+         *  Persists the URL so it survives app removal from the recents screen. */
+        @android.webkit.JavascriptInterface
+        fun onAiUrlChanged(url: String) {
+            if (url.isNotBlank() && url != "about:blank") saveChatGptUrl(url)
         }
 
         /** Navigate the ChatGPT WebView back to the previous page in the persistent history stack. */
@@ -4997,6 +5105,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         binding.webView.onPause()
         CookieManager.getInstance().flush()
         DownloadService.errorCallback = null
+        // Persist the current AI-tab URL so it survives app removal from recents.
+        // ChatGPT is an SPA – pushState navigation doesn't fire onPageFinished,
+        // so we must snapshot the URL here as well.
+        aiWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { url ->
+            saveChatGptUrl(url)
+        }
     }
 
     override fun onDestroy() {
@@ -6007,12 +6121,6 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     errorText.text = "⚠ Script name cannot be empty"
                     errorText.visibility = View.VISIBLE; return@setOnClickListener
                 }
-                val syntaxErr = validateJsSyntaxBasic(code)
-                if (syntaxErr != null) {
-                    errorText.text = "⚠ Syntax: $syntaxErr"
-                    errorText.visibility = View.VISIBLE; return@setOnClickListener
-                }
-
                 val savedScript = CustomScript(
                     id        = existing?.id ?: "cs_${System.currentTimeMillis()}",
                     name      = nm,
