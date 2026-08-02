@@ -139,6 +139,9 @@ class MainActivity : AppCompatActivity() {
     private var aiStickyContainer    : LinearLayout? = null   // AI chat input pinned below scroll
     // consoleView removed — panel is never swapped during console mode
     private var aiWebView            : android.webkit.WebView? = null  // ChatGPT.com WebView in AI tab
+    private var deepSeekWebView      : android.webkit.WebView? = null  // DeepSeek WebView in AI tab
+    private var activeAiProvider     = "chatgpt"   // "chatgpt" or "deepseek"
+    private var aiProviderBtn        : TextView? = null   // header button to switch AI provider
 
     // ── VideoPlayer panel state ───────────────────────────────────────────────
     private var videoPlayerLocked    = false
@@ -183,6 +186,14 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CHATGPT_URL            = "chatgpt_last_url"         // last visited URL
         const val PREF_CHATGPT_HISTORY        = "chatgpt_url_history"      // JSON array of URLs (back stack)
         const val PREF_CHATGPT_DEFAULT_URL    = "chatgpt_default_url"      // user-chosen default/home URL
+
+        // ── DeepSeek WebView persistence ───────────────────────────────────────
+        const val PREF_DEEPSEEK_URL           = "deepseek_last_url"        // last visited URL
+        const val PREF_DEEPSEEK_HISTORY       = "deepseek_url_history"     // JSON array of URLs (back stack)
+        const val PREF_DEEPSEEK_DEFAULT_URL   = "deepseek_default_url"     // user-chosen default/home URL
+
+        // ── Last-used AI provider ──────────────────────────────────────────────
+        const val PREF_LAST_AI_PROVIDER       = "last_ai_provider"         // "chatgpt" or "deepseek"
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -256,6 +267,7 @@ class MainActivity : AppCompatActivity() {
         forceInAppEnabled     = prefs.getBoolean(PREF_FORCE_IN_APP, false)
         adBlockEnabled        = prefs.getBoolean(PREF_AD_BLOCK, false)
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
+        activeAiProvider      = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -1669,6 +1681,24 @@ class MainActivity : AppCompatActivity() {
                 .getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
             binding.webView.loadUrl(goHomeUrl)
         }
+        // ── AI provider switcher button (shown only when AI tab is active) ──────
+        val aiSwitchBtn = TextView(this).apply {
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            val size = 36.dp()
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { leftMargin = 4.dp() }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#30FFFFFF"))
+                cornerRadius = 18.dp().toFloat()
+            }
+            visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
+        }
+        aiProviderBtn = aiSwitchBtn
+        updateAiProviderBtnAppearance()
+
+        header.addView(aiSwitchBtn)
         header.addView(pencilBtn)
         header.addView(refreshBtn)
         header.addView(goHomeHeaderBtn)
@@ -2289,8 +2319,10 @@ class MainActivity : AppCompatActivity() {
         // Remove any sticky AI input that was pinned below the scroll on the previous build
         aiStickyContainer?.let { panelCard?.removeView(it) }
         aiStickyContainer = null
-        // Restore scroll view and remove ChatGPT WebView when switching away from AI tab
+        // Restore scroll view and remove ChatGPT/DeepSeek WebView when switching away from AI tab
         if (activeFilterChip != "ai") { hideAiWebView() }
+        // Always sync the header AI provider switcher button visibility
+        updateAiProviderBtnAppearance()
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
 
@@ -3263,12 +3295,33 @@ class MainActivity : AppCompatActivity() {
             ) { isOn ->
                 applyPlayerLock(isOn)
             })
+            container.addView(div())
+
+            // ── 4. Mute / Unmute ──────────────────────────────────────────────
+            container.addView(actionRow(
+                icon = "🔇", title = "Mute Video",
+                sub  = "Toggle mute on the current video",
+                iconColor = Color.parseColor("#F472B6"),
+                btnLabel = "Mute / Unmute", btnColor = Color.argb(60, 244, 114, 182),
+                btnTextColor = Color.parseColor("#F472B6")
+            ) {
+                binding.webView.evaluateJavascript("""
+                    (function(){
+                      var v = document.querySelector('video');
+                      if (!v) { try { AndroidConsole.log('warn','No video found'); } catch(_){} return; }
+                      v.muted = !v.muted;
+                      var state = v.muted ? '🔇 Muted' : '🔊 Unmuted';
+                      try { AndroidConsole.log('log', state); } catch(_) {}
+                    })();
+                """.trimIndent(), null)
+                Toast.makeText(this, "Mute toggled", Toast.LENGTH_SHORT).show()
+            })
         }
 
         // ═══════════════════════════════════════════════════════════════════════
-        // SECTION: Visual Effects
+        // SECTION: Visual Effects — only shown in the dedicated tab, NEVER in "All"
         // ═══════════════════════════════════════════════════════════════════════
-        if (showSec("visualeffects")) {
+        if (activeFilterChip == "visualeffects") {
             container.addView(sectionLabel("VISUAL EFFECTS ✨"))
 
             // ── Active effects count badge row ────────────────────────────────
@@ -4410,6 +4463,93 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 })();
 """.trimIndent()
 
+    // ── DeepSeek JS — same Run/Toggle/Copy/Console buttons + persistent Back button ──
+
+    private val PW_DEEPSEEK_JS = """
+(function(){
+  'use strict';
+  if(window.__pwBtnsActive)return;
+  window.__pwBtnsActive=true;
+  var s=document.createElement('style');
+  s.textContent='.pw-row{display:flex;gap:5px;padding:5px 8px;background:#1a1a2e;flex-wrap:wrap;border-top:1px solid #2d2d50;margin-top:-1px;border-radius:0 0 6px 6px}.pw-btn{border:none;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;font-family:-apple-system,sans-serif}.pw-run{background:#10a37f;color:#fff}.pw-tog{background:#6c4ae6;color:#fff}.pw-copy{background:#21262d;color:#b0b8c8;border:1px solid #30363d}.pw-cons{background:#21262d;color:#b0b8c8;border:1px solid #30363d}#pw-back-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:none;background:rgba(77,158,255,0.18);cursor:pointer;flex-shrink:0;transition:background 0.15s}#pw-back-btn:hover{background:rgba(77,158,255,0.35)}#pw-back-btn svg{display:block}';
+  document.head.appendChild(s);
+
+  function addButtons(pre){
+    if(pre.dataset.pwDone)return;
+    pre.dataset.pwDone='1';
+    var code=pre.querySelector('code')||pre;
+    var raw=code.innerText||code.textContent||'';
+    if(!raw.trim())return;
+    var row=document.createElement('div');
+    row.className='pw-row';
+    var run=document.createElement('button');run.className='pw-btn pw-run';run.textContent='▶ Run';
+    run.onclick=function(e){e.stopPropagation();try{PwBridge.runCode(raw);}catch(ex){}};
+    var tog=document.createElement('button');tog.className='pw-btn pw-tog';tog.textContent='⚡ Make Toggle';
+    tog.onclick=function(e){e.stopPropagation();try{PwBridge.makeToggle(raw);}catch(ex){}};
+    var cop=document.createElement('button');cop.className='pw-btn pw-copy';cop.textContent='📋 Copy';
+    cop.onclick=function(e){e.stopPropagation();try{PwBridge.copyCode(raw);}catch(ex){}};
+    var con=document.createElement('button');con.className='pw-btn pw-cons';con.textContent='🖥 Console';
+    con.onclick=function(e){e.stopPropagation();try{PwBridge.openConsole();}catch(ex){}};
+    row.appendChild(run);row.appendChild(tog);row.appendChild(cop);row.appendChild(con);
+    pre.parentNode.insertBefore(row,pre.nextSibling);
+  }
+
+  document.querySelectorAll('pre').forEach(addButtons);
+  var _obs=new MutationObserver(function(muts){
+    muts.forEach(function(m){
+      m.addedNodes.forEach(function(n){
+        if(n.nodeType!==1)return;
+        if(n.tagName==='PRE'){addButtons(n);}
+        else n.querySelectorAll&&n.querySelectorAll('pre').forEach(addButtons);
+      });
+    });
+  });
+  _obs.observe(document.body,{childList:true,subtree:true});
+
+  // ── Notify native of SPA URL changes ────────────────────────────────────
+  (function(){
+    function notifyUrl(){
+      try{PwBridge.onAiUrlChanged(location.href);}catch(e){}
+    }
+    var _push=history.pushState.bind(history);
+    var _replace=history.replaceState.bind(history);
+    history.pushState=function(){_push.apply(history,arguments);notifyUrl();};
+    history.replaceState=function(){_replace.apply(history,arguments);notifyUrl();};
+    window.addEventListener('popstate',notifyUrl);
+  })();
+
+  // ── Inject persistent Back button into DeepSeek's native header ─────────
+  function injectBackBtn(){
+    if(document.getElementById('pw-back-btn'))return;
+    // DeepSeek places new-chat/nav buttons at the top of their sidebar or header
+    var anchor=document.querySelector(
+      '[aria-label="New Chat"],' +
+      '[aria-label="New chat"],' +
+      '[aria-label="新对话"],' +
+      'a[href="/"],' +
+      '.ds-button--primary,' +
+      'header button:first-of-type,' +
+      'nav > div > button:first-of-type,' +
+      'aside button:first-of-type'
+    );
+    if(!anchor)return;
+    var btn=document.createElement('button');
+    btn.id='pw-back-btn';
+    btn.title='Back';
+    btn.setAttribute('aria-label','Back');
+    btn.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:#4d9eff"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+    btn.onclick=function(e){e.preventDefault();e.stopPropagation();try{PwBridge.goBack();}catch(ex){}};
+    anchor.parentNode.insertBefore(btn,anchor);
+  }
+  injectBackBtn();
+  // Re-run header injection on navigation (DeepSeek is an SPA, header re-renders)
+  var _headerObs=new MutationObserver(function(){
+    if(!document.getElementById('pw-back-btn'))injectBackBtn();
+  });
+  _headerObs.observe(document.body,{childList:true,subtree:true});
+})();
+""".trimIndent()
+
     // ── ChatGPT URL history helpers ────────────────────────────────────────────
 
     /** Save the current ChatGPT URL to prefs (most-recent URL + history stack). */
@@ -4448,6 +4588,47 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         prefs.edit()
             .putString(PREF_CHATGPT_HISTORY, arr.toString())
             .putString(PREF_CHATGPT_URL, prev)
+            .apply()
+        return prev
+    }
+
+    // ── DeepSeek URL history helpers ──────────────────────────────────────────
+
+    /** Save the current DeepSeek URL to prefs (most-recent URL + history stack). */
+    private fun saveDeepSeekUrl(url: String) {
+        if (url.isBlank() || url == "about:blank") return
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        prefs.edit().putString(PREF_DEEPSEEK_URL, url).apply()
+        val existing = loadDeepSeekHistory().toMutableList()
+        if (existing.lastOrNull() != url) {
+            existing.add(url)
+            if (existing.size > 30) existing.removeAt(0)
+            val arr = org.json.JSONArray(existing)
+            prefs.edit().putString(PREF_DEEPSEEK_HISTORY, arr.toString()).apply()
+        }
+    }
+
+    /** Load the persisted DeepSeek URL history stack. */
+    private fun loadDeepSeekHistory(): List<String> {
+        val raw = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_DEEPSEEK_HISTORY, null) ?: return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    /** Pop the last entry off the DeepSeek history stack and return the previous URL (or null). */
+    private fun popDeepSeekHistory(): String? {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val history = loadDeepSeekHistory().toMutableList()
+        if (history.size <= 1) return null
+        history.removeAt(history.size - 1)
+        val prev = history.lastOrNull() ?: return null
+        val arr = org.json.JSONArray(history)
+        prefs.edit()
+            .putString(PREF_DEEPSEEK_HISTORY, arr.toString())
+            .putString(PREF_DEEPSEEK_URL, prev)
             .apply()
         return prev
     }
@@ -4495,14 +4676,63 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         return wv
     }
 
-    /** Show the ChatGPT WebView — hide normal scroll area. */
+    /** Get-or-create the DeepSeek WebView (never reloads once created). */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun getOrInitDeepSeekWebView(): android.webkit.WebView {
+        deepSeekWebView?.let { return it }
+        val wv = android.webkit.WebView(this)
+        wv.settings.apply {
+            javaScriptEnabled      = true
+            domStorageEnabled      = true
+            databaseEnabled        = true
+            allowFileAccess        = false
+            useWideViewPort        = true
+            loadWithOverviewMode   = true
+            setSupportZoom(true)
+            builtInZoomControls    = false
+            displayZoomControls    = false
+            mixedContentMode       = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString        = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
+        }
+        wv.addJavascriptInterface(PwBridge(), "PwBridge")
+        wv.webViewClient = object : android.webkit.WebViewClient() {
+            override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                view.evaluateJavascript(PW_DEEPSEEK_JS, null)
+                if (url.isNotBlank() && url != "about:blank") {
+                    saveDeepSeekUrl(url)
+                }
+            }
+            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
+                view.loadUrl(request.url.toString())
+                return true
+            }
+        }
+        wv.webChromeClient = android.webkit.WebChromeClient()
+        // Resume at last-visited URL; fall back to user-chosen default; then chat.deepseek.com
+        val prefs2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val resumeUrl = prefs2.getString(PREF_DEEPSEEK_URL, null)
+            ?: prefs2.getString(PREF_DEEPSEEK_DEFAULT_URL, "https://chat.deepseek.com")
+            ?: "https://chat.deepseek.com"
+        wv.loadUrl(resumeUrl)
+        deepSeekWebView = wv
+        return wv
+    }
+
+    /** Show the active AI WebView (ChatGPT or DeepSeek) — hide normal scroll area. */
     private fun showAiWebView() {
         val card = panelCard ?: return
         // Remove any old sticky AI input
         aiStickyContainer?.let { card.removeView(it) }; aiStickyContainer = null
         // Hide scroll view
         panelScrollView?.visibility = View.GONE
-        val wv = getOrInitAiWebView()
+        // Hide whichever AI is NOT active so only one is visible
+        if (activeAiProvider == "deepseek") {
+            aiWebView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        } else {
+            deepSeekWebView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        }
+        val wv = if (activeAiProvider == "deepseek") getOrInitDeepSeekWebView()
+                 else getOrInitAiWebView()
         if (wv.parent != null) return   // already attached
         // Use same height as the scroll view would occupy
         val h = if (panelScrollHeight > 0) panelScrollHeight
@@ -4514,12 +4744,59 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         card.addView(wv, insertIdx)
     }
 
-    /** Remove the ChatGPT WebView from the panel and restore the scroll area. */
+    /** Remove both AI WebViews from the panel and restore the scroll area. */
     private fun hideAiWebView() {
         aiWebView?.let { wv ->
             (wv.parent as? android.view.ViewGroup)?.removeView(wv)
         }
+        deepSeekWebView?.let { wv ->
+            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
+        }
         panelScrollView?.visibility = View.VISIBLE
+    }
+
+    // ── AI provider switching ─────────────────────────────────────────────────
+
+    /**
+     * Switch the active AI provider and persist the choice. If the AI tab is
+     * currently visible, immediately swap the WebView.
+     */
+    private fun switchAiProvider(provider: String) {
+        if (provider == activeAiProvider) return
+        activeAiProvider = provider
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putString(PREF_LAST_AI_PROVIDER, provider).apply()
+        updateAiProviderBtnAppearance()
+        if (activeFilterChip == "ai") {
+            hideAiWebView()
+            showAiWebView()
+        }
+    }
+
+    /**
+     * Update the header AI provider switcher button: visible only on the AI tab,
+     * icon shows the ALTERNATE AI (the one you can switch TO).
+     */
+    private fun updateAiProviderBtnAppearance() {
+        val btn = aiProviderBtn ?: return
+        btn.visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
+        if (activeAiProvider == "chatgpt") {
+            // ChatGPT is active → offer to switch to DeepSeek (show whale icon)
+            btn.text = "🐋"
+            btn.setTextColor(Color.parseColor("#4D9EFF"))
+            btn.setOnClickListener { switchAiProvider("deepseek") }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                btn.tooltipText = "Switch to DeepSeek"
+            }
+        } else {
+            // DeepSeek is active → offer to switch to ChatGPT (show "G" icon)
+            btn.text = "G"
+            btn.setTextColor(Color.parseColor("#10a37f"))
+            btn.setOnClickListener { switchAiProvider("chatgpt") }
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                btn.tooltipText = "Switch to ChatGPT"
+            }
+        }
     }
 
     /** Sends a message into the chatgpt.com textarea and submits it. */
@@ -4587,28 +4864,34 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             runOnUiThread { openConsoleMode() }
         }
 
-        /** Called by the injected JS whenever ChatGPT's SPA changes the URL via pushState/replaceState.
-         *  Persists the URL so it survives app removal from the recents screen. */
+        /** Called by the injected JS whenever the active AI SPA changes URL via pushState/replaceState.
+         *  Persists the URL to the correct provider's prefs so it survives app removal from recents. */
         @android.webkit.JavascriptInterface
         fun onAiUrlChanged(url: String) {
-            if (url.isNotBlank() && url != "about:blank") saveChatGptUrl(url)
+            if (url.isBlank() || url == "about:blank") return
+            if (activeAiProvider == "deepseek") saveDeepSeekUrl(url)
+            else saveChatGptUrl(url)
         }
 
-        /** Navigate the ChatGPT WebView back to the previous page in the persistent history stack. */
+        /** Navigate the active AI WebView back using in-memory stack or our persistent history. */
         @android.webkit.JavascriptInterface
         fun goBack() {
             runOnUiThread {
-                val wv = aiWebView ?: return@runOnUiThread
-                if (wv.canGoBack()) {
-                    // WebView has in-memory back stack — use it
-                    wv.goBack()
+                if (activeAiProvider == "deepseek") {
+                    val wv = deepSeekWebView ?: return@runOnUiThread
+                    if (wv.canGoBack()) wv.goBack()
+                    else {
+                        val prev = popDeepSeekHistory()
+                        if (prev != null) wv.loadUrl(prev)
+                        else Toast.makeText(this@MainActivity, "No previous page", Toast.LENGTH_SHORT).show()
+                    }
                 } else {
-                    // Fall back to our persistent URL history
-                    val prev = popChatGptHistory()
-                    if (prev != null) {
-                        wv.loadUrl(prev)
-                    } else {
-                        Toast.makeText(this@MainActivity, "No previous page", Toast.LENGTH_SHORT).show()
+                    val wv = aiWebView ?: return@runOnUiThread
+                    if (wv.canGoBack()) wv.goBack()
+                    else {
+                        val prev = popChatGptHistory()
+                        if (prev != null) wv.loadUrl(prev)
+                        else Toast.makeText(this@MainActivity, "No previous page", Toast.LENGTH_SHORT).show()
                     }
                 }
             }
@@ -5105,11 +5388,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         binding.webView.onPause()
         CookieManager.getInstance().flush()
         DownloadService.errorCallback = null
-        // Persist the current AI-tab URL so it survives app removal from recents.
-        // ChatGPT is an SPA – pushState navigation doesn't fire onPageFinished,
-        // so we must snapshot the URL here as well.
+        // Persist the current AI-tab URLs so they survive app removal from recents.
+        // Both are SPAs — pushState doesn't fire onPageFinished, snapshot here too.
         aiWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { url ->
             saveChatGptUrl(url)
+        }
+        deepSeekWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { url ->
+            saveDeepSeekUrl(url)
         }
     }
 
@@ -5118,6 +5403,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         floatingPanel?.let { (binding.root as? FrameLayout)?.removeView(it) }
         floatingPanel = null
         binding.webView.apply { clearHistory(); removeAllViews(); destroy() }
+        aiWebView?.apply { clearHistory(); removeAllViews(); destroy() }
+        aiWebView = null
+        deepSeekWebView?.apply { clearHistory(); removeAllViews(); destroy() }
+        deepSeekWebView = null
         super.onDestroy()
     }
 
