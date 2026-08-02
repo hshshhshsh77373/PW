@@ -5437,8 +5437,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val host = domainKey(pageUrl)
         val savedRate = if (speedMemoryEnabled && host != null) speedMemory[host] else null
         if (savedRate != null) videoPlaybackRate = savedRate
-        val rateArg = savedRate?.toString(Locale.US) ?: "0"
-        val gainArg = volumeBoosterGain.coerceIn(1f, 4f).toString(Locale.US)
+        val rateArg = savedRate?.let { String.format(Locale.US, "%.3f", it) } ?: "0"
+        val gainArg = String.format(Locale.US, "%.3f", volumeBoosterGain.coerceIn(1f, 4f))
         val qualityArg = qualityOverrideLevel
         view.evaluateJavascript("""
             (function(rate,boostGain,boostOn,ambientOn,qualityOn,qualityLevel){
