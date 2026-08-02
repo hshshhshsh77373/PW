@@ -179,6 +179,10 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CS_ACTIVE              = "custom_scripts_active"    // comma-sep enabled IDs
         const val PREF_CS_ORDER               = "custom_scripts_order"     // comma-sep ordered IDs
 
+        // ── ChatGPT WebView persistence ────────────────────────────────────────
+        const val PREF_CHATGPT_URL            = "chatgpt_last_url"         // last visited URL
+        const val PREF_CHATGPT_HISTORY        = "chatgpt_url_history"      // JSON array of URLs (back stack)
+
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
                 Manifest.permission.CAMERA,
@@ -1537,11 +1541,135 @@ class MainActivity : AppCompatActivity() {
             isMinimized = false
         }
 
+        // ── Pencil / URL-edit button ──────────────────────────────────────────
+        val pencilBtn = TextView(this).apply {
+            // Pencil SVG-style icon via Unicode
+            text = "✎"
+            textSize = 17f
+            setTextColor(Color.parseColor("#A89CF8"))
+            gravity = Gravity.CENTER
+            val size = 36.dp()
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { leftMargin = 4.dp() }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#30FFFFFF"))
+                cornerRadius = 18.dp().toFloat()
+            }
+            setOnClickListener {
+                // Show current URL with editable input + paste button
+                val currentUrl = binding.webView.url ?: ""
+                val dialogLayout = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(20.dp(), 16.dp(), 20.dp(), 12.dp())
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#1C1B3A"))
+                        cornerRadius = 16.dp().toFloat()
+                    }
+                }
+                dialogLayout.addView(TextView(this@MainActivity).apply {
+                    text = "Navigate to URL"
+                    textSize = 15f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.parseColor("#EDE9FF"))
+                    setPadding(0, 0, 0, 10.dp())
+                })
+                val urlInput = android.widget.EditText(this@MainActivity).apply {
+                    setText(currentUrl)
+                    textSize = 12f
+                    setTextColor(Color.parseColor("#EDE9FF"))
+                    setHintTextColor(Color.parseColor("#9892C8"))
+                    hint = "https://..."
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                        android.text.InputType.TYPE_TEXT_VARIATION_URI
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#0F0D2B"))
+                        cornerRadius = 10.dp().toFloat()
+                        setStroke(1.dp(), Color.parseColor("#4A4490"))
+                    }
+                    setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT)
+                    selectAll()
+                }
+                dialogLayout.addView(urlInput)
+                // Paste button row
+                val pasteRow = LinearLayout(this@MainActivity).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.END
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.MATCH_PARENT,
+                        LinearLayout.LayoutParams.WRAP_CONTENT).apply { topMargin = 6.dp() }
+                }
+                pasteRow.addView(TextView(this@MainActivity).apply {
+                    text = "📋 Paste"
+                    textSize = 11.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(Color.parseColor("#A89CF8"))
+                    setPadding(10.dp(), 6.dp(), 10.dp(), 6.dp())
+                    background = GradientDrawable().apply {
+                        setColor(Color.argb(50, 124, 111, 247))
+                        cornerRadius = 8.dp().toFloat()
+                        setStroke(1.dp(), Color.argb(100, 168, 156, 248))
+                    }
+                    setOnClickListener {
+                        val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
+                        val clip = cm.primaryClip
+                        if (clip != null && clip.itemCount > 0) {
+                            urlInput.setText(clip.getItemAt(0).coerceToText(this@MainActivity))
+                            urlInput.setSelection(urlInput.text.length)
+                        }
+                    }
+                })
+                dialogLayout.addView(pasteRow)
+                AlertDialog.Builder(this@MainActivity)
+                    .setView(dialogLayout)
+                    .setPositiveButton("Go") { _, _ ->
+                        var url = urlInput.text.toString().trim()
+                        if (url.isNotBlank()) {
+                            if (!url.startsWith("http://") && !url.startsWith("https://"))
+                                url = "https://$url"
+                            binding.webView.loadUrl(url)
+                        }
+                    }
+                    .setNegativeButton("Cancel", null)
+                    .create().also { dlg ->
+                        dlg.window?.setBackgroundDrawable(
+                            GradientDrawable().apply {
+                                setColor(Color.parseColor("#1C1B3A"))
+                                cornerRadius = 16.dp().toFloat()
+                            })
+                    }.show()
+            }
+        }
+
+        // ── Refresh button ────────────────────────────────────────────────────
+        val refreshBtn = TextView(this).apply {
+            // Refresh SVG-style icon via Unicode
+            text = "↻"
+            textSize = 19f
+            setTextColor(Color.parseColor("#4ADE80"))
+            gravity = Gravity.CENTER
+            val size = 36.dp()
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { leftMargin = 4.dp() }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#30FFFFFF"))
+                cornerRadius = 18.dp().toFloat()
+            }
+            setOnClickListener {
+                binding.webView.reload()
+                Toast.makeText(this@MainActivity, "Refreshing…", Toast.LENGTH_SHORT).show()
+            }
+        }
+
         val goHomeHeaderBtn = headerBtn("🏠", C_ACCENT) {
             val goHomeUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
             binding.webView.loadUrl(goHomeUrl)
         }
+        header.addView(pencilBtn)
+        header.addView(refreshBtn)
         header.addView(goHomeHeaderBtn)
         header.addView(minimizeBtn)
         header.addView(closeBtn)
@@ -1676,7 +1804,7 @@ class MainActivity : AppCompatActivity() {
                     (panelWrap.layoutParams as FrameLayout.LayoutParams).width = newW
                     panelWidth = newW
 
-                    // ── Vertical resize (ScrollView height) ───────────────────
+                    // ── Vertical resize (ScrollView height OR AI WebView height) ──
                     val minScrollH = 120.dp()
                     val maxScrollH = (dm.heightPixels * 0.75f).toInt()
                     val newH = (rStartScrollH + (ev.rawY - rStartY)).toInt()
@@ -1684,6 +1812,13 @@ class MainActivity : AppCompatActivity() {
                     panelScrollView?.let { sv ->
                         (sv.layoutParams as? LinearLayout.LayoutParams)?.height = newH
                         sv.requestLayout()
+                    }
+                    // Also resize the AI WebView when it is the visible content pane
+                    aiWebView?.let { wv ->
+                        if (wv.parent != null) {
+                            (wv.layoutParams as? LinearLayout.LayoutParams)?.height = newH
+                            wv.requestLayout()
+                        }
                     }
                     panelScrollHeight = newH
 
@@ -4033,14 +4168,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     // ── ChatGPT.com WebView — AI tab ──────────────────────────────────────────
 
-    /** JS injected into chatgpt.com to add Run / Make Toggle / Copy / Console buttons under every code block. */
+    /** JS injected into chatgpt.com to add Run / Make Toggle / Copy / Console buttons under every code block,
+     *  and to inject a persistent Back button into ChatGPT's own header. */
     private val PW_CHATGPT_JS = """
 (function(){
   'use strict';
   if(window.__pwBtnsActive)return;
   window.__pwBtnsActive=true;
   var s=document.createElement('style');
-  s.textContent='.pw-row{display:flex;gap:5px;padding:5px 8px;background:#1a1a2e;flex-wrap:wrap;border-top:1px solid #2d2d50;margin-top:-1px;border-radius:0 0 6px 6px}.pw-btn{border:none;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;font-family:-apple-system,sans-serif}.pw-run{background:#10a37f;color:#fff}.pw-tog{background:#6c4ae6;color:#fff}.pw-copy{background:#21262d;color:#b0b8c8;border:1px solid #30363d}.pw-cons{background:#21262d;color:#b0b8c8;border:1px solid #30363d}';
+  s.textContent='.pw-row{display:flex;gap:5px;padding:5px 8px;background:#1a1a2e;flex-wrap:wrap;border-top:1px solid #2d2d50;margin-top:-1px;border-radius:0 0 6px 6px}.pw-btn{border:none;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;font-family:-apple-system,sans-serif}.pw-run{background:#10a37f;color:#fff}.pw-tog{background:#6c4ae6;color:#fff}.pw-copy{background:#21262d;color:#b0b8c8;border:1px solid #30363d}.pw-cons{background:#21262d;color:#b0b8c8;border:1px solid #30363d}#pw-back-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:none;background:rgba(108,74,230,0.18);cursor:pointer;flex-shrink:0;transition:background 0.15s}#pw-back-btn:hover{background:rgba(108,74,230,0.35)}#pw-back-btn svg{display:block}';
   document.head.appendChild(s);
   function codeText(pre){
     var codeEl=pre.querySelector('code');
@@ -4142,8 +4278,80 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     });
   }).observe(document.body,{childList:true,subtree:true,characterData:true});
   scan();
+
+  // ── Inject persistent Back button into ChatGPT's native header ─────────
+  function injectBackBtn(){
+    if(document.getElementById('pw-back-btn'))return;
+    // Find the pencil / new-chat button — ChatGPT places it near the top-left
+    var pencil=document.querySelector(
+      '[data-testid="create-new-conversation-button"],' +
+      '[aria-label="New chat"],' +
+      '[aria-label="New Chat"],' +
+      'a[href="/"],' +
+      'nav button:first-of-type'
+    );
+    if(!pencil)return;
+    var btn=document.createElement('button');
+    btn.id='pw-back-btn';
+    btn.title='Back';
+    btn.setAttribute('aria-label','Back');
+    // SVG left-arrow icon
+    btn.innerHTML='<svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round" style="color:#a89cf8"><polyline points="15 18 9 12 15 6"></polyline></svg>';
+    btn.onclick=function(e){e.preventDefault();e.stopPropagation();try{PwBridge.goBack();}catch(ex){}};
+    // Insert the back button to the LEFT of the pencil button
+    if(pencil.parentNode)pencil.parentNode.insertBefore(btn,pencil);
+  }
+  injectBackBtn();
+
+  // Re-run header injection on navigation (ChatGPT is an SPA, header re-renders)
+  var _headerObs=new MutationObserver(function(){
+    if(!document.getElementById('pw-back-btn'))injectBackBtn();
+  });
+  _headerObs.observe(document.body,{childList:true,subtree:true});
 })();
 """.trimIndent()
+
+    // ── ChatGPT URL history helpers ────────────────────────────────────────────
+
+    /** Save the current ChatGPT URL to prefs (most-recent URL + history stack). */
+    private fun saveChatGptUrl(url: String) {
+        if (url.isBlank() || url == "about:blank") return
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        prefs.edit().putString(PREF_CHATGPT_URL, url).apply()
+        // Update history stack (max 30 entries, no consecutive duplicates)
+        val existing = loadChatGptHistory().toMutableList()
+        if (existing.lastOrNull() != url) {
+            existing.add(url)
+            if (existing.size > 30) existing.removeAt(0)
+            val arr = org.json.JSONArray(existing)
+            prefs.edit().putString(PREF_CHATGPT_HISTORY, arr.toString()).apply()
+        }
+    }
+
+    /** Load the persisted ChatGPT URL history stack. */
+    private fun loadChatGptHistory(): List<String> {
+        val raw = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_CHATGPT_HISTORY, null) ?: return emptyList()
+        return try {
+            val arr = org.json.JSONArray(raw)
+            (0 until arr.length()).map { arr.getString(it) }
+        } catch (e: Exception) { emptyList() }
+    }
+
+    /** Pop the last entry off the history stack and return the new current URL (or null). */
+    private fun popChatGptHistory(): String? {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val history = loadChatGptHistory().toMutableList()
+        if (history.size <= 1) return null
+        history.removeAt(history.size - 1)           // remove current page
+        val prev = history.lastOrNull() ?: return null
+        val arr = org.json.JSONArray(history)
+        prefs.edit()
+            .putString(PREF_CHATGPT_HISTORY, arr.toString())
+            .putString(PREF_CHATGPT_URL, prev)
+            .apply()
+        return prev
+    }
 
     /** Get-or-create the ChatGPT.com WebView (never reloads once created). */
     @SuppressLint("SetJavaScriptEnabled")
@@ -4167,6 +4375,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
                 view.evaluateJavascript(PW_CHATGPT_JS, null)
+                // Persist the current URL so we always return here on next open
+                if (url.isNotBlank() && url != "about:blank") {
+                    saveChatGptUrl(url)
+                }
             }
             override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
                 view.loadUrl(request.url.toString())
@@ -4174,7 +4386,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
         }
         wv.webChromeClient = android.webkit.WebChromeClient()
-        wv.loadUrl("https://chatgpt.com")
+        // Always resume at the last visited URL (survives restart/close)
+        val resumeUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_CHATGPT_URL, "https://chatgpt.com") ?: "https://chatgpt.com"
+        wv.loadUrl(resumeUrl)
         aiWebView = wv
         return wv
     }
@@ -4269,6 +4484,26 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun openConsole() {
             runOnUiThread { openConsoleMode() }
+        }
+
+        /** Navigate the ChatGPT WebView back to the previous page in the persistent history stack. */
+        @android.webkit.JavascriptInterface
+        fun goBack() {
+            runOnUiThread {
+                val wv = aiWebView ?: return@runOnUiThread
+                if (wv.canGoBack()) {
+                    // WebView has in-memory back stack — use it
+                    wv.goBack()
+                } else {
+                    // Fall back to our persistent URL history
+                    val prev = popChatGptHistory()
+                    if (prev != null) {
+                        wv.loadUrl(prev)
+                    } else {
+                        Toast.makeText(this@MainActivity, "No previous page", Toast.LENGTH_SHORT).show()
+                    }
+                }
+            }
         }
     }
 
@@ -4553,17 +4788,23 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     // ── JS Console mode ───────────────────────────────────────────────────────
 
     private fun openConsoleMode() {
-        if (isConsoleMode) return          // already open — nothing to do
+        // Always force-reset isConsoleMode before re-entering so that repeated
+        // taps after an accidental app close/restart work reliably.
+        // The pw_console.js guard (window.__pwConsole) handles duplicate injection
+        // safely — re-injecting just calls show() on the existing overlay.
+        isConsoleMode = false
+
         isConsoleMode = true
 
-        // Inject pw_console.js into the main browser WebView.
-        // If it was already injected the guard at the top of pw_console.js calls
-        // show() immediately and returns, so there are no duplicate panels.
-        // If injection hasn't happened yet (e.g. page was loading) it initialises
-        // fully; the second evaluateJavascript call then calls show().
-        // WebView serialises evaluateJavascript calls so the order is guaranteed.
+        // Always re-inject pw_console.js so the overlay is guaranteed present,
+        // even if the page was reloaded or the app was killed and restarted.
+        // pw_console.js has an internal guard: if already installed it calls
+        // show() immediately without reinitialising.
+        // WebView serialises evaluateJavascript calls so order is guaranteed.
         val js = loadAsset("pw_console.js")
-        if (js != null) binding.webView.evaluateJavascript(js, null)
+        if (js != null) {
+            binding.webView.evaluateJavascript(js, null)
+        }
         binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.show()", null)
 
         // Collapse the Settings panel to the mini-pill so the WebView console
