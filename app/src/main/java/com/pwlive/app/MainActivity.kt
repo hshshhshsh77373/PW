@@ -48,6 +48,7 @@ import java.io.FileOutputStream
 import java.text.SimpleDateFormat
 import java.util.Date
 import java.util.Locale
+import kotlin.math.roundToInt
 
 class MainActivity : AppCompatActivity() {
 
@@ -77,7 +78,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
-    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
+    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "sessions")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -144,6 +145,15 @@ class MainActivity : AppCompatActivity() {
     private var videoPlayerLocked    = false
     private var dtSeekEnabled        = false
     private var videoPlaybackRate    = 1.0f
+    private var speedMemoryEnabled   = false
+    private var speedMemory           = mutableMapOf<String, Float>()
+    private var volumeBoosterEnabled = false
+    private var volumeBoosterGain    = 1.0f
+    private var ambientModeEnabled   = false
+    private var qualityOverrideEnabled = false
+    private var qualityOverrideLevel = -1
+    private var pendingSessionScrollY: Int? = null
+    private var pendingSessionUrl: String? = null
     // One-shot gate used to fire a video-detection JS call before the panel opens.
     private var videoDetectDone      = false
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
@@ -178,6 +188,14 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
         const val PREF_CS_ACTIVE              = "custom_scripts_active"    // comma-sep enabled IDs
         const val PREF_CS_ORDER               = "custom_scripts_order"     // comma-sep ordered IDs
+        const val PREF_SPEED_MEMORY_ENABLED   = "video_speed_memory_enabled"
+        const val PREF_SPEED_MEMORY           = "video_speed_memory_by_domain"
+        const val PREF_VOLUME_BOOST_ENABLED   = "video_volume_boost_enabled"
+        const val PREF_VOLUME_BOOST_GAIN      = "video_volume_boost_gain"
+        const val PREF_AMBIENT_MODE_ENABLED   = "video_ambient_mode_enabled"
+        const val PREF_QUALITY_OVERRIDE_ENABLED = "video_quality_override_enabled"
+        const val PREF_QUALITY_OVERRIDE_LEVEL = "video_quality_override_level"
+        const val PREF_SESSION_PRESETS        = "video_session_presets"
 
         // ── ChatGPT WebView persistence ────────────────────────────────────────
         const val PREF_CHATGPT_URL            = "chatgpt_last_url"         // last visited URL
@@ -256,18 +274,25 @@ class MainActivity : AppCompatActivity() {
         forceInAppEnabled     = prefs.getBoolean(PREF_FORCE_IN_APP, false)
         adBlockEnabled        = prefs.getBoolean(PREF_AD_BLOCK, false)
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
+        speedMemoryEnabled    = prefs.getBoolean(PREF_SPEED_MEMORY_ENABLED, false)
+        volumeBoosterEnabled  = prefs.getBoolean(PREF_VOLUME_BOOST_ENABLED, false)
+        volumeBoosterGain     = prefs.getFloat(PREF_VOLUME_BOOST_GAIN, 1.0f).coerceIn(1.0f, 4.0f)
+        ambientModeEnabled    = prefs.getBoolean(PREF_AMBIENT_MODE_ENABLED, false)
+        qualityOverrideEnabled = prefs.getBoolean(PREF_QUALITY_OVERRIDE_ENABLED, false)
+        qualityOverrideLevel  = prefs.getInt(PREF_QUALITY_OVERRIDE_LEVEL, -1)
+        loadSpeedMemory(prefs)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            val defaults = listOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "sessions", "customscripts")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { ordered.add(it) }
             chipOrder = ordered
         } else {
             // First launch — include customscripts in defaults
-            chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "sessions", "customscripts")
         }
         activeFilterChip = prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all"
 
@@ -831,6 +856,7 @@ class MainActivity : AppCompatActivity() {
                 binding.progressBar.visibility = View.VISIBLE
                 injectBlobHooks(view)
                 injectConsoleHooks(view)
+                injectVideoLabControllers(view, url)
                 // Inject "page_start" custom scripts
                 injectCustomScriptsForTiming(view, url, "page_start")
             }
@@ -895,6 +921,12 @@ class MainActivity : AppCompatActivity() {
                     } catch (_: Exception) {}
                 }
 
+                // ── Video Lab controllers ─────────────────────────────────
+                // Sites frequently replace their <video> element after the
+                // initial paint. Reinstalling here plus the controller's
+                // MutationObserver/interval keeps opt-in preferences applied.
+                injectVideoLabControllers(view, url)
+
                 // ── App-banner suppression ─────────────────────────────────
                 view.evaluateJavascript(
                     """(function(){
@@ -909,6 +941,7 @@ class MainActivity : AppCompatActivity() {
 
                 // ── Inject "page_end" custom scripts ──────────────────────
                 injectCustomScriptsForTiming(view, url, "page_end")
+                restorePendingSessionScroll(view, url)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -1892,6 +1925,7 @@ class MainActivity : AppCompatActivity() {
             "ai"            to "AI",
             "videoplayer"   to "VideoPlayer",
             "visualeffects" to "✨ Effects",
+            "sessions"      to "Sessions",
             "customscripts" to "⚡ Scripts"
         )
 
@@ -3159,6 +3193,7 @@ class MainActivity : AppCompatActivity() {
                             val v = input.text.toString().toFloatOrNull()
                             if (v != null && v in 0.25f..5f) {
                                 videoPlaybackRate = v
+                                if (speedMemoryEnabled) saveSpeedForDomain(binding.webView.url ?: "", v)
                                 binding.webView.evaluateJavascript(
                                     "(function(r){try{if(window.videojs){const el=document.querySelector('.video-js')||document.getElementById('vjs_video_3');if(el){videojs(el).playbackRate(r);return;}}}catch(_){}const v=document.querySelector('video');if(v)v.playbackRate=r;})($v);", null)
                                 Toast.makeText(this@MainActivity, "Speed → ${v}×", Toast.LENGTH_SHORT).show()
@@ -3200,10 +3235,10 @@ class MainActivity : AppCompatActivity() {
             speedHeader.addView(speedBadge)
             speedCard.addView(speedHeader)
 
-            // SeekBar  (0–20 → 0.0–5.0 in 0.25 steps)
+            // SeekBar  (0–19 → 0.25–5.0 in 0.25 steps)
             val seekBar = android.widget.SeekBar(this).apply {
-                max = 20
-                progress = (videoPlaybackRate / 0.25f).toInt().coerceIn(0, 20)
+                max = 19
+                progress = ((videoPlaybackRate / 0.25f).toInt() - 1).coerceIn(0, 19)
                 progressTintList = android.content.res.ColorStateList.valueOf(cAccent)
                 thumbTintList    = android.content.res.ColorStateList.valueOf(cAccent)
                 layoutParams = LinearLayout.LayoutParams(
@@ -3213,8 +3248,9 @@ class MainActivity : AppCompatActivity() {
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: android.widget.SeekBar?, prog: Int, fromUser: Boolean) {
                         if (!fromUser) return
-                        val rate = prog * 0.25f
+                        val rate = (prog + 1) * 0.25f
                         videoPlaybackRate = rate
+                        if (speedMemoryEnabled) saveSpeedForDomain(binding.webView.url ?: "", rate)
                         speedBadge.text = fmtRate(rate)
                         binding.webView.evaluateJavascript(
                             "(function(r){try{if(window.videojs){const el=document.querySelector('.video-js')||document.getElementById('vjs_video_3');if(el){videojs(el).playbackRate(r);return;}}}catch(_){}const v=document.querySelector('video');if(v)v.playbackRate=r;})($rate);", null)
@@ -3233,14 +3269,14 @@ class MainActivity : AppCompatActivity() {
                     LinearLayout.LayoutParams.WRAP_CONTENT
                 ).apply { leftMargin = 4.dp(); rightMargin = 4.dp(); topMargin = 2.dp() }
             }
-            // 21 positions (0..20), bold ticks every 4 steps (0,4,8,12,16,20 = 0×,1×,2×,3×,4×,5×)
-            val tickLabels = listOf("0×","¼","½","¾","1×","","","","2×","","","","3×","","","","4×","","","","5×")
+            // 20 positions (0..19), with the supported range 0.25×–5×.
+            val tickLabels = listOf("¼","½","¾","1×","","","","2×","","","","3×","","","","4×","","","","5×")
             tickLabels.forEachIndexed { i, label ->
                 tickRow.addView(TextView(this).apply {
                     text = label
-                    textSize = if (i % 4 == 0) 10f else 8f
-                    typeface = if (i % 4 == 0) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
-                    setTextColor(if (i % 4 == 0) cAccent2 else Color.argb(80, 168, 156, 248))
+                    textSize = if (i == 3 || (i > 3 && (i - 3) % 4 == 0)) 10f else 8f
+                    typeface = if (i == 3 || (i > 3 && (i - 3) % 4 == 0)) Typeface.DEFAULT_BOLD else Typeface.DEFAULT
+                    setTextColor(if (i == 3 || (i > 3 && (i - 3) % 4 == 0)) cAccent2 else Color.argb(80, 168, 156, 248))
                     gravity = Gravity.CENTER
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
@@ -3249,7 +3285,276 @@ class MainActivity : AppCompatActivity() {
             container.addView(speedCard)
             container.addView(div())
 
-            // ── 3. Player Lock (multi-tap seek built-in) ──────────────────────
+            // ── 3. Video Lab controls ──────────────────────────────────────────
+            container.addView(sectionLabel("VIDEO LAB · OPT-IN CONTROLS"))
+
+            val muteCard = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+            }
+            muteCard.addView(TextView(this).apply {
+                text = "🔇"; textSize = 18f; gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(38.dp(), 38.dp()).apply { rightMargin = 12.dp() }
+            })
+            val muteCopy = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@MainActivity).apply {
+                    text = "Mute video"; textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = "Instantly mute or restore the active player"; textSize = 11f; setTextColor(cSub)
+                })
+            }
+            muteCard.addView(muteCopy)
+            val muteBtn = TextView(this).apply {
+                text = "Mute"
+                textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+                setPadding(14.dp(), 8.dp(), 14.dp(), 8.dp())
+                setTextColor(cAccent2)
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(40, 168, 156, 248)); cornerRadius = 18.dp().toFloat()
+                }
+            }
+            muteCard.addView(muteBtn)
+            fun refreshMuteButton() {
+                binding.webView.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video');return v?!!v.muted:false})()"
+                ) { raw ->
+                    val muted = raw?.trim() == "true"
+                    runOnUiThread {
+                        muteBtn.text = if (muted) "Unmute" else "Mute"
+                        muteBtn.setTextColor(if (muted) cSuccess else cAccent2)
+                    }
+                }
+            }
+            muteBtn.setOnClickListener {
+                binding.webView.evaluateJavascript(
+                    "(function(){var v=document.querySelector('video');if(v)v.muted=!v.muted;return v?!!v.muted:false})()"
+                ) { raw ->
+                    runOnUiThread { muteBtn.text = if (raw?.trim() == "true") "Unmute" else "Mute" }
+                }
+            }
+            container.addView(muteCard)
+            refreshMuteButton()
+            container.addView(div())
+
+            container.addView(toggleRow(
+                icon = "◎",
+                title = "Speed Memory",
+                sub = if (speedMemoryEnabled) {
+                    val host = domainKey(binding.webView.url ?: "")
+                    val saved = host?.let { speedMemory[it] }
+                    if (saved != null) "Auto-applies ${fmtRate(saved)} on $host and replacement videos"
+                    else "Ready — the next speed change is remembered for this domain"
+                } else "Off — playback speed changes stay temporary",
+                iconColor = if (speedMemoryEnabled) cSuccess else cAccent2,
+                checked = speedMemoryEnabled
+            ) { isOn ->
+                speedMemoryEnabled = isOn
+                prefs.edit().putBoolean(PREF_SPEED_MEMORY_ENABLED, isOn).apply()
+                if (isOn) {
+                    saveSpeedForDomain(binding.webView.url ?: "", videoPlaybackRate)
+                    applyPlaybackRateToPage(videoPlaybackRate)
+                }
+                applyVideoLabSettings()
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
+
+            val boosterCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 12.dp(), 16.dp(), 10.dp())
+            }
+            val boosterTop = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            boosterTop.addView(TextView(this).apply {
+                text = "🔊"; textSize = 18f; gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(38.dp(), 38.dp()).apply { rightMargin = 12.dp() }
+            })
+            val boosterText = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                addView(TextView(this@MainActivity).apply {
+                    text = "Volume Booster"; textSize = 13.5f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText)
+                })
+                addView(TextView(this@MainActivity).apply {
+                    text = if (volumeBoosterEnabled) "GainNode active · ${volumeBoosterGain}× output" else "Off · normal browser volume"
+                    textSize = 11f; setTextColor(cSub)
+                })
+            }
+            boosterTop.addView(boosterText)
+            val boosterSwitch = Switch(this).apply {
+                isChecked = volumeBoosterEnabled
+                thumbTintList = android.content.res.ColorStateList.valueOf(if (volumeBoosterEnabled) cAccent else Color.parseColor("#6B6B8F"))
+                setOnCheckedChangeListener { _, isOn ->
+                    volumeBoosterEnabled = isOn
+                    prefs.edit().putBoolean(PREF_VOLUME_BOOST_ENABLED, isOn).apply()
+                    applyVideoLabSettings()
+                    binding.root.post { refreshPanelContent() }
+                }
+            }
+            boosterTop.addView(boosterSwitch)
+            boosterCard.addView(boosterTop)
+            val boosterLabel = TextView(this).apply {
+                text = "Gain ${volumeBoosterGain}×  ·  up to 4×"
+                textSize = 11f; setTextColor(if (volumeBoosterEnabled) cAccent2 else cSub)
+                setPadding(50.dp(), 4.dp(), 0, 0)
+            }
+            boosterCard.addView(boosterLabel)
+            boosterCard.addView(SeekBar(this).apply {
+                max = 30
+                progress = ((volumeBoosterGain - 1f) * 10f).roundToInt().coerceIn(0, 30)
+                progressTintList = android.content.res.ColorStateList.valueOf(cAccent)
+                thumbTintList = android.content.res.ColorStateList.valueOf(cAccent)
+                setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                    override fun onProgressChanged(sb: SeekBar, value: Int, fromUser: Boolean) {
+                        if (!fromUser) return
+                        volumeBoosterGain = (1f + value / 10f).coerceIn(1f, 4f)
+                        boosterLabel.text = "Gain ${"%.1f".format(Locale.US, volumeBoosterGain)}×  ·  up to 4×"
+                        prefs.edit().putFloat(PREF_VOLUME_BOOST_GAIN, volumeBoosterGain).apply()
+                        applyVideoLabSettings()
+                    }
+                    override fun onStartTrackingTouch(sb: SeekBar) {}
+                    override fun onStopTrackingTouch(sb: SeekBar) {}
+                })
+            })
+            container.addView(boosterCard)
+            container.addView(div())
+
+            container.addView(toggleRow(
+                icon = "◌",
+                title = "Ambient Mode",
+                sub = if (ambientModeEnabled) "Live edge-pixel glow is rendered behind the player"
+                       else "Off · no canvas sampling or visual work",
+                iconColor = if (ambientModeEnabled) cAccent else cAccent2,
+                checked = ambientModeEnabled
+            ) { isOn ->
+                ambientModeEnabled = isOn
+                prefs.edit().putBoolean(PREF_AMBIENT_MODE_ENABLED, isOn).apply()
+                applyVideoLabSettings()
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
+
+            // Quality is deliberately a two-step flow: detect never changes
+            // playback; only tapping an option applies and remembers a level.
+            val qualityCard = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setBackgroundColor(cRow)
+                setPadding(16.dp(), 12.dp(), 16.dp(), 12.dp())
+            }
+            qualityCard.addView(TextView(this).apply {
+                text = "▣  Quality Override"; textSize = 13.5f
+                typeface = Typeface.DEFAULT_BOLD; setTextColor(cText)
+            })
+            qualityCard.addView(TextView(this).apply {
+                text = if (qualityOverrideEnabled) "Locked to detected level ${qualityOverrideLevel + 1}"
+                       else "Detect HLS.js / DASH.js levels without changing playback"
+                textSize = 11f; setTextColor(cSub); setPadding(0, 3.dp(), 0, 8.dp())
+            })
+            val qualityResults = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                visibility = View.GONE
+            }
+            val qualityDetect = TextView(this).apply {
+                text = "Detect available qualities"
+                textSize = 11.5f; typeface = Typeface.DEFAULT_BOLD; gravity = Gravity.CENTER
+                setPadding(12.dp(), 9.dp(), 12.dp(), 9.dp())
+                setTextColor(cAccent2)
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(35, 124, 111, 247)); cornerRadius = 10.dp().toFloat()
+                }
+            }
+            qualityDetect.setOnClickListener {
+                qualityResults.removeAllViews()
+                qualityResults.visibility = View.VISIBLE
+                qualityResults.addView(TextView(this).apply {
+                    text = "Scanning player instances…"; textSize = 11f; setTextColor(cSub)
+                    setPadding(0, 8.dp(), 0, 8.dp())
+                })
+                binding.webView.evaluateJavascript(
+                    "(function(){try{return window.__pwVideoLab&&window.__pwVideoLab.detectQuality?window.__pwVideoLab.detectQuality():'[]'}catch(_){return '[]'}})()"
+                ) { raw ->
+                    runOnUiThread {
+                        qualityResults.removeAllViews()
+                        try {
+                            val clean = raw?.trim()?.removeSurrounding("\"")?.replace("\\\"", "\"") ?: "[]"
+                            val found = org.json.JSONArray(clean)
+                            if (found.length() == 0) {
+                                qualityResults.addView(TextView(this).apply {
+                                    text = "No HLS.js or DASH.js instance was found. Detection is read-only."
+                                    textSize = 11f; setTextColor(cWarn)
+                                })
+                            } else {
+                                for (i in 0 until found.length()) {
+                                    val player = found.getJSONObject(i)
+                                    val levels = player.optJSONArray("levels") ?: continue
+                                    qualityResults.addView(TextView(this).apply {
+                                        text = "${player.optString("type").uppercase(Locale.US)} · ${player.optString("path")}"
+                                        textSize = 10f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cAccent2)
+                                        setPadding(0, 8.dp(), 0, 3.dp())
+                                    })
+                                    for (j in 0 until levels.length()) {
+                                        val level = levels.getJSONObject(j)
+                                        val h = level.optInt("height", 0)
+                                        val bitrate = level.optInt("bitrate", 0)
+                                        val label = if (h > 0) "${h}p" else "Level ${j + 1}"
+                                        val detail = if (bitrate > 0) " · ${bitrate / 1000} kbps" else ""
+                                        qualityResults.addView(TextView(this).apply {
+                                            text = "Apply  $label$detail"
+                                            textSize = 11.5f; gravity = Gravity.CENTER_VERTICAL
+                                            setTextColor(cText); setPadding(12.dp(), 8.dp(), 12.dp(), 8.dp())
+                                            background = GradientDrawable().apply {
+                                                setColor(Color.argb(24, 168, 156, 248)); cornerRadius = 9.dp().toFloat()
+                                            }
+                                            setOnClickListener {
+                                                qualityOverrideLevel = level.optInt("index", j)
+                                                qualityOverrideEnabled = true
+                                                prefs.edit().putBoolean(PREF_QUALITY_OVERRIDE_ENABLED, true)
+                                                    .putInt(PREF_QUALITY_OVERRIDE_LEVEL, qualityOverrideLevel).apply()
+                                                binding.webView.evaluateJavascript(
+                                                    "(function(){return window.__pwVideoLab&&window.__pwVideoLab.setQuality?window.__pwVideoLab.setQuality(${qualityOverrideLevel}):false})()",
+                                                    null
+                                                )
+                                                Toast.makeText(this@MainActivity, "Quality override applied", Toast.LENGTH_SHORT).show()
+                                                binding.root.post { refreshPanelContent() }
+                                            }
+                                        })
+                                    }
+                                }
+                            }
+                        } catch (_: Exception) {
+                            qualityResults.addView(TextView(this).apply {
+                                text = "Player response could not be read"; textSize = 11f; setTextColor(cWarn)
+                            })
+                        }
+                    }
+                }
+            }
+            qualityCard.addView(qualityDetect)
+            qualityCard.addView(qualityResults)
+            if (qualityOverrideEnabled) {
+                qualityCard.addView(TextView(this).apply {
+                    text = "Disable override"
+                    textSize = 11f; setTextColor(cDanger); setPadding(0, 10.dp(), 0, 0)
+                    setOnClickListener {
+                        qualityOverrideEnabled = false; qualityOverrideLevel = -1
+                        prefs.edit().putBoolean(PREF_QUALITY_OVERRIDE_ENABLED, false)
+                            .putInt(PREF_QUALITY_OVERRIDE_LEVEL, -1).apply()
+                        applyVideoLabSettings(); refreshPanelContent()
+                    }
+                })
+            }
+            container.addView(qualityCard)
+            container.addView(div())
+
+            // ── 4. Player Lock (multi-tap seek built-in) ──────────────────────
             // • 1 tap  → show 🔒 briefly (tap the icon itself to unlock)
             // • 2 taps → ±10 s   3 taps → ±30 s   4 taps → ±60 s   5+ → ±90 s
             // Direction = which half of the video was tapped (left/right)
@@ -4231,6 +4536,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
 
         // ═══════════════════════════════════════════════════════════════════════
+        // SECTION: Session Presets
+        // ═══════════════════════════════════════════════════════════════════════
+        if (showSec("sessions")) {
+            buildSessionPresetsSection(
+                container, cBg, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger, cSuccess, cWarn
+            )
+        }
+
+        // ═══════════════════════════════════════════════════════════════════════
         // SECTION: Custom Scripts Manager  ⚡
         // ═══════════════════════════════════════════════════════════════════════
         if (showAll || activeFilterChip == "customscripts") {
@@ -5076,6 +5390,516 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 }, true);
             })();
         """.trimIndent(), null)
+    }
+
+    // ── Video Lab: persistent, opt-in page controllers ───────────────────────
+
+    private fun domainKey(url: String): String? = try {
+        Uri.parse(url).host?.lowercase(Locale.US)?.removePrefix("www.")?.takeIf { it.isNotBlank() }
+    } catch (_: Exception) { null }
+
+    private fun loadSpeedMemory(prefs: android.content.SharedPreferences) {
+        speedMemory.clear()
+        try {
+            val obj = org.json.JSONObject(prefs.getString(PREF_SPEED_MEMORY, "{}") ?: "{}")
+            obj.keys().forEach { key ->
+                val value = obj.optDouble(key, 1.0).toFloat()
+                if (value in 0.25f..5f) speedMemory[key] = value
+            }
+        } catch (_: Exception) {}
+    }
+
+    private fun saveSpeedForDomain(url: String, speed: Float) {
+        val host = domainKey(url) ?: return
+        if (speed !in 0.25f..5f) return
+        speedMemory[host] = speed
+        val obj = org.json.JSONObject()
+        speedMemory.forEach { (key, value) -> obj.put(key, value.toDouble()) }
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putString(PREF_SPEED_MEMORY, obj.toString()).apply()
+    }
+
+    private fun applyPlaybackRateToPage(rate: Float = videoPlaybackRate) {
+        val safeRate = rate.coerceIn(0.25f, 5f)
+        binding.webView.evaluateJavascript(
+            "(function(r){try{if(window.__pwVideoLab&&window.__pwVideoLab.setRate){window.__pwVideoLab.setRate(r);return;}" +
+                "document.querySelectorAll('video').forEach(function(v){try{v.playbackRate=r}catch(_){}})}catch(_){} })($safeRate);",
+            null
+        )
+    }
+
+    /**
+     * The script intentionally uses both a MutationObserver and a short
+     * interval. A number of players replace their video element without
+     * changing the DOM subtree, so the interval is the reliable fallback.
+     */
+    private fun injectVideoLabControllers(view: WebView, pageUrl: String) {
+        val host = domainKey(pageUrl)
+        val savedRate = if (speedMemoryEnabled && host != null) speedMemory[host] else null
+        if (savedRate != null) videoPlaybackRate = savedRate
+        val rateArg = savedRate?.toString(Locale.US) ?: "0"
+        val gainArg = volumeBoosterGain.coerceIn(1f, 4f).toString(Locale.US)
+        val qualityArg = qualityOverrideLevel
+        view.evaluateJavascript("""
+            (function(rate,boostGain,boostOn,ambientOn,qualityOn,qualityLevel){
+              'use strict';
+              var root=window.__pwVideoLab=window.__pwVideoLab||{
+                sources:new WeakMap(), ambient:new WeakMap(), timer:null, observer:null,
+                audioContext:null, rate:0, boostGain:1, boostOn:false, ambientOn:false
+              };
+              root.rate=Number(rate)||0; root.boostGain=Number(boostGain)||1;
+              root.boostOn=!!boostOn; root.ambientOn=!!ambientOn;
+              root.qualityOn=!!qualityOn; root.qualityLevel=Number(qualityLevel);
+              function vids(){return Array.prototype.slice.call(document.querySelectorAll('video'));}
+              function setRate(r){
+                root.rate=Number(r)||0;
+                if(!root.rate)return;
+                vids().forEach(function(v){try{v.defaultPlaybackRate=root.rate;v.playbackRate=root.rate;}catch(_){}});
+              }
+              function boost(v){
+                if(!root.boostOn){
+                  var old=root.sources.get(v);
+                  if(old&&old.gain)try{old.gain.gain.value=1;}catch(_){}
+                  return;
+                }
+                try{
+                  var entry=root.sources.get(v);
+                  if(!entry){
+                    var C=window.AudioContext||window.webkitAudioContext;
+                    if(!C)return;
+                    root.audioContext=root.audioContext||new C();
+                    var source=root.audioContext.createMediaElementSource(v);
+                    var gain=root.audioContext.createGain();
+                    source.connect(gain);gain.connect(root.audioContext.destination);
+                    entry={gain:gain};root.sources.set(v,entry);
+                  }
+                  entry.gain.gain.value=Math.min(4,Math.max(1,root.boostGain));
+                  if(root.audioContext.state==='suspended')root.audioContext.resume().catch(function(){});
+                }catch(_){}
+              }
+              function ambient(v){
+                if(!root.ambientOn){
+                  if(v.__pwAmbient){v.__pwAmbient.remove();v.__pwAmbient=null;}
+                  return;
+                }
+                try{
+                  if(!v.parentElement)return;
+                  var p=v.parentElement;
+                  if(getComputedStyle(p).position==='static')p.style.position='relative';
+                  var back=v.__pwAmbient;
+                  if(!back){
+                    back=document.createElement('div');back.id='__pw_ambient_'+Math.random().toString(36).slice(2);
+                    Object.assign(back.style,{position:'absolute',inset:'-7%',zIndex:'0',pointerEvents:'none',
+                      filter:'blur(28px) saturate(1.45)',opacity:'.72',borderRadius:'18px',
+                      transform:'scale(1.04)',transition:'background 120ms linear'});
+                    p.insertBefore(back,v);v.__pwAmbient=back;
+                    v.style.position=v.style.position||'relative';
+                    v.style.zIndex='1';
+                  }
+                  var c=v.__pwAmbientCanvas||document.createElement('canvas');c.width=8;c.height=8;
+                  v.__pwAmbientCanvas=c;var x=c.getContext('2d',{willReadFrequently:true});
+                  x.drawImage(v,0,0,8,8);
+                  var d=x.getImageData(0,0,8,8).data, r=0,g=0,b=0,n=0;
+                  for(var i=0;i<8;i++){[i,56+i,i*8,(i+1)*8-1].forEach(function(q){
+                    r+=d[q*4];g+=d[q*4+1];b+=d[q*4+2];n++;
+                  });}
+                  r=Math.round(r/n);g=Math.round(g/n);b=Math.round(b/n);
+                  back.style.background='radial-gradient(ellipse at center,rgba('+r+','+g+','+b+',.95),rgba('+Math.round(r*.35)+','+Math.round(g*.35)+','+Math.round(b*.35)+',.2) 72%,transparent)';
+                }catch(_){}
+              }
+              function inspect(obj,path,depth,seen,out){
+                if(!obj||depth>3||out.length>12)return;
+                var t=typeof obj;if(t!=='object'&&t!=='function')return;
+                try{if(seen.indexOf(obj)>=0)return;seen.push(obj);}catch(_){}
+                try{
+                  var levels=obj.levels||obj._levels;
+                  if(levels&&levels.length&&levels.length<100){
+                    var found=false;for(var z=0;z<out.length;z++)if(out[z].obj===obj)found=true;
+                    if(!found)out.push({obj:obj,path:path,type:'hls',levels:Array.prototype.map.call(levels,function(l,i){return {index:i,height:l.height||0,width:l.width||0,bitrate:l.bitrate||l.bitrateKbps||0};})});
+                  }
+                  if(typeof obj.getBitrateInfoListFor==='function'){
+                    var info=obj.getBitrateInfoListFor('video')||[];
+                    if(info.length)out.push({obj:obj,path:path,type:'dash',levels:Array.prototype.map.call(info,function(l,i){return {index:i,height:l.height||0,width:l.width||0,bitrate:l.bitrate||0};})});
+                  }
+                  if(depth<2)Object.keys(obj).slice(0,80).forEach(function(k){
+                    var val;try{val=obj[k]}catch(_){return}
+                    if(val&&((typeof val==='object')||typeof val==='function'))inspect(val,path+'.'+k,depth+1,seen,out);
+                  });
+                }catch(_){}
+              }
+              root.detectQuality=function(){
+                var out=[],seen=[];
+                try{Object.keys(window).slice(0,300).forEach(function(k){try{inspect(window[k],'window.'+k,0,seen,out)}catch(_){}})}catch(_){}
+                vids().forEach(function(v){try{
+                  if(v.videoHeight||v.videoWidth)out.push({obj:null,path:'native video',type:'native',levels:[{index:0,height:v.videoHeight||0,width:v.videoWidth||0,bitrate:0}]});
+                }catch(_){}});
+                return JSON.stringify(out.map(function(x){return {path:x.path,type:x.type,levels:x.levels};}));
+              };
+              root.setQuality=function(index){
+                var out=[],seen=[];
+                try{Object.keys(window).slice(0,300).forEach(function(k){try{inspect(window[k],'window.'+k,0,seen,out)}catch(_){}})}catch(_){}
+                out.forEach(function(x){try{
+                  if(x.type==='hls'){x.obj.currentLevel=index;x.obj.loadLevel=index;x.obj.nextLevel=index;}
+                  else if(x.type==='dash'&&x.obj.setQualityFor){x.obj.setQualityFor('video',index);}
+                }catch(_){}});
+                root.qualityLevel=index;return true;
+              };
+              function tick(){
+                vids().forEach(function(v){
+                  if(root.rate>0){try{v.defaultPlaybackRate=root.rate;v.playbackRate=root.rate;}catch(_){}}
+                  boost(v);ambient(v);
+                });
+                if(root.qualityOn&&root.qualityLevel>=0)root.setQuality(root.qualityLevel);
+              }
+              root.setRate=setRate;
+              if(root.observer)try{root.observer.disconnect()}catch(_){}
+              try{root.observer=new MutationObserver(tick);root.observer.observe(document.documentElement,{subtree:true,childList:true});}catch(_){}
+              if(root.timer)clearInterval(root.timer);
+              root.timer=setInterval(tick,700);
+              tick();
+              if(root.ambientFrame)try{cancelAnimationFrame(root.ambientFrame)}catch(_){}
+              (function ambientLoop(){
+                if(!root.ambientOn){root.ambientFrame=null;return;}
+                vids().forEach(function(v){ambient(v);});
+                root.ambientFrame=requestAnimationFrame(ambientLoop);
+              })();
+            })($rateArg,$gainArg,${volumeBoosterEnabled},${ambientModeEnabled},${qualityOverrideEnabled},$qualityArg);
+        """.trimIndent(), null)
+    }
+
+    private fun applyVideoLabSettings() {
+        injectVideoLabControllers(binding.webView, binding.webView.url ?: "")
+    }
+
+    private fun restorePendingSessionScroll(view: WebView, url: String) {
+        val target = pendingSessionUrl
+        val y = pendingSessionScrollY
+        if (target == null || y == null || !sameUrlHost(target, url)) return
+        view.postDelayed({
+            view.evaluateJavascript("window.scrollTo(0,${y.coerceAtLeast(0)});", null)
+            pendingSessionUrl = null
+            pendingSessionScrollY = null
+        }, 450)
+    }
+
+    private fun sameUrlHost(a: String, b: String): Boolean =
+        domainKey(a) != null && domainKey(a) == domainKey(b)
+
+    private fun sessionPresets(): org.json.JSONArray {
+        val raw = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(PREF_SESSION_PRESETS, "[]") ?: "[]"
+        return try { org.json.JSONArray(raw) } catch (_: Exception) { org.json.JSONArray() }
+    }
+
+    private fun persistSessionPresets(sessions: org.json.JSONArray) {
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE).edit()
+            .putString(PREF_SESSION_PRESETS, sessions.toString()).apply()
+    }
+
+    private fun saveCurrentSession(name: String) {
+        val sessions = sessionPresets()
+        val sessionName = name.trim().ifBlank { "Session ${sessions.length() + 1}" }
+        binding.webView.evaluateJavascript(
+            "(function(){return JSON.stringify({url:location.href,scrollY:Math.round(window.scrollY||window.pageYOffset||0)})})()"
+        ) { raw ->
+            val snapshot = try {
+                val clean = raw?.trim()?.removeSurrounding("\"")?.replace("\\\"", "\"") ?: "{}"
+                org.json.JSONObject(clean)
+            } catch (_: Exception) { org.json.JSONObject() }
+            val preset = org.json.JSONObject()
+                .put("id", "session_${System.currentTimeMillis()}")
+                .put("name", sessionName)
+                .put("url", snapshot.optString("url", binding.webView.url ?: HOME_URL))
+                .put("scrollY", snapshot.optInt("scrollY", 0))
+                .put("createdAt", System.currentTimeMillis())
+                .put("activeVisualEffects", org.json.JSONArray(activeVisualEffects.toList()))
+                .put("activeCustomScripts", org.json.JSONArray(activeCustomScripts.toList()))
+                .put("activeAiFeatures", org.json.JSONArray(activeAiFeatures.toList()))
+                .put("activeRuntimeScripts", org.json.JSONArray(activeScripts.keys.toList()))
+                .put("speedMemoryEnabled", speedMemoryEnabled)
+                .put("speed", videoPlaybackRate)
+                .put("volumeBoosterEnabled", volumeBoosterEnabled)
+                .put("volumeBoosterGain", volumeBoosterGain)
+                .put("ambientModeEnabled", ambientModeEnabled)
+                .put("qualityOverrideEnabled", qualityOverrideEnabled)
+                .put("qualityOverrideLevel", qualityOverrideLevel)
+            sessions.put(preset)
+            while (sessions.length() > 20) sessions.remove(0)
+            persistSessionPresets(sessions)
+            Toast.makeText(this, "Session preset saved", Toast.LENGTH_SHORT).show()
+            binding.root.post { refreshPanelContent() }
+        }
+    }
+
+    private fun restoreSessionPreset(preset: org.json.JSONObject) {
+        val url = preset.optString("url", "").trim()
+        if (url.isBlank()) return
+
+        activeVisualEffects.clear()
+        preset.optJSONArray("activeVisualEffects")?.let { values ->
+            for (i in 0 until values.length()) values.optString(i)
+                .takeIf { it.isNotBlank() }?.let { activeVisualEffects.add(it) }
+        }
+        activeAiFeatures.clear()
+        preset.optJSONArray("activeAiFeatures")?.let { values ->
+            for (i in 0 until values.length()) values.optString(i)
+                .takeIf { it.isNotBlank() }?.let { activeAiFeatures.add(it) }
+        }
+        activeCustomScripts.clear()
+        preset.optJSONArray("activeCustomScripts")?.let { values ->
+            for (i in 0 until values.length()) values.optString(i)
+                .takeIf { it.isNotBlank() }?.let { activeCustomScripts.add(it) }
+        }
+        customScriptsList.replaceAll { script ->
+            script.copy(enabled = activeCustomScripts.contains(script.id))
+        }
+
+        speedMemoryEnabled = preset.optBoolean("speedMemoryEnabled", speedMemoryEnabled)
+        videoPlaybackRate = preset.optDouble("speed", videoPlaybackRate.toDouble()).toFloat()
+            .coerceIn(0.25f, 5f)
+        volumeBoosterEnabled = preset.optBoolean("volumeBoosterEnabled", volumeBoosterEnabled)
+        volumeBoosterGain = preset.optDouble("volumeBoosterGain", volumeBoosterGain.toDouble())
+            .toFloat().coerceIn(1f, 4f)
+        ambientModeEnabled = preset.optBoolean("ambientModeEnabled", ambientModeEnabled)
+        qualityOverrideEnabled = preset.optBoolean("qualityOverrideEnabled", qualityOverrideEnabled)
+        qualityOverrideLevel = preset.optInt("qualityOverrideLevel", qualityOverrideLevel)
+
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        prefs.edit()
+            .putBoolean(PREF_SPEED_MEMORY_ENABLED, speedMemoryEnabled)
+            .putFloat(PREF_VOLUME_BOOST_GAIN, volumeBoosterGain)
+            .putBoolean(PREF_VOLUME_BOOST_ENABLED, volumeBoosterEnabled)
+            .putBoolean(PREF_AMBIENT_MODE_ENABLED, ambientModeEnabled)
+            .putBoolean(PREF_QUALITY_OVERRIDE_ENABLED, qualityOverrideEnabled)
+            .putInt(PREF_QUALITY_OVERRIDE_LEVEL, qualityOverrideLevel)
+            .putString(PREF_VISUAL_EFFECTS, activeVisualEffects.joinToString(","))
+            .putString(PREF_AI_FEAT_ACTIVE, activeAiFeatures.joinToString(","))
+            .putString(PREF_CS_ACTIVE, activeCustomScripts.joinToString(","))
+            .apply()
+        persistCustomScripts()
+
+        pendingSessionUrl = url
+        pendingSessionScrollY = preset.optInt("scrollY", 0)
+        binding.webView.loadUrl(url)
+        Toast.makeText(this, "Restoring \"${preset.optString("name", "session")}\"", Toast.LENGTH_SHORT).show()
+        binding.root.post { refreshPanelContent() }
+    }
+
+    @SuppressLint("SetTextI18n")
+    private fun buildSessionPresetsSection(
+        container: LinearLayout,
+        cBg: Int,
+        cRow: Int,
+        cAccent: Int,
+        cAccent2: Int,
+        cText: Int,
+        cSub: Int,
+        cDiv: Int,
+        cDanger: Int,
+        cSuccess: Int,
+        cWarn: Int
+    ) {
+        val dp = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+        fun divider() = View(this).apply {
+            setBackgroundColor(cDiv)
+            layoutParams = LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 1)
+        }
+
+        val sessions = sessionPresets()
+        container.addView(TextView(this).apply {
+            text = "SESSION PRESETS"
+            textSize = 10.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(cAccent2)
+            setPadding(16.dp(), 14.dp(), 16.dp(), 5.dp())
+        })
+        container.addView(TextView(this).apply {
+            text = "Save the current page, scroll position, enabled scripts, effects, and Video Lab choices. Restore any preset in one tap."
+            textSize = 11f
+            setTextColor(cSub)
+            setPadding(16.dp(), 0, 16.dp(), 10.dp())
+        })
+        container.addView(TextView(this).apply {
+            text = "＋  Save current session"
+            textSize = 13.5f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(0, 13.dp(), 0, 13.dp())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply {
+                leftMargin = 12.dp()
+                rightMargin = 12.dp()
+                bottomMargin = 10.dp()
+            }
+            background = GradientDrawable().apply {
+                setColor(cAccent)
+                cornerRadius = 12.dp().toFloat()
+            }
+            setOnClickListener {
+                val input = EditText(this@MainActivity).apply {
+                    hint = "e.g. YouTube study setup"
+                    setTextColor(cText)
+                    setHintTextColor(cSub)
+                    setSingleLine(true)
+                    setPadding(12.dp(), 10.dp(), 12.dp(), 10.dp())
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#211E45"))
+                        cornerRadius = 9.dp().toFloat()
+                    }
+                }
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Name this session")
+                    .setMessage("The active page state will be captured.")
+                    .setView(input)
+                    .setPositiveButton("Save") { _, _ -> saveCurrentSession(input.text.toString()) }
+                    .setNegativeButton("Cancel", null)
+                    .show()
+            }
+        })
+        container.addView(divider())
+
+        if (sessions.length() == 0) {
+            container.addView(TextView(this).apply {
+                text = "No saved sessions yet\n\nSave a page once and it will appear here."
+                textSize = 12f
+                setTextColor(cSub)
+                gravity = Gravity.CENTER
+                setPadding(20.dp(), 28.dp(), 20.dp(), 28.dp())
+            })
+            return
+        }
+
+        val search = EditText(this).apply {
+            hint = "Search saved sessions"
+            textSize = 12f
+            setTextColor(cText)
+            setHintTextColor(cSub)
+            setSingleLine(true)
+            setPadding(14.dp(), 9.dp(), 14.dp(), 9.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#211E45"))
+                cornerRadius = 20.dp().toFloat()
+                setStroke(1, cDiv)
+            }
+        }
+        container.addView(search, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            leftMargin = 12.dp()
+            rightMargin = 12.dp()
+            topMargin = 8.dp()
+            bottomMargin = 6.dp()
+        })
+
+        val list = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        container.addView(list)
+
+        fun relativeTime(timestamp: Long): String {
+            val age = (System.currentTimeMillis() - timestamp).coerceAtLeast(0)
+            val minute = 60_000L
+            return when {
+                age < minute -> "just now"
+                age < 60 * minute -> "${age / minute}m ago"
+                age < 24 * 60 * minute -> "${age / (60 * minute)}h ago"
+                else -> "${age / (24 * 60 * minute)}d ago"
+            }
+        }
+        fun shortUrl(url: String): String = url.removePrefix("https://").removePrefix("http://")
+            .let { if (it.length > 42) it.take(40) + "…" else it }
+
+        fun render(query: String) {
+            list.removeAllViews()
+            val rows = (0 until sessions.length())
+                .map { sessions.getJSONObject(it) }
+                .asReversed()
+                .filter {
+                    query.isBlank() ||
+                        it.optString("name").contains(query, true) ||
+                        it.optString("url").contains(query, true)
+                }
+            rows.forEach { preset ->
+                val card = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setBackgroundColor(cRow)
+                    setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
+                }
+                val top = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                top.addView(TextView(this).apply {
+                    text = preset.optString("name", "Unnamed session")
+                    textSize = 13.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(cText)
+                    layoutParams = LinearLayout.LayoutParams(
+                        0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                    )
+                })
+                top.addView(TextView(this).apply {
+                    text = "Restore"
+                    textSize = 11f
+                    typeface = Typeface.DEFAULT_BOLD
+                    setTextColor(cSuccess)
+                    setPadding(10.dp(), 6.dp(), 10.dp(), 6.dp())
+                    background = GradientDrawable().apply {
+                        setColor(Color.argb(35, 74, 222, 128))
+                        cornerRadius = 14.dp().toFloat()
+                    }
+                    setOnClickListener { restoreSessionPreset(preset) }
+                })
+                card.addView(top)
+                card.addView(TextView(this).apply {
+                    text = "${shortUrl(preset.optString("url"))}  ·  ${relativeTime(preset.optLong("createdAt"))}"
+                    textSize = 10.5f
+                    setTextColor(cSub)
+                    setPadding(0, 4.dp(), 0, 7.dp())
+                })
+                card.addView(TextView(this).apply {
+                    text = "${preset.optJSONArray("activeCustomScripts")?.length() ?: 0} scripts  ·  " +
+                        "${preset.optJSONArray("activeVisualEffects")?.length() ?: 0} effects  ·  " +
+                        "scroll ${preset.optInt("scrollY", 0)}px"
+                    textSize = 10f
+                    setTextColor(cAccent2)
+                })
+                card.addView(TextView(this).apply {
+                    text = "Delete"
+                    textSize = 10.5f
+                    setTextColor(cDanger)
+                    setPadding(0, 9.dp(), 0, 0)
+                    setOnClickListener {
+                        AlertDialog.Builder(this@MainActivity)
+                            .setTitle("Delete session?")
+                            .setMessage("This preset cannot be restored after deletion.")
+                            .setPositiveButton("Delete") { _, _ ->
+                                for (i in sessions.length() - 1 downTo 0) {
+                                    if (sessions.getJSONObject(i).optString("id") == preset.optString("id")) {
+                                        sessions.remove(i)
+                                    }
+                                }
+                                persistSessionPresets(sessions)
+                                refreshPanelContent()
+                            }
+                            .setNegativeButton("Cancel", null)
+                            .show()
+                    }
+                })
+                list.addView(card)
+                list.addView(divider())
+            }
+        }
+
+        render("")
+        search.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(s: CharSequence?, start: Int, count: Int, after: Int) {}
+            override fun onTextChanged(s: CharSequence?, start: Int, before: Int, count: Int) {
+                render(s?.toString()?.trim() ?: "")
+            }
+            override fun afterTextChanged(s: android.text.Editable?) {}
+        })
     }
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────

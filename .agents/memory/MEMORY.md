@@ -1,1 +1,2 @@
 - [Script toggle flow](script-toggle-flow.md) — JavaScript toggles should enter through Script Manager, with AI as optional metadata assistance rather than a second install system.
+- [Video Lab controls](video-lab-controls.md) — video enhancements stay opt-in; persistent playback preferences must reapply to dynamically replaced media elements.
