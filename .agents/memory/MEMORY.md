@@ -1,1 +1,2 @@
 - [Script toggle flow](script-toggle-flow.md) — JavaScript toggles should enter through Script Manager, with AI as optional metadata assistance rather than a second install system.
+- [AI code button lifecycle](ai-code-button-lifecycle.md) — Provider WebViews need versioned DOM cleanup, stable completed-text gating, and observer self-mutation guards.

@@ -4322,9 +4322,20 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     private val PW_CHATGPT_JS = """
 (function(){
   'use strict';
-  if(window.__pwBtnsActive)return;
+  var PW_BUTTONS_VERSION='complete-live-v2';
+  // The AI WebView can survive Kotlin code changes. Remove rows created by an
+  // older injector before installing the current detector.
+  if(window.__pwBtnsVersion===PW_BUTTONS_VERSION){
+    if(window.__pwRefreshCodeBlocks)window.__pwRefreshCodeBlocks();
+    return;
+  }
+  document.querySelectorAll('.pw-row').forEach(function(row){row.remove();});
+  window.__pwBtnsVersion=PW_BUTTONS_VERSION;
   window.__pwBtnsActive=true;
   var s=document.createElement('style');
+  s.id='pw-btn-style';
+  var oldStyle=document.getElementById('pw-btn-style');
+  if(oldStyle)oldStyle.remove();
   s.textContent='.pw-row{display:flex;gap:5px;padding:5px 8px;background:#1a1a2e;flex-wrap:wrap;border-top:1px solid #2d2d50;margin-top:-1px;border-radius:0 0 6px 6px}.pw-btn{border:none;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;font-family:-apple-system,sans-serif}.pw-run{background:#10a37f;color:#fff}.pw-tog{background:#6c4ae6;color:#fff}.pw-copy{background:#21262d;color:#b0b8c8;border:1px solid #30363d}.pw-cons{background:#21262d;color:#b0b8c8;border:1px solid #30363d}#pw-back-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:none;background:rgba(108,74,230,0.18);cursor:pointer;flex-shrink:0;transition:background 0.15s}#pw-back-btn:hover{background:rgba(108,74,230,0.35)}#pw-back-btn svg{display:block}';
   document.head.appendChild(s);
   function codeText(pre){
@@ -4335,7 +4346,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     var codeEl=pre.querySelector('code');
     var c=((codeEl&&codeEl.className)||'')+' '+(pre.className||'');
     var m=c.match(/(?:language|lang)-([a-z0-9+#-]+)/i);
-    return m?m[1].toLowerCase():'';
+    if(m)return m[1].toLowerCase();
+    var attr=(pre.getAttribute('data-language')||pre.getAttribute('data-lang')||
+      (codeEl&&codeEl.getAttribute('data-language'))||(codeEl&&codeEl.getAttribute('data-lang'))||'').trim();
+    return attr.toLowerCase();
   }
   function isBalanced(code){
     var stack=[],single=false,double=false,template=false,line=false,block=false;
@@ -4366,7 +4380,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     if(!isBalanced(code))return false;
     if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
     if(/^\s*(body|html|#[\w-]+|\.[\w-]+)\s*\{[\s\S]*\}\s*$/i.test(code))return false;
-    if(!lang && !/(?:\b(?:const|let|var|function|class|if|for|while|try|async|await|return|new)\b|=>|[;{}]|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(])/m.test(code))return false;
+    // An explicit non-JS language (especially DeepSeek's "text") is never
+    // eligible. Without a language label, require a real JS construct/API;
+    // generic braces and semicolons caused ordinary prose blocks to qualify.
+    if(!lang && !/(?:\b(?:const|let|var|function|class|async|await|return|new)\b|=>|\b(?:if|for|while|switch|catch)\s*\(|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=\s*(?:[^=]|$))/m.test(code))return false;
     return true;
   }
   function removeRow(pre){
@@ -4377,6 +4394,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     var code=codeText(pre);
     if(!looksLikeJavaScript(pre,code)){removeRow(pre);pre.dataset.pwOk='0';return;}
     removeRow(pre);
+    pre.__pwCode=code;
+    pre.__pwRejectedText='';
     pre.dataset.pwOk='1';
     var row=document.createElement('div');
     row.className='pw-row';
@@ -4410,20 +4429,33 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
   }
   function schedule(pre){
     if(!pre)return;
+    var current=codeText(pre);
+    if(pre.__pwTimer&&pre.__pwScheduledText===current)return;
+    if(pre.__pwCode===current&&pre.nextElementSibling&&pre.nextElementSibling.dataset&&pre.nextElementSibling.dataset.pwRow==='1')return;
+    if(pre.__pwRejectedText===current)return;
     if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
+    pre.__pwScheduledText=current;
      // Chat responses are streamed into the same <pre>. Do not expose a Run
      // button merely because the partial text happens to be balanced; wait for
-     // the text to stop changing, then compare it again before adding controls.
+     // the text to stop changing and the provider's stop-generating control to
+     // disappear before adding controls.
      pre.__pwTimer=setTimeout(function(){
        pre.__pwTimer=null;
        var first=codeText(pre);
-       if(!looksLikeJavaScript(pre,first)){removeRow(pre);pre.dataset.pwOk='0';return;}
+       if(!looksLikeJavaScript(pre,first)){removeRow(pre);pre.__pwRejectedText=first;pre.dataset.pwOk='0';return;}
        setTimeout(function(){
          var second=codeText(pre);
-         if(first!==second){schedule(pre);return;}
+         if(first!==second||isGenerating()){schedule(pre);return;}
          addBtns(pre);
        },700);
-     },1400);
+     },1800);
+  }
+  function isGenerating(){
+    return !!document.querySelector(
+      '[aria-label*="Stop" i],[aria-label*="停止" i],' +
+      '[data-testid*="stop" i],[data-testid*="停止" i],' +
+      'button[title*="Stop" i],button[title*="停止" i]'
+    );
   }
   // Only process the OUTERMOST <pre> — ChatGPT sometimes nests a <pre> inside
   // another <pre>, which caused duplicate button rows for the same code block.
@@ -4437,7 +4469,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
    window.__pwRefreshCodeBlocks=function(){
      document.querySelectorAll('pre').forEach(function(pre){
        if(isNestedPre(pre))return;
-       pre.dataset.pwSeen='0';pre.dataset.pwOk='0';
+       pre.dataset.pwSeen='0';pre.dataset.pwOk='0';pre.__pwCode='';pre.__pwRejectedText='';
        removeRow(pre);if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
      });
      scan();
@@ -4445,6 +4477,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
   new MutationObserver(function(records){
     scan();
     records.forEach(function(r){
+      if(r.target&&r.target.closest&&r.target.closest('.pw-row'))return;
       var n=r.target;
       var pre=n&&n.nodeType===1?n.closest('pre'):(n&&n.parentElement?n.parentElement.closest('pre'):null);
       if(pre&&!isNestedPre(pre))schedule(pre);
@@ -4504,9 +4537,20 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     private val PW_DEEPSEEK_JS = """
 (function(){
   'use strict';
-  if(window.__pwBtnsActive)return;
+  var PW_BUTTONS_VERSION='complete-live-v2';
+  // The AI WebView can survive Kotlin code changes. Remove rows created by an
+  // older injector before installing the current detector.
+  if(window.__pwBtnsVersion===PW_BUTTONS_VERSION){
+    if(window.__pwRefreshCodeBlocks)window.__pwRefreshCodeBlocks();
+    return;
+  }
+  document.querySelectorAll('.pw-row').forEach(function(row){row.remove();});
+  window.__pwBtnsVersion=PW_BUTTONS_VERSION;
   window.__pwBtnsActive=true;
   var s=document.createElement('style');
+  s.id='pw-btn-style';
+  var oldStyle=document.getElementById('pw-btn-style');
+  if(oldStyle)oldStyle.remove();
   s.textContent='.pw-row{display:flex;gap:5px;padding:5px 8px;background:#1a1a2e;flex-wrap:wrap;border-top:1px solid #2d2d50;margin-top:-1px;border-radius:0 0 6px 6px}.pw-btn{border:none;padding:4px 10px;border-radius:5px;cursor:pointer;font-size:11px;font-weight:700;font-family:-apple-system,sans-serif}.pw-run{background:#10a37f;color:#fff}.pw-tog{background:#6c4ae6;color:#fff}.pw-copy{background:#21262d;color:#b0b8c8;border:1px solid #30363d}.pw-cons{background:#21262d;color:#b0b8c8;border:1px solid #30363d}#pw-back-btn{display:inline-flex;align-items:center;justify-content:center;width:36px;height:36px;border-radius:50%;border:none;background:rgba(77,158,255,0.18);cursor:pointer;flex-shrink:0;transition:background 0.15s}#pw-back-btn:hover{background:rgba(77,158,255,0.35)}#pw-back-btn svg{display:block}';
   document.head.appendChild(s);
 
@@ -4516,9 +4560,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      if(!raw.trim()||!looksLikeJavaScript(pre,raw)){removeRow(pre);return;}
       if(pre.__pwCode===raw&&pre.nextElementSibling&&pre.nextElementSibling.dataset&&pre.nextElementSibling.dataset.pwRow==='1')return;
       pre.__pwCode=raw;
+      pre.__pwRejectedText='';
      removeRow(pre);
     var row=document.createElement('div');
     row.className='pw-row';
+    row.dataset.pwRow='1';
     var run=document.createElement('button');run.className='pw-btn pw-run';run.textContent='▶ Run';
      run.onclick=function(e){
        e.stopPropagation();
@@ -4549,7 +4595,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      var codeEl=pre.querySelector('code');
      var c=((codeEl&&codeEl.className)||'')+' '+(pre.className||'');
      var m=c.match(/(?:language|lang)-([a-z0-9+#-]+)/i);
-     return m?m[1].toLowerCase():'';
+     if(m)return m[1].toLowerCase();
+     var attr=(pre.getAttribute('data-language')||pre.getAttribute('data-lang')||
+       (codeEl&&codeEl.getAttribute('data-language'))||(codeEl&&codeEl.getAttribute('data-lang'))||'').trim();
+     return attr.toLowerCase();
    }
    function isBalanced(code){
      var stack=[],single=false,double=false,template=false,line=false,block=false;
@@ -4577,41 +4626,51 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      if(lang&&!/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro)$/.test(lang))return false;
      if(!code||code.length<8||!isBalanced(code))return false;
      if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
-     return !!(/(?:\b(?:const|let|var|function|class|if|for|while|try|async|await|return|new)\b|=>|[;{}]|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(])/m.test(code));
+     return !!lang || !!(/(?:\b(?:const|let|var|function|class|async|await|return|new)\b|=>|\b(?:if|for|while|switch|catch)\s*\(|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=\s*(?:[^=]|$))/m.test(code));
    }
     function schedule(pre){
      if(!pre)return;
       var current=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
       if(pre.__pwCode===current&&pre.nextElementSibling&&pre.nextElementSibling.dataset&&pre.nextElementSibling.dataset.pwRow==='1')return;
+      if(pre.__pwRejectedText===current)return;
       if(pre.__pwTimer&&pre.__pwScheduledText===current)return;
      if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
       pre.__pwScheduledText=current;
      pre.__pwTimer=setTimeout(function(){
        pre.__pwTimer=null;
        var first=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
-       if(!looksLikeJavaScript(pre,first)){removeRow(pre);return;}
+       if(!looksLikeJavaScript(pre,first)){removeRow(pre);pre.__pwRejectedText=first;return;}
        setTimeout(function(){
          var second=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
-         if(first!==second){schedule(pre);return;}
+         if(first!==second||isGenerating()){schedule(pre);return;}
          addButtons(pre);
        },700);
-     },1400);
+     },1800);
    }
-   function scan(){document.querySelectorAll('pre').forEach(function(pre){schedule(pre);});}
+   function isGenerating(){
+     return !!document.querySelector(
+       '[aria-label*="Stop" i],[aria-label*="停止" i],' +
+       '[data-testid*="stop" i],[data-testid*="停止" i],' +
+       'button[title*="Stop" i],button[title*="停止" i]'
+     );
+   }
+   function isNestedPre(pre){return !!(pre.parentElement&&pre.parentElement.closest('pre'));}
+   function scan(){document.querySelectorAll('pre').forEach(function(pre){if(!isNestedPre(pre))schedule(pre);});}
    window.__pwRefreshCodeBlocks=function(){
-     document.querySelectorAll('pre').forEach(function(pre){removeRow(pre);if(pre.__pwTimer)clearTimeout(pre.__pwTimer);});
+     document.querySelectorAll('pre').forEach(function(pre){removeRow(pre);pre.__pwCode='';pre.__pwRejectedText='';if(pre.__pwTimer)clearTimeout(pre.__pwTimer);});
      scan();
    };
   var _obs=new MutationObserver(function(muts){
      scan();
     muts.forEach(function(m){
+       if(m.target&&m.target.closest&&m.target.closest('.pw-row'))return;
        var target=m.target;
        var pre=target&&target.nodeType===1?target.closest('pre'):(target&&target.parentElement?target.parentElement.closest('pre'):null);
-       if(pre)schedule(pre);
+       if(pre&&!isNestedPre(pre))schedule(pre);
       m.addedNodes.forEach(function(n){
         if(n.nodeType!==1)return;
-         if(n.tagName==='PRE'){schedule(n);}
-         else n.querySelectorAll&&n.querySelectorAll('pre').forEach(schedule);
+         if(n.tagName==='PRE'&&!isNestedPre(n)){schedule(n);}
+         else n.querySelectorAll&&n.querySelectorAll('pre').forEach(function(p){if(!isNestedPre(p))schedule(p);});
       });
     });
   });
