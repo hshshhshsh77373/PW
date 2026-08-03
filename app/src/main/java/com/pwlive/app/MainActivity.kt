@@ -1693,6 +1693,24 @@ class MainActivity : AppCompatActivity() {
                 .getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
             binding.webView.loadUrl(goHomeUrl)
         }
+
+        // ── Instant JS Console button ───────────────────────────────────────
+        // This is the same action used by the JS Console row in the panel.
+        val consoleHeaderBtn = ImageButton(this).apply {
+            contentDescription = "Open JavaScript Console"
+            setColorFilter(C_ACCENT2)
+            setImageResource(R.drawable.ic_console)
+            val size = 36.dp()
+            layoutParams = LinearLayout.LayoutParams(size, size).apply { leftMargin = 4.dp() }
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#30FFFFFF"))
+                cornerRadius = 18.dp().toFloat()
+            }
+            setPadding(9.dp(), 9.dp(), 9.dp(), 9.dp())
+            setOnClickListener { openConsoleMode() }
+        }
+
         // ── AI provider switcher button (shown only when AI tab is active) ──────
         val aiSwitchBtn = TextView(this).apply {
             textSize = 13f
@@ -1711,6 +1729,7 @@ class MainActivity : AppCompatActivity() {
         updateAiProviderBtnAppearance()
 
         header.addView(aiSwitchBtn)
+        header.addView(consoleHeaderBtn)
         header.addView(pencilBtn)
         header.addView(refreshBtn)
         header.addView(goHomeHeaderBtn)
