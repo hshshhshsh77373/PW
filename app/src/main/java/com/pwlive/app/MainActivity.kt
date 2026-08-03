@@ -54,6 +54,10 @@ class MainActivity : AppCompatActivity() {
     private lateinit var binding: ActivityMainBinding
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
+    private var pendingWebPermissionRequest: PermissionRequest? = null
+    private var pendingWebPermissionResources: Array<String> = emptyArray()
+    private var pendingGeolocationOrigin: String? = null
+    private var pendingGeolocationCallback: GeolocationPermissions.Callback? = null
     private var insetsController: WindowInsetsControllerCompat? = null
 
     // Vol Up + Vol Down combo → settings panel
@@ -176,6 +180,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_AI_FEATURES            = "ai_permanent_features"
         const val PREF_AI_FEAT_ACTIVE         = "ai_feat_active"
         const val PREF_CHAT_TIMESTAMP         = "ai_chat_first_msg_ts"  // 24h auto-clear
+        const val PREF_VIDEO_PLAYBACK_RATE    = "video_playback_rate"
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
@@ -213,6 +218,8 @@ class MainActivity : AppCompatActivity() {
             )
         }
         private const val PERMISSION_REQUEST_CODE = 100
+        private const val WEB_PERMISSION_REQUEST_CODE = 101
+        private const val GEOLOCATION_PERMISSION_REQUEST_CODE = 102
     }
 
     // ── File chooser launcher ─────────────────────────────────────────────────
@@ -234,6 +241,7 @@ class MainActivity : AppCompatActivity() {
                 fileChooserCallback?.onReceiveValue(null)
             }
             fileChooserCallback = null
+            cameraImageUri = null
         }
 
     // ── SAF folder picker ─────────────────────────────────────────────────────
@@ -268,6 +276,7 @@ class MainActivity : AppCompatActivity() {
         adBlockEnabled        = prefs.getBoolean(PREF_AD_BLOCK, false)
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
         activeAiProvider      = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
+        videoPlaybackRate     = prefs.getFloat(PREF_VIDEO_PLAYBACK_RATE, 1.0f).coerceIn(0.25f, 5.0f)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -843,6 +852,7 @@ class MainActivity : AppCompatActivity() {
                 binding.progressBar.visibility = View.VISIBLE
                 injectBlobHooks(view)
                 injectConsoleHooks(view)
+                injectPlaybackRate(view)
                 // Inject "page_start" custom scripts
                 injectCustomScriptsForTiming(view, url, "page_start")
             }
@@ -921,6 +931,7 @@ class MainActivity : AppCompatActivity() {
 
                 // ── Inject "page_end" custom scripts ──────────────────────
                 injectCustomScriptsForTiming(view, url, "page_end")
+                injectPlaybackRate(view)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -967,10 +978,11 @@ class MainActivity : AppCompatActivity() {
             override fun onGeolocationPermissionsShowPrompt(
                 origin: String, callback: GeolocationPermissions.Callback
             ) {
-                callback.invoke(origin,
-                    ContextCompat.checkSelfPermission(this@MainActivity,
-                        Manifest.permission.ACCESS_FINE_LOCATION) == PackageManager.PERMISSION_GRANTED,
-                    false)
+                requestGeolocationPermission(origin, callback)
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                requestWebPermissions(request)
             }
 
             override fun onCreateWindow(
@@ -3191,8 +3203,9 @@ class MainActivity : AppCompatActivity() {
                             val v = input.text.toString().toFloatOrNull()
                             if (v != null && v in 0.25f..5f) {
                                 videoPlaybackRate = v
-                                binding.webView.evaluateJavascript(
-                                    "(function(r){try{if(window.videojs){const el=document.querySelector('.video-js')||document.getElementById('vjs_video_3');if(el){videojs(el).playbackRate(r);return;}}}catch(_){}const v=document.querySelector('video');if(v)v.playbackRate=r;})($v);", null)
+                                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                                    .edit().putFloat(PREF_VIDEO_PLAYBACK_RATE, v).apply()
+                                injectPlaybackRate(binding.webView)
                                 Toast.makeText(this@MainActivity, "Speed → ${v}×", Toast.LENGTH_SHORT).show()
                                 refreshPanelContent()
                             } else {
@@ -3234,8 +3247,10 @@ class MainActivity : AppCompatActivity() {
 
             // SeekBar  (0–20 → 0.0–5.0 in 0.25 steps)
             val seekBar = android.widget.SeekBar(this).apply {
-                max = 20
-                progress = (videoPlaybackRate / 0.25f).toInt().coerceIn(0, 20)
+                // 0.25× is the minimum accepted by the native and page
+                // controllers; never expose a misleading 0× position.
+                max = 19
+                progress = ((videoPlaybackRate - 0.25f) / 0.25f).toInt().coerceIn(0, 19)
                 progressTintList = android.content.res.ColorStateList.valueOf(cAccent)
                 thumbTintList    = android.content.res.ColorStateList.valueOf(cAccent)
                 layoutParams = LinearLayout.LayoutParams(
@@ -3245,11 +3260,12 @@ class MainActivity : AppCompatActivity() {
                 setOnSeekBarChangeListener(object : android.widget.SeekBar.OnSeekBarChangeListener {
                     override fun onProgressChanged(sb: android.widget.SeekBar?, prog: Int, fromUser: Boolean) {
                         if (!fromUser) return
-                        val rate = prog * 0.25f
+                        val rate = 0.25f + prog * 0.25f
                         videoPlaybackRate = rate
+                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                            .edit().putFloat(PREF_VIDEO_PLAYBACK_RATE, rate).apply()
                         speedBadge.text = fmtRate(rate)
-                        binding.webView.evaluateJavascript(
-                            "(function(r){try{if(window.videojs){const el=document.querySelector('.video-js')||document.getElementById('vjs_video_3');if(el){videojs(el).playbackRate(r);return;}}}catch(_){}const v=document.querySelector('video');if(v)v.playbackRate=r;})($rate);", null)
+                        injectPlaybackRate(binding.webView)
                     }
                     override fun onStartTrackingTouch(sb: android.widget.SeekBar?) {}
                     override fun onStopTrackingTouch(sb: android.widget.SeekBar?) {}
@@ -4369,7 +4385,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     run.className='pw-btn pw-run';run.textContent='▶ Run';
     run.onclick=function(){
       var latest=codeText(pre);
-      if(!looksLikeJavaScript(pre,latest)){run.textContent='⚠ Wait for complete JS';setTimeout(function(){run.textContent='▶ Run';},1800);return;}
+       if(!looksLikeJavaScript(pre,latest)){run.textContent='↻ Refetching…';try{PwBridge.refetchCodeBlocks();}catch(ex){}setTimeout(function(){run.textContent='▶ Run';},2200);return;}
       PwBridge.runCode(latest);run.textContent='⏳…';setTimeout(function(){run.textContent='▶ Run';},2800);
     };
     row.appendChild(run);
@@ -4377,7 +4393,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     tog.className='pw-btn pw-tog';tog.textContent='⚡ Make Toggle';
     tog.onclick=function(){
       var latest=codeText(pre);
-      if(!looksLikeJavaScript(pre,latest)){tog.textContent='⚠ Wait for complete JS';setTimeout(function(){tog.textContent='⚡ Make Toggle';},1800);return;}
+       if(!looksLikeJavaScript(pre,latest)){tog.textContent='↻ Refetching…';try{PwBridge.refetchCodeBlocks();}catch(ex){}setTimeout(function(){tog.textContent='⚡ Make Toggle';},2200);return;}
       PwBridge.makeToggle(latest);
     };
     row.appendChild(tog);
@@ -4395,7 +4411,19 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
   function schedule(pre){
     if(!pre)return;
     if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
-    pre.__pwTimer=setTimeout(function(){pre.__pwTimer=null;addBtns(pre);},800);
+     // Chat responses are streamed into the same <pre>. Do not expose a Run
+     // button merely because the partial text happens to be balanced; wait for
+     // the text to stop changing, then compare it again before adding controls.
+     pre.__pwTimer=setTimeout(function(){
+       pre.__pwTimer=null;
+       var first=codeText(pre);
+       if(!looksLikeJavaScript(pre,first)){removeRow(pre);pre.dataset.pwOk='0';return;}
+       setTimeout(function(){
+         var second=codeText(pre);
+         if(first!==second){schedule(pre);return;}
+         addBtns(pre);
+       },700);
+     },1400);
   }
   // Only process the OUTERMOST <pre> — ChatGPT sometimes nests a <pre> inside
   // another <pre>, which caused duplicate button rows for the same code block.
@@ -4406,6 +4434,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
       if(pre.dataset.pwSeen!=='1'){pre.dataset.pwSeen='1';schedule(pre);}
     });
   }
+   window.__pwRefreshCodeBlocks=function(){
+     document.querySelectorAll('pre').forEach(function(pre){
+       if(isNestedPre(pre))return;
+       pre.dataset.pwSeen='0';pre.dataset.pwOk='0';
+       removeRow(pre);if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
+     });
+     scan();
+   };
   new MutationObserver(function(records){
     scan();
     records.forEach(function(r){
@@ -4475,36 +4511,112 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
   document.head.appendChild(s);
 
   function addButtons(pre){
-    if(pre.dataset.pwDone)return;
-    pre.dataset.pwDone='1';
-    var code=pre.querySelector('code')||pre;
-    var raw=code.innerText||code.textContent||'';
-    if(!raw.trim())return;
+     var code=pre.querySelector('code')||pre;
+     var raw=(code.innerText||code.textContent||'').replace(/\r\n?/g,'\n').trim();
+     if(!raw.trim()||!looksLikeJavaScript(pre,raw)){removeRow(pre);return;}
+      if(pre.__pwCode===raw&&pre.nextElementSibling&&pre.nextElementSibling.dataset&&pre.nextElementSibling.dataset.pwRow==='1')return;
+      pre.__pwCode=raw;
+     removeRow(pre);
     var row=document.createElement('div');
     row.className='pw-row';
     var run=document.createElement('button');run.className='pw-btn pw-run';run.textContent='▶ Run';
-    run.onclick=function(e){e.stopPropagation();try{PwBridge.runCode(raw);}catch(ex){}};
+     run.onclick=function(e){
+       e.stopPropagation();
+       var latest=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
+       if(!looksLikeJavaScript(pre,latest)){run.textContent='↻ Refreshing…';try{PwBridge.refetchCodeBlocks();}catch(ex){};setTimeout(function(){run.textContent='▶ Run';},2200);return;}
+       try{PwBridge.runCode(latest);}catch(ex){}
+     };
     var tog=document.createElement('button');tog.className='pw-btn pw-tog';tog.textContent='⚡ Make Toggle';
-    tog.onclick=function(e){e.stopPropagation();try{PwBridge.makeToggle(raw);}catch(ex){}};
+     tog.onclick=function(e){
+       e.stopPropagation();
+       var latest=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
+       if(!looksLikeJavaScript(pre,latest)){try{PwBridge.refetchCodeBlocks();}catch(ex){};return;}
+       try{PwBridge.makeToggle(latest);}catch(ex){}
+     };
     var cop=document.createElement('button');cop.className='pw-btn pw-copy';cop.textContent='📋 Copy';
-    cop.onclick=function(e){e.stopPropagation();try{PwBridge.copyCode(raw);}catch(ex){}};
+     cop.onclick=function(e){e.stopPropagation();try{PwBridge.copyCode(((pre.querySelector('code')||pre).innerText||''));}catch(ex){}};
     var con=document.createElement('button');con.className='pw-btn pw-cons';con.textContent='🖥 Console';
     con.onclick=function(e){e.stopPropagation();try{PwBridge.openConsole();}catch(ex){}};
     row.appendChild(run);row.appendChild(tog);row.appendChild(cop);row.appendChild(con);
     pre.parentNode.insertBefore(row,pre.nextSibling);
   }
 
-  document.querySelectorAll('pre').forEach(addButtons);
+   function removeRow(pre){
+     var next=pre.nextElementSibling;
+     if(next&&next.dataset&&next.dataset.pwRow==='1')next.remove();
+   }
+   function language(pre){
+     var codeEl=pre.querySelector('code');
+     var c=((codeEl&&codeEl.className)||'')+' '+(pre.className||'');
+     var m=c.match(/(?:language|lang)-([a-z0-9+#-]+)/i);
+     return m?m[1].toLowerCase():'';
+   }
+   function isBalanced(code){
+     var stack=[],single=false,double=false,template=false,line=false,block=false;
+     for(var i=0;i<code.length;i++){
+       var c=code[i],n=code[i+1];
+       if(line){if(c==='\n')line=false;continue;}
+       if(block){if(c==='*'&&n==='/'){block=false;i++;}continue;}
+       if(single){if(c==='\\')i++;else if(c==="'")single=false;continue;}
+       if(double){if(c==='\\')i++;else if(c==='"')double=false;continue;}
+       if(template){if(c==='\\')i++;else if(c==='`')template=false;continue;}
+       if(c==='/'&&n==='/'){line=true;i++;continue;}
+       if(c==='/'&&n==='*'){block=true;i++;continue;}
+       if(c==="'"){single=true;continue;} if(c==='"'){double=true;continue;}
+       if(c==='`'){template=true;continue;}
+       if(c==='('||c==='['||c==='{')stack.push(c);
+       else if(c===')'||c===']'||c==='}'){
+         var open=stack.pop();
+         if((c===')'&&open!=='(')||(c===']'&&open!=='[')||(c==='}'&&open!=='{'))return false;
+       }
+     }
+     return !single&&!double&&!template&&!line&&!block&&!stack.length;
+   }
+   function looksLikeJavaScript(pre,code){
+     var lang=language(pre);
+     if(lang&&!/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro)$/.test(lang))return false;
+     if(!code||code.length<8||!isBalanced(code))return false;
+     if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
+     return !!(/(?:\b(?:const|let|var|function|class|if|for|while|try|async|await|return|new)\b|=>|[;{}]|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(])/m.test(code));
+   }
+    function schedule(pre){
+     if(!pre)return;
+      var current=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
+      if(pre.__pwCode===current&&pre.nextElementSibling&&pre.nextElementSibling.dataset&&pre.nextElementSibling.dataset.pwRow==='1')return;
+      if(pre.__pwTimer&&pre.__pwScheduledText===current)return;
+     if(pre.__pwTimer)clearTimeout(pre.__pwTimer);
+      pre.__pwScheduledText=current;
+     pre.__pwTimer=setTimeout(function(){
+       pre.__pwTimer=null;
+       var first=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
+       if(!looksLikeJavaScript(pre,first)){removeRow(pre);return;}
+       setTimeout(function(){
+         var second=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
+         if(first!==second){schedule(pre);return;}
+         addButtons(pre);
+       },700);
+     },1400);
+   }
+   function scan(){document.querySelectorAll('pre').forEach(function(pre){schedule(pre);});}
+   window.__pwRefreshCodeBlocks=function(){
+     document.querySelectorAll('pre').forEach(function(pre){removeRow(pre);if(pre.__pwTimer)clearTimeout(pre.__pwTimer);});
+     scan();
+   };
   var _obs=new MutationObserver(function(muts){
+     scan();
     muts.forEach(function(m){
+       var target=m.target;
+       var pre=target&&target.nodeType===1?target.closest('pre'):(target&&target.parentElement?target.parentElement.closest('pre'):null);
+       if(pre)schedule(pre);
       m.addedNodes.forEach(function(n){
         if(n.nodeType!==1)return;
-        if(n.tagName==='PRE'){addButtons(n);}
-        else n.querySelectorAll&&n.querySelectorAll('pre').forEach(addButtons);
+         if(n.tagName==='PRE'){schedule(n);}
+         else n.querySelectorAll&&n.querySelectorAll('pre').forEach(schedule);
       });
     });
   });
   _obs.observe(document.body,{childList:true,subtree:true});
+   scan();
 
   // ── Notify native of SPA URL changes ────────────────────────────────────
   (function(){
@@ -4665,7 +4777,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 return true
             }
         }
-        wv.webChromeClient = android.webkit.WebChromeClient()
+        wv.webChromeClient = createAiWebChromeClient()
         // Resume at last-visited URL; fall back to user-chosen default; then chatgpt.com
         val prefs2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val resumeUrl = prefs2.getString(PREF_CHATGPT_URL, null)
@@ -4707,7 +4819,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 return true
             }
         }
-        wv.webChromeClient = android.webkit.WebChromeClient()
+        wv.webChromeClient = createAiWebChromeClient()
         // Resume at last-visited URL; fall back to user-chosen default; then chat.deepseek.com
         val prefs2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         val resumeUrl = prefs2.getString(PREF_DEEPSEEK_URL, null)
@@ -4833,7 +4945,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         fun runCode(code: String) {
             runOnUiThread {
                 val safeCode = normalizeDetectedJavaScript(code)
-                if (safeCode == null) return@runOnUiThread
+                if (safeCode == null) {
+                    refetchActiveAiCodeBlocks()
+                    return@runOnUiThread
+                }
                 aiPendingRunLogs.clear()
                 val runJs = "(function(){try{\n$safeCode\n}catch(__e){try{AndroidConsole.log('error',__e.toString());}catch(_){}}})();"
                 binding.webView.evaluateJavascript(runJs, null)
@@ -4846,8 +4961,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun makeToggle(code: String) {
             runOnUiThread {
-                openDetectedScriptEditor(code)
+                if (normalizeDetectedJavaScript(code) == null) {
+                    refetchActiveAiCodeBlocks()
+                } else {
+                    openDetectedScriptEditor(code)
+                }
             }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun refetchCodeBlocks() {
+            runOnUiThread { refetchActiveAiCodeBlocks() }
         }
 
         @android.webkit.JavascriptInterface
@@ -5233,6 +5357,183 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             ActivityCompat.requestPermissions(this, missing.toTypedArray(), PERMISSION_REQUEST_CODE)
     }
 
+    /**
+     * WebView permissions are separate from Android runtime permissions. Sites such
+     * as ChatGPT and DeepSeek ask through WebChromeClient, so the request must be
+     * held while Android displays its permission dialog and granted afterwards.
+     */
+    private fun requestWebPermissions(request: PermissionRequest) {
+        val allowed = request.resources.filter {
+            it == PermissionRequest.RESOURCE_AUDIO_CAPTURE ||
+                it == PermissionRequest.RESOURCE_VIDEO_CAPTURE
+        }.toTypedArray()
+        if (allowed.isEmpty()) {
+            request.deny()
+            return
+        }
+
+        val required = mutableListOf<String>()
+        if (PermissionRequest.RESOURCE_AUDIO_CAPTURE in allowed &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) != PackageManager.PERMISSION_GRANTED) {
+            required.add(Manifest.permission.RECORD_AUDIO)
+        }
+        if (PermissionRequest.RESOURCE_VIDEO_CAPTURE in allowed &&
+            ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) != PackageManager.PERMISSION_GRANTED) {
+            required.add(Manifest.permission.CAMERA)
+        }
+
+        if (required.isEmpty()) {
+            request.grant(allowed)
+        } else {
+            pendingWebPermissionRequest?.deny()
+            pendingWebPermissionRequest = request
+            pendingWebPermissionResources = allowed
+            ActivityCompat.requestPermissions(
+                this,
+                required.distinct().toTypedArray(),
+                WEB_PERMISSION_REQUEST_CODE
+            )
+        }
+    }
+
+    private fun requestGeolocationPermission(
+        origin: String,
+        callback: GeolocationPermissions.Callback
+    ) {
+        if (ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+            PackageManager.PERMISSION_GRANTED
+        ) {
+            callback.invoke(origin, true, true)
+            return
+        }
+        pendingGeolocationOrigin = origin
+        pendingGeolocationCallback = callback
+        ActivityCompat.requestPermissions(
+            this,
+            arrayOf(Manifest.permission.ACCESS_FINE_LOCATION, Manifest.permission.ACCESS_COARSE_LOCATION),
+            GEOLOCATION_PERMISSION_REQUEST_CODE
+        )
+    }
+
+    private fun createAiWebChromeClient(): WebChromeClient =
+        object : WebChromeClient() {
+            override fun onShowFileChooser(
+                webView: WebView,
+                filePathCallback: ValueCallback<Array<Uri>>,
+                fileChooserParams: FileChooserParams
+            ): Boolean {
+                fileChooserCallback?.onReceiveValue(null)
+                fileChooserCallback = filePathCallback
+                cameraImageUri = null
+
+                val chooserIntent = try {
+                    fileChooserParams.createIntent().apply {
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, fileChooserParams.mode == FileChooserParams.MODE_OPEN_MULTIPLE)
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                } catch (_: Exception) {
+                    Intent(Intent.ACTION_OPEN_DOCUMENT).apply {
+                        type = "*/*"
+                        putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true)
+                        addCategory(Intent.CATEGORY_OPENABLE)
+                    }
+                }
+
+                // Add camera capture when the page accepts images. The chooser
+                // still keeps the Android Storage Access Framework as the default.
+                if (fileChooserParams.acceptTypes.any { it.isBlank() || it.startsWith("image/") }) {
+                    createTempImageFile()?.let { file ->
+                        cameraImageUri = androidx.core.content.FileProvider.getUriForFile(
+                            this@MainActivity, "${packageName}.fileprovider", file
+                        )
+                        val cameraIntent = Intent(android.provider.MediaStore.ACTION_IMAGE_CAPTURE).apply {
+                            putExtra(android.provider.MediaStore.EXTRA_OUTPUT, cameraImageUri)
+                            addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION or Intent.FLAG_GRANT_WRITE_URI_PERMISSION)
+                        }
+                        chooserIntent.putExtra(Intent.EXTRA_INITIAL_INTENTS, arrayOf(cameraIntent))
+                    }
+                }
+
+                return try {
+                    fileChooserLauncher.launch(Intent.createChooser(chooserIntent, "Choose attachment"))
+                    true
+                } catch (_: ActivityNotFoundException) {
+                    fileChooserCallback = null
+                    cameraImageUri = null
+                    false
+                }
+            }
+
+            override fun onPermissionRequest(request: PermissionRequest) {
+                requestWebPermissions(request)
+            }
+
+            override fun onGeolocationPermissionsShowPrompt(
+                origin: String,
+                callback: GeolocationPermissions.Callback
+            ) {
+                requestGeolocationPermission(origin, callback)
+            }
+        }
+
+    /**
+     * Re-run the active AI page from scratch when a provider exposed a button
+     * before its streamed code block was complete. A reload is deliberate here:
+     * it clears the provider's partially-rendered DOM instead of reusing stale
+     * text and lets the detector observe the complete response again.
+     */
+    private fun refetchActiveAiCodeBlocks() {
+        val active = if (activeAiProvider == "deepseek") deepSeekWebView else aiWebView
+        if (active == null) {
+            Toast.makeText(this, "AI page is not ready yet", Toast.LENGTH_SHORT).show()
+            return
+        }
+        Toast.makeText(this, "Refreshing the complete response…", Toast.LENGTH_SHORT).show()
+        active.stopLoading()
+        active.reload()
+    }
+
+    override fun onRequestPermissionsResult(
+        requestCode: Int,
+        permissions: Array<out String>,
+        grantResults: IntArray
+    ) {
+        super.onRequestPermissionsResult(requestCode, permissions, grantResults)
+        when (requestCode) {
+            WEB_PERMISSION_REQUEST_CODE -> {
+                val request = pendingWebPermissionRequest
+                val resources = pendingWebPermissionResources
+                pendingWebPermissionRequest = null
+                pendingWebPermissionResources = emptyArray()
+                if (request != null) {
+                    val audioOk = ContextCompat.checkSelfPermission(this, Manifest.permission.RECORD_AUDIO) ==
+                        PackageManager.PERMISSION_GRANTED
+                    val cameraOk = ContextCompat.checkSelfPermission(this, Manifest.permission.CAMERA) ==
+                        PackageManager.PERMISSION_GRANTED
+                    val granted = resources.filter {
+                        (it == PermissionRequest.RESOURCE_AUDIO_CAPTURE && audioOk) ||
+                            (it == PermissionRequest.RESOURCE_VIDEO_CAPTURE && cameraOk)
+                    }.toTypedArray()
+                    if (granted.isNotEmpty()) request.grant(granted) else request.deny()
+                }
+            }
+            GEOLOCATION_PERMISSION_REQUEST_CODE -> {
+                val origin = pendingGeolocationOrigin
+                val callback = pendingGeolocationCallback
+                pendingGeolocationOrigin = null
+                pendingGeolocationCallback = null
+                if (origin != null && callback != null) {
+                    callback.invoke(
+                        origin,
+                        ContextCompat.checkSelfPermission(this, Manifest.permission.ACCESS_FINE_LOCATION) ==
+                            PackageManager.PERMISSION_GRANTED,
+                        true
+                    )
+                }
+            }
+        }
+    }
+
     /** Load a text asset from app/src/main/assets/ */
     private fun loadAsset(name: String): String? = try {
         assets.open(name).bufferedReader().use { it.readText() }
@@ -5280,6 +5581,69 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 })();
             """.trimIndent(), null)
         }
+    }
+
+    /**
+     * Installs one page-local playback controller. It watches for videos added
+     * by SPA players, reapplies the saved rate on metadata/play, and exposes a
+     * setter used by the slider so changes take effect immediately.
+     */
+    private fun injectPlaybackRate(view: WebView) {
+        val rate = videoPlaybackRate.coerceIn(0.25f, 5.0f)
+        view.evaluateJavascript(
+            """
+            (function(r){
+              'use strict';
+              window.__pwPlaybackRate = r;
+              if(window.__pwSetPlaybackRate){
+                window.__pwSetPlaybackRate(r);
+                return;
+              }
+              function apply(v){
+                try {
+                  if(!v || !isFinite(r) || r <= 0) return;
+                  if(Math.abs(v.playbackRate-r) > 0.001) v.playbackRate = r;
+                } catch(_){}
+              }
+              function applyAll(){
+                try { document.querySelectorAll('video').forEach(apply); } catch(_){}
+                try {
+                  document.querySelectorAll('.video-js').forEach(function(el){
+                    if(window.videojs){
+                      try { videojs(el).playbackRate(r); } catch(_){}
+                    }
+                  });
+                } catch(_){}
+              }
+              window.__pwSetPlaybackRate = function(next){
+                r = Math.max(0.25, Math.min(5, Number(next)||1));
+                window.__pwPlaybackRate = r;
+                applyAll();
+              };
+              if(window.__pwPlaybackRateControllerInstalled){ applyAll(); return; }
+              window.__pwPlaybackRateControllerInstalled = true;
+              var seen = new WeakSet();
+              function watch(v){
+                if(!v || seen.has(v)) return;
+                seen.add(v);
+                apply(v);
+                ['loadedmetadata','durationchange','canplay','play','playing','emptied'].forEach(function(name){
+                  v.addEventListener(name,function(){ apply(v); }, true);
+                });
+              }
+              function scan(){
+                try { document.querySelectorAll('video').forEach(watch); } catch(_){}
+                applyAll();
+              }
+              scan();
+              new MutationObserver(scan).observe(document.documentElement || document.body,{
+                childList:true, subtree:true
+              });
+              setInterval(scan, 1200);
+            })($rate);
+            """.trimIndent(),
+            null
+        )
     }
 
     private fun injectBlobHooks(view: WebView) {
@@ -5399,6 +5763,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     override fun onDestroy() {
+        pendingWebPermissionRequest?.deny()
+        pendingWebPermissionRequest = null
+        pendingWebPermissionResources = emptyArray()
+        pendingGeolocationCallback?.invoke(pendingGeolocationOrigin ?: "", false, false)
+        pendingGeolocationOrigin = null
+        pendingGeolocationCallback = null
         // Remove floating panel before destroying
         floatingPanel?.let { (binding.root as? FrameLayout)?.removeView(it) }
         floatingPanel = null
@@ -6255,6 +6625,38 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             multiline = true, minLines = 10
         )
         root.addView(scriptField)
+        root.addView(TextView(this).apply {
+            text = "▣  Paste from clipboard & replace"
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            setPadding(12.dp(), 9.dp(), 12.dp(), 9.dp())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = 14.dp(); rightMargin = 14.dp(); bottomMargin = 8.dp() }
+            background = GradientDrawable().apply {
+                setColor(Color.argb(45, 124, 111, 247))
+                cornerRadius = 9.dp().toFloat()
+                setStroke(1, Color.argb(120, 168, 156, 248))
+            }
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = try {
+                    clipboard.primaryClip?.let { clip ->
+                        if (clip.itemCount > 0) clip.getItemAt(0).coerceToText(this@MainActivity).toString() else ""
+                    } ?: ""
+                } catch (_: Exception) { "" }
+                if (text.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                } else {
+                    scriptField.setText(text)
+                    scriptField.setSelection(scriptField.text.length)
+                    Toast.makeText(this@MainActivity, "Script pasted", Toast.LENGTH_SHORT).show()
+                }
+            }
+        })
 
         // ── Name ──────────────────────────────────────────────────────────────
         lateinit var nameField:     EditText
