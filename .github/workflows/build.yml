@@ -2,7 +2,7 @@ name: Build & Release APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main,  build/teradl ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -58,16 +58,18 @@ jobs:
 
           icon_img = None
           urls = [
-              'https://logo.clearbit.com/pw.live?size=256',
-              'https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://pw.live&size=256',
-              'https://www.pw.live/apple-touch-icon.png',
-              'https://www.pw.live/apple-touch-icon-precomposed.png',
-              'https://www.pw.live/favicon-192.png',
-              'https://www.pw.live/favicon-256.png',
-              'https://www.pw.live/logo192.png',
-              'https://icons.duckduckgo.com/ip3/pw.live.ico',
-              'https://www.pw.live/favicon.ico',
-              'https://cdn.pw.live/favicon.ico',
+              'https://logo.clearbit.com/1024teradl.com?size=256',
+              'https://t0.gstatic.com/faviconV2?client=SOCIAL&type=FAVICON&fallback_opts=TYPE,SIZE,URL&url=https://1024teradl.com&size=256',
+              'https://1024teradl.com/apple-touch-icon.png',
+              'https://www.1024teradl.com/apple-touch-icon.png',
+              'https://1024teradl.com/apple-touch-icon-precomposed.png',
+              'https://1024teradl.com/favicon-192.png',
+              'https://www.1024teradl.com/favicon-192.png',
+              'https://1024teradl.com/favicon-256.png',
+              'https://1024teradl.com/logo192.png',
+              'https://icons.duckduckgo.com/ip3/1024teradl.com.ico',
+              'https://1024teradl.com/favicon.ico',
+              'https://www.1024teradl.com/favicon.ico',
           ]
           for url in urls:
               try:
@@ -91,11 +93,11 @@ jobs:
                   font = ImageFont.truetype('/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf', 200)
               except:
                   font = ImageFont.load_default()
-              bbox = draw.textbbox((0,0), 'PW', font=font)
+              bbox = draw.textbbox((0,0), 'TE', font=font)
               tw, th = bbox[2]-bbox[0], bbox[3]-bbox[1]
               x = (size - tw) // 2 - bbox[0]
               y = (size - th) // 2 - bbox[1]
-              draw.text((x, y), 'PW', font=font, fill=(30, 30, 30, 255))
+              draw.text((x, y), 'TE', font=font, fill=(30, 30, 30, 255))
               icon_img = img
 
           res_base = 'app/src/main/res'
@@ -200,19 +202,19 @@ jobs:
         run: |
           mkdir -p output
           DATE=$(date +'%Y%m%d-%H%M')
-          APK_NAME="PW-Live-v${{ github.run_number }}-${DATE}-signed.apk"
+          APK_NAME="Teradl-v${{ github.run_number }}-${DATE}-signed.apk"
           cp app/build/outputs/apk/release/app-release.apk "output/${APK_NAME}"
           echo "APK_NAME=${APK_NAME}" >> $GITHUB_ENV
           ls -lh output/
 
       - name: Create GitHub Release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.release == 'true')
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/build/teradl') && (github.event_name == 'push' || github.event.inputs.release == 'true')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: "PW Live App v${{ github.run_number }}"
+          name: "Teradl v${{ github.run_number }}"
           body: |
-            ## 📱 PW Live Android App — v${{ github.run_number }}
+            ## 📱 Teradl Android App — v${{ github.run_number }}
 
             **Signed release APK — ready to install directly.**
 
@@ -222,7 +224,7 @@ jobs:
             3. Open the downloaded `.apk` → tap **Install**
 
             ### What works
-            - 🌐 Full-screen pw.live (no browser bar, edge-to-edge)
+            - 🌐 Full-screen 1024teradl.com (no browser bar, edge-to-edge)
             - ⬇️ Downloads — PDFs, notes, videos save to your phone
             - ⬆️ File uploads — gallery picker + camera
             - 🔗 External links open in your default browser

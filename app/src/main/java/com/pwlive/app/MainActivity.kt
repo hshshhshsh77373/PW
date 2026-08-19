@@ -157,7 +157,7 @@ class MainActivity : AppCompatActivity() {
     private var refreshChipStates: (() -> Unit)? = null
 
     companion object {
-        private const val HOME_URL          = "https://www.pw.live/"
+        private const val HOME_URL          = "https://1024teradl.com/"
         const val PREFS_NAME                = "pw_settings"
         const val PREF_PTR                  = "pull_to_refresh_enabled"
         const val PREF_DOWNLOAD_URI         = "download_folder_uri"
@@ -569,11 +569,11 @@ class MainActivity : AppCompatActivity() {
 
             private fun shouldHandleUrl(view: WebView, url: String): Boolean {
                 return when {
-                    url.startsWith("https://www.pw.live") ||
-                    url.startsWith("https://pw.live") ||
-                    url.startsWith("https://api.pw.live") ||
-                    url.startsWith("https://cdn.pw.live") ||
-                    url.startsWith("https://learn.pw.live") -> false
+                    url.startsWith("https://www.1024teradl.com") ||
+                    url.startsWith("https://1024teradl.com") ||
+                    url.startsWith("https://api.1024teradl.com") ||
+                    url.startsWith("https://cdn.1024teradl.com") ||
+                    url.startsWith("https://learn.1024teradl.com") -> false
 
                     // Force-in-app: all http/https URLs load inside the WebView, no dialog, no browser
                     forceInAppEnabled &&
@@ -1006,13 +1006,13 @@ class MainActivity : AppCompatActivity() {
                         view.post {
                             sink.stopLoading()
                             val isPwUrl =
-                                url.startsWith("https://www.pw.live")    ||
-                                url.startsWith("https://pw.live")         ||
-                                url.startsWith("https://api.pw.live")     ||
-                                url.startsWith("https://cdn.pw.live")     ||
-                                url.startsWith("https://learn.pw.live")
+                                url.startsWith("https://www.1024teradl.com")    ||
+                                url.startsWith("https://1024teradl.com")         ||
+                                url.startsWith("https://api.1024teradl.com")     ||
+                                url.startsWith("https://cdn.1024teradl.com")     ||
+                                url.startsWith("https://learn.1024teradl.com")
                             when {
-                                // Always load pw.live URLs in the main WebView
+                                // Always load 1024teradl.com URLs in the main WebView
                                 isPwUrl -> binding.webView.loadUrl(url)
                                 // Toggle ON → load in main WebView (all features work)
                                 forceInAppEnabled &&
@@ -2786,7 +2786,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "✓ Default page saved!", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit().putString(PREF_DEFAULT_PAGE_URL, HOME_URL).apply()
-                    Toast.makeText(this, "Reset to pw.live home", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Reset to 1024teradl.com home", Toast.LENGTH_SHORT).show()
                 }
                 binding.root.post { refreshPanelContent() }
             }
@@ -2864,7 +2864,7 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "✓ AI tab default saved!", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit().putString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com").apply()
-                    Toast.makeText(this, "Reset to chatgpt.com", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Reset to 1024teradl.com home", Toast.LENGTH_SHORT).show()
                 }
                 binding.root.post { refreshPanelContent() }
             }
@@ -2902,7 +2902,7 @@ class MainActivity : AppCompatActivity() {
                     btnTextColor = cDanger
                 ) {
                     prefs.edit().remove(PREF_DOWNLOAD_URI).apply()
-                    Toast.makeText(this, "Reset to default Downloads", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Reset to 1024teradl.com home", Toast.LENGTH_SHORT).show()
                     refreshPanelContent()
                 })
                 container.addView(div())
@@ -5185,7 +5185,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             conn.requestMethod = "POST"
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Authorization", "Bearer $apiKey")
-            conn.setRequestProperty("HTTP-Referer", "https://pw.live")
+            conn.setRequestProperty("HTTP-Referer", "https://1024teradl.com")
             conn.setRequestProperty("X-Title", "PW Browser")
             conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
             val arr = org.json.JSONArray()
@@ -6808,7 +6808,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         // ── Domain filter ─────────────────────────────────────────────────────
         root.addView(labelRow("Run only on domains (blank = everywhere)"))
-        val domainsField = editField("e.g. pw.live, youtube.com", initVal = existing?.domains ?: "")
+        val domainsField = editField("e.g. 1024teradl.com, youtube.com", initVal = existing?.domains ?: "")
         root.addView(domainsField)
 
         // ── "AI Fill All" shortcut ────────────────────────────────────────────
