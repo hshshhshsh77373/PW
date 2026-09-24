@@ -367,17 +367,20 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         paint.color = color
         paint.alpha = alpha.coerceIn(0, 255)
         val baseWidth = if (tool == AnnotationTool.HIGHLIGHTER) width * 2.6f else width
+        val strokeWidth = pressureAdjustedWidth(baseWidth, averagePressure(points))
         if (points.size == 1) {
             paint.style = Paint.Style.FILL
-            paint.strokeWidth = pressureAdjustedWidth(baseWidth, points.first().pressure)
+            paint.strokeWidth = strokeWidth
             canvas.drawCircle(points.first().x, points.first().y, paint.strokeWidth / 2f, paint)
             paint.style = Paint.Style.STROKE
             return
         }
-        forEachSmoothSegment(points) { path, pressure ->
-            paint.strokeWidth = pressureAdjustedWidth(baseWidth, pressure)
-            canvas.drawPath(path, paint)
-        }
+        // Draw each stroke as one path. Rendering separately capped segments
+        // repeatedly overdraws their joins, creating bead-like blobs—especially
+        // with the translucent highlighter.
+        paint.style = Paint.Style.STROKE
+        paint.strokeWidth = strokeWidth
+        canvas.drawPath(buildSmoothPath(points), paint)
     }
 
     private fun drawNeonStroke(canvas: Canvas, points: List<InkPoint>, color: Int, alpha: Int, width: Float) {
@@ -431,48 +434,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         return path
     }
 
-    private inline fun forEachSmoothSegment(points: List<InkPoint>, block: (Path, Float) -> Unit) {
-        if (points.size == 2) {
-            block(
-                Path().apply {
-                    moveTo(points[0].x, points[0].y)
-                    quadTo(points[1].x, points[1].y, points[1].x, points[1].y)
-                },
-                averagePressure(points[0], points[1])
-            )
-            return
-        }
-        var previousMidX = midpoint(points[0].x, points[1].x)
-        var previousMidY = midpoint(points[0].y, points[1].y)
-        block(
-            Path().apply {
-                moveTo(points[0].x, points[0].y)
-                lineTo(previousMidX, previousMidY)
-            },
-            averagePressure(points[0], points[1])
-        )
-        for (index in 1 until points.lastIndex) {
-            val nextMidX = midpoint(points[index].x, points[index + 1].x)
-            val nextMidY = midpoint(points[index].y, points[index + 1].y)
-            block(
-                Path().apply {
-                    moveTo(previousMidX, previousMidY)
-                    quadTo(points[index].x, points[index].y, nextMidX, nextMidY)
-                },
-                averagePressure(points[index - 1], points[index + 1])
-            )
-            previousMidX = nextMidX
-            previousMidY = nextMidY
-        }
-        val last = points.last()
-        block(
-            Path().apply {
-                moveTo(previousMidX, previousMidY)
-                quadTo(last.x, last.y, last.x, last.y)
-            },
-            averagePressure(points[points.lastIndex - 1], last)
-        )
-    }
+    private fun averagePressure(points: List<InkPoint>): Float =
+        points.fold(0f) { total, point -> total + point.pressure } /
+            points.size.coerceAtLeast(1)
 
     private fun predictedStrokePoints(points: List<InkPoint>): List<InkPoint> {
         val predicted = predictNextPoint(points) ?: return points
@@ -505,9 +469,6 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     private fun pressureAdjustedWidth(baseWidth: Float, pressure: Float): Float =
         baseWidth * (0.72f + pressure.coerceIn(0f, 1f) * 0.56f)
-
-    private fun averagePressure(first: InkPoint, second: InkPoint): Float =
-        (first.pressure + second.pressure) * 0.5f
 
     private fun normalizedPressure(value: Float): Float =
         if (value.isFinite() && value > 0f) value.coerceIn(0f, 1f) else 0.5f
