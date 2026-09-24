@@ -18,6 +18,7 @@ import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
+import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
@@ -566,11 +567,19 @@ internal class AnnotationOverlayController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        fastLaserColors.forEach { color ->
+        fastLaserColors.forEachIndexed { index, color ->
             fastRow.addView(colorChip(color, color == laserSettings.color) {
                 laserSettings = laserSettings.copy(color = color)
                 saveLaserSettings()
                 refreshSettingsPanel()
+            }.also { chip ->
+                chip.setOnDoubleTapAction {
+                    fastLaserColors = fastLaserColors.filterIndexed { colorIndex, _ ->
+                        colorIndex != index
+                    }
+                    saveFastColors()
+                    refreshSettingsPanel()
+                }
             })
         }
         if (fastLaserColors.size < 8) {
@@ -1101,15 +1110,59 @@ internal class AnnotationOverlayController(
         return scroll
     }
 
-    private fun colorChip(color: Int, selected: Boolean, onClick: (Int) -> Unit): View =
-        View(context).apply {
-            background = rounded(color, dp(12.5f), if (selected) 2 else 0, if (selected) Color.WHITE else color)
+    private fun colorChip(
+        color: Int,
+        selected: Boolean,
+        onClick: (Int) -> Unit
+    ): ColorChipView =
+        ColorChipView(context).apply {
+            background = rounded(
+                color,
+                dp(12.5f),
+                if (selected) 2 else 0,
+                if (selected) Color.WHITE else color
+            )
             layoutParams = LinearLayout.LayoutParams(dp(25f), dp(25f)).apply {
                 marginEnd = dp(5f)
                 bottomMargin = dp(5f)
             }
+            contentDescription = "Color"
             setOnClickListener { onClick(color) }
         }
+
+    private inner class ColorChipView(
+        context: Context
+    ) : View(context) {
+        private var doubleTapAction: (() -> Unit)? = null
+        private var gestureDetector: GestureDetector? = null
+
+        fun setOnDoubleTapAction(action: () -> Unit) {
+            doubleTapAction = action
+            contentDescription = "Saved laser color. Double-tap to remove."
+            gestureDetector = GestureDetector(this.context, object : GestureDetector.SimpleOnGestureListener() {
+                override fun onDown(event: MotionEvent): Boolean = true
+
+                override fun onSingleTapConfirmed(event: MotionEvent): Boolean {
+                    performClick()
+                    return true
+                }
+
+                override fun onDoubleTap(event: MotionEvent): Boolean {
+                    doubleTapAction?.invoke()
+                    return true
+                }
+            })
+            setOnTouchListener { _, event ->
+                gestureDetector?.onTouchEvent(event)
+                true
+            }
+        }
+
+        override fun performClick(): Boolean {
+            super.performClick()
+            return true
+        }
+    }
 
     private fun textButton(
         textValue: String,
@@ -1468,13 +1521,18 @@ internal class AnnotationOverlayController(
             .apply()
     }
 
-    private fun loadFastColors(): List<Int> =
-        stringPref("laser_fast_colors", null)
-            ?.split(',')
-            ?.mapNotNull { it.toIntOrNull() }
-            ?.take(8)
-            .orEmpty()
-            .ifEmpty { listOf(Color.parseColor("#FF2638"), Color.parseColor("#00E676"), Color.parseColor("#2979FF")) }
+    private fun loadFastColors(): List<Int> {
+        val savedColors = stringPref("laser_fast_colors", null)
+            ?: return listOf(
+                Color.parseColor("#FF2638"),
+                Color.parseColor("#00E676"),
+                Color.parseColor("#2979FF")
+            )
+        return savedColors
+            .split(',')
+            .mapNotNull { it.toIntOrNull() }
+            .take(8)
+    }
 
     private fun intPref(key: String, default: Int): Int =
         if (prefs.contains(key)) prefs.getInt(key, default) else legacyPrefs.getInt(key, default)
