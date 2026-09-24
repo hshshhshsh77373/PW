@@ -1352,21 +1352,56 @@ internal class AnnotationOverlayController(
     }
 
     private fun captureScreenshot() {
-        if (webView.width <= 0 || webView.height <= 0) {
+        val activity = context as? Activity
+        val captureView = activity?.window?.decorView ?: root
+        if (captureView.width <= 0 || captureView.height <= 0) {
             Toast.makeText(context, "Screenshot unavailable", Toast.LENGTH_SHORT).show()
             return
         }
-        val bitmap = Bitmap.createBitmap(webView.width, webView.height, Bitmap.Config.ARGB_8888)
-        val canvas = Canvas(bitmap)
-        webView.draw(canvas)
-        val location = IntArray(2)
-        stylusView.getLocationOnScreen(location)
-        val webLocation = IntArray(2)
-        webView.getLocationOnScreen(webLocation)
-        canvas.save()
-        canvas.translate((location[0] - webLocation[0]).toFloat(), (location[1] - webLocation[1]).toFloat())
-        stylusView.draw(canvas)
-        canvas.restore()
+        val bitmap = Bitmap.createBitmap(
+            captureView.width,
+            captureView.height,
+            Bitmap.Config.ARGB_8888
+        )
+
+        // Copy the composed app window so the screenshot includes the video,
+        // page, native annotation layer, toolbar, and other visible controls.
+        // Drawing the WebView alone omits everything outside its bounds and
+        // can miss hardware-composed video.
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
+            try {
+                PixelCopy.request(
+                    activity.window,
+                    bitmap,
+                    { result ->
+                        if (result == PixelCopy.SUCCESS) {
+                            saveScreenshot(bitmap)
+                        } else {
+                            drawAndSaveScreenshot(captureView, bitmap)
+                        }
+                    },
+                    Handler(Looper.getMainLooper())
+                )
+                return
+            } catch (_: RuntimeException) {
+                // Fall back to drawing the complete decor view on older or
+                // unsupported window surfaces.
+            }
+        }
+        drawAndSaveScreenshot(captureView, bitmap)
+    }
+
+    private fun drawAndSaveScreenshot(view: View, bitmap: Bitmap) {
+        try {
+            view.draw(Canvas(bitmap))
+            saveScreenshot(bitmap)
+        } catch (_: Exception) {
+            bitmap.recycle()
+            Toast.makeText(context, "Could not capture screen", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun saveScreenshot(bitmap: Bitmap) {
         val name = "PW_Annotation_${System.currentTimeMillis()}.png"
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
