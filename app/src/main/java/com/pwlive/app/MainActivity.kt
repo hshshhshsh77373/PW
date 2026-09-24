@@ -3031,6 +3031,16 @@ class MainActivity : AppCompatActivity() {
         if (showSec("videoplayer")) {
             container.addView(sectionLabel("VIDEO PLAYER"))
 
+            container.addView(toggleRow(
+                icon = "✎", title = "Video Annotation",
+                sub = "Show floating stylus tools over detected videos",
+                iconColor = Color.parseColor("#FF8490"),
+                checked = annotationOverlayController?.isAnnotationFeatureEnabled ?: true
+            ) { isOn ->
+                annotationOverlayController?.setAnnotationFeatureEnabled(isOn)
+            })
+            container.addView(div())
+
             // ── 1. Video Status Card ──────────────────────────────────────────
             val statusCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
