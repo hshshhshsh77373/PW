@@ -56,6 +56,10 @@ internal class AnnotationOverlayController(
     private val dp: (Float) -> Int = { (it * density + 0.5f).toInt() }
 
     private var videoDetected = false
+    // Keep existing behavior for installs that predate this opt-out setting.
+    private var annotationFeatureEnabled = booleanPref(PREF_ANNOTATION_ENABLED, true)
+    val isAnnotationFeatureEnabled: Boolean
+        get() = annotationFeatureEnabled
     private var toolbarExpanded = false
     private var floatingIcon: ImageView? = null
     private var toolbar: LinearLayout? = null
@@ -75,7 +79,7 @@ internal class AnnotationOverlayController(
     private val playbackHandler = Handler(Looper.getMainLooper())
     private val playbackPoll = object : Runnable {
         override fun run() {
-            if (!toolbarExpanded || !videoDetected) return
+            if (!toolbarExpanded || !videoDetected || !annotationFeatureEnabled) return
             syncPlaybackState()
             playbackHandler.postDelayed(this, PLAYBACK_POLL_MS)
         }
@@ -118,32 +122,18 @@ internal class AnnotationOverlayController(
         if (videoDetected == detected) return
         videoDetected = detected
         context.runOnUiThreadCompat {
-            if (detected) {
-                if (floatingIcon == null) createFloatingIcon()
-                overlay.visibility = View.VISIBLE
-                floatingIcon?.visibility = View.VISIBLE
-                stylusView.annotationEnabled = true
-                updateStylus()
-                overlay.bringToFront()
-            } else {
-                toolbarExpanded = false
-                playbackHandler.removeCallbacks(playbackPoll)
-                settingsPanel?.let { overlay.removeView(it) }
-                settingsPanel = null
-                toolbar?.let { overlay.removeView(it) }
-                toolbar = null
-                floatingIcon?.visibility = View.GONE
-                stylusView.annotationEnabled = false
-                stylusView.clearAnnotations()
-                floatingIcon?.translationX = 0f
-                floatingIcon?.translationY = 0f
-                selectedTool = AnnotationTool.LASER
-                dropperArmed = false
-                stylusIndicator = StylusIndicator.WAITING
-                showFadeSlider = false
-                isPlaying = true
-                overlay.visibility = View.GONE
-            }
+            if (!detected) resetAnnotationUi()
+            updateOverlayAvailability()
+        }
+    }
+
+    fun setAnnotationFeatureEnabled(enabled: Boolean) {
+        if (annotationFeatureEnabled == enabled) return
+        annotationFeatureEnabled = enabled
+        prefs.edit().putBoolean(PREF_ANNOTATION_ENABLED, enabled).apply()
+        context.runOnUiThreadCompat {
+            if (!enabled) resetAnnotationUi()
+            updateOverlayAvailability()
         }
     }
 
@@ -203,13 +193,51 @@ internal class AnnotationOverlayController(
         floatingIcon = icon
     }
 
+    private fun updateOverlayAvailability() {
+        if (!videoDetected || !annotationFeatureEnabled) {
+            // GONE removes the full-screen touch layer so stylus input follows
+            // the same WebView path it used before annotation was added.
+            stylusView.annotationEnabled = false
+            floatingIcon?.visibility = View.GONE
+            overlay.visibility = View.GONE
+            return
+        }
+
+        if (floatingIcon == null) createFloatingIcon()
+        overlay.visibility = View.VISIBLE
+        floatingIcon?.visibility = if (toolbarExpanded) View.GONE else View.VISIBLE
+        stylusView.annotationEnabled = true
+        updateStylus()
+        overlay.bringToFront()
+    }
+
+    private fun resetAnnotationUi() {
+        toolbarExpanded = false
+        playbackHandler.removeCallbacks(playbackPoll)
+        settingsPanel?.let { overlay.removeView(it) }
+        settingsPanel = null
+        toolbar?.let { overlay.removeView(it) }
+        toolbar = null
+        floatingIcon?.visibility = View.GONE
+        stylusView.annotationEnabled = false
+        stylusView.dropperArmed = false
+        stylusView.clearAnnotations()
+        floatingIcon?.translationX = 0f
+        floatingIcon?.translationY = 0f
+        selectedTool = AnnotationTool.LASER
+        dropperArmed = false
+        stylusIndicator = StylusIndicator.WAITING
+        showFadeSlider = false
+        isPlaying = true
+    }
+
     private fun openToolbar() {
         toolbarExpanded = true
         floatingIcon?.visibility = View.GONE
         if (toolbar == null) createToolbar()
         toolbar?.visibility = View.VISIBLE
         toolbar?.bringToFront()
-        stylusView.annotationEnabled = videoDetected
+        stylusView.annotationEnabled = videoDetected && annotationFeatureEnabled
         syncPlaybackState()
         playbackHandler.removeCallbacks(playbackPoll)
         playbackHandler.postDelayed(playbackPoll, PLAYBACK_POLL_MS)
@@ -221,8 +249,9 @@ internal class AnnotationOverlayController(
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
         toolbar?.visibility = View.GONE
-        floatingIcon?.visibility = if (videoDetected) View.VISIBLE else View.GONE
-        stylusView.annotationEnabled = videoDetected
+        floatingIcon?.visibility =
+            if (videoDetected && annotationFeatureEnabled) View.VISIBLE else View.GONE
+        stylusView.annotationEnabled = videoDetected && annotationFeatureEnabled
     }
 
     private fun createToolbar() {
@@ -1091,6 +1120,7 @@ internal class AnnotationOverlayController(
     companion object {
         private const val PREFS = "video_annotation_settings"
         private const val LEGACY_PREFS = "pw_video_annotation_settings"
+        private const val PREF_ANNOTATION_ENABLED = "annotation_feature_enabled"
         private const val STATUS_TAG = "annotation_status_chip"
         private const val PLAY_TAG = "annotation_play_button"
         private const val PLAYBACK_POLL_MS = 500L
