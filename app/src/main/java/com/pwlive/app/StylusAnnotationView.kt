@@ -78,6 +78,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private val redoStrokes = mutableListOf<NativeStroke>()
     private val activeStroke = mutableListOf<InkPoint>()
     private var laserDot: PointF? = null
+    private var dropperSamplingThisStroke = false
     private var stylusContact = false
     private var lastStylusEventAt = 0L
     private val waitingRunnable = Runnable {
@@ -208,9 +209,10 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private fun beginStroke(point: InkPoint) {
         activeStroke.clear()
         laserDot = null
+        dropperSamplingThisStroke = false
         if (dropperArmed) {
+            dropperSamplingThisStroke = true
             onDropperSampleRequested?.invoke(point.x, point.y)
-            dropperArmed = false
             return
         }
         when {
@@ -222,9 +224,10 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     }
 
     private fun addPoint(point: InkPoint) {
+        if (dropperSamplingThisStroke) return
         if (dropperArmed) {
+            dropperSamplingThisStroke = true
             onDropperSampleRequested?.invoke(point.x, point.y)
-            dropperArmed = false
             return
         }
         when {
@@ -238,6 +241,12 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     }
 
     private fun finishStroke() {
+        if (dropperSamplingThisStroke) {
+            dropperSamplingThisStroke = false
+            activeStroke.clear()
+            laserDot = null
+            return
+        }
         if (selectedTool != AnnotationTool.ERASER && activeStroke.isNotEmpty()) {
             val isLaser = selectedTool == AnnotationTool.LASER
             val drawingSettings = when (selectedTool) {

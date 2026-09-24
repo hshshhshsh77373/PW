@@ -1615,6 +1615,8 @@ class MainActivity : AppCompatActivity() {
                     hint = "https://..."
                     inputType = android.text.InputType.TYPE_CLASS_TEXT or
                         android.text.InputType.TYPE_TEXT_VARIATION_URI
+                    setSingleLine(true)
+                    imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
                     background = GradientDrawable().apply {
                         setColor(Color.parseColor("#0F0D2B"))
                         cornerRadius = 10.dp().toFloat()
@@ -1667,13 +1669,27 @@ class MainActivity : AppCompatActivity() {
                         }
                     }
                     .setNegativeButton("Cancel", null)
-                    .create().also { dlg ->
-                        dlg.window?.setBackgroundDrawable(
+                    .create().also { dialog ->
+                        dialog.show()
+                        dialog.window?.setBackgroundDrawable(
                             GradientDrawable().apply {
                                 setColor(Color.parseColor("#1C1B3A"))
                                 cornerRadius = 16.dp().toFloat()
                             })
-                    }.show()
+                        urlInput.setOnEditorActionListener { _, actionId, event ->
+                            val goAction =
+                                actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                                    (event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                                        event.action == android.view.KeyEvent.ACTION_DOWN)
+                            if (goAction) {
+                                dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                                true
+                            } else {
+                                false
+                            }
+                        }
+                    }
             }
         }
 
