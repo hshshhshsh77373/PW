@@ -284,13 +284,19 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         while (iterator.hasNext()) {
             val stroke = iterator.next()
             val fadeDelay = stroke.fadeDelayMs.coerceAtLeast(1L)
-            val age = (now - stroke.createdAt).coerceAtLeast(0L)
-            if (stroke.temporary && age >= LASER_STROKE_RETENTION_MS) {
+            val activityAt = if (lastStylusEventAt > stroke.createdAt) {
+                lastStylusEventAt
+            } else {
+                stroke.createdAt
+            }
+            val idleAge = (now - activityAt).coerceAtLeast(0L)
+            val fadeAge = (idleAge - fadeDelay).coerceAtLeast(0L)
+            if (stroke.temporary && fadeAge >= fadeDelay) {
                 iterator.remove()
                 continue
             }
             val fade = if (stroke.temporary) {
-                (1f - age.toFloat() / fadeDelay).coerceIn(0f, 1f)
+                (1f - fadeAge.toFloat() / fadeDelay).coerceIn(0f, 1f)
             } else {
                 1f
             }
@@ -536,6 +542,5 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     companion object {
         private const val STYLUS_IDLE_TIMEOUT_MS = 2_000L
-        private const val LASER_STROKE_RETENTION_MS = 2_000L
     }
 }
