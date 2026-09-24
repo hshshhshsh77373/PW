@@ -1353,49 +1353,43 @@ internal class AnnotationOverlayController(
 
     private fun captureScreenshot() {
         val activity = context as? Activity
-        val captureView = activity?.window?.decorView ?: root
-        if (captureView.width <= 0 || captureView.height <= 0) {
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity == null) {
+            Toast.makeText(
+                context,
+                "Screen capture requires Android 8.0 or later",
+                Toast.LENGTH_SHORT
+            ).show()
+            return
+        }
+        val decor = activity.window.decorView
+        if (decor.width <= 0 || decor.height <= 0) {
             Toast.makeText(context, "Screenshot unavailable", Toast.LENGTH_SHORT).show()
             return
         }
         val bitmap = Bitmap.createBitmap(
-            captureView.width,
-            captureView.height,
+            decor.width,
+            decor.height,
             Bitmap.Config.ARGB_8888
         )
 
         // Copy the composed app window so the screenshot includes the video,
         // page, native annotation layer, toolbar, and other visible controls.
-        // Drawing the WebView alone omits everything outside its bounds and
-        // can miss hardware-composed video.
-        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
-            try {
-                PixelCopy.request(
-                    activity.window,
-                    bitmap,
-                    { result ->
-                        if (result == PixelCopy.SUCCESS) {
-                            saveScreenshot(bitmap)
-                        } else {
-                            drawAndSaveScreenshot(captureView, bitmap)
-                        }
-                    },
-                    Handler(Looper.getMainLooper())
-                )
-                return
-            } catch (_: RuntimeException) {
-                // Fall back to drawing the complete decor view on older or
-                // unsupported window surfaces.
-            }
-        }
-        drawAndSaveScreenshot(captureView, bitmap)
-    }
-
-    private fun drawAndSaveScreenshot(view: View, bitmap: Bitmap) {
+        // No WebView or annotation view is manually redrawn.
         try {
-            view.draw(Canvas(bitmap))
-            saveScreenshot(bitmap)
-        } catch (_: Exception) {
+            PixelCopy.request(
+                activity.window,
+                bitmap,
+                { result ->
+                    if (result == PixelCopy.SUCCESS) {
+                        saveScreenshot(bitmap)
+                    } else {
+                        bitmap.recycle()
+                        Toast.makeText(context, "Could not capture screen", Toast.LENGTH_SHORT).show()
+                    }
+                },
+                Handler(Looper.getMainLooper())
+            )
+        } catch (_: RuntimeException) {
             bitmap.recycle()
             Toast.makeText(context, "Could not capture screen", Toast.LENGTH_SHORT).show()
         }
