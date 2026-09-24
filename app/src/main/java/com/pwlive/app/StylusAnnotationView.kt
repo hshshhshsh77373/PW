@@ -1,11 +1,13 @@
 package com.pwlive.app
 
 import android.content.Context
+import android.graphics.Bitmap
 import android.graphics.BlurMaskFilter
 import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.PorterDuff
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.hypot
@@ -20,27 +22,36 @@ import kotlin.math.max
 internal class StylusAnnotationView(context: Context) : View(context) {
     var annotationEnabled: Boolean = false
         set(value) {
+            if (field == value) return
             field = value
             if (!value) {
                 activeStroke.clear()
+                cachedActiveSegmentCount = 0
                 laserDot = null
+                annotationBitmapDirty = true
                 invalidate()
             }
         }
 
     var selectedTool: AnnotationTool = AnnotationTool.LASER
         set(value) {
+            if (field == value) return
             field = value
+            annotationBitmapDirty = true
             invalidate()
         }
     var laserSettings: LaserSettings = LaserSettings()
         set(value) {
+            if (field == value) return
             field = value
+            annotationBitmapDirty = true
             invalidate()
         }
     var penSettings: DrawingSettings = DrawingSettings()
         set(value) {
+            if (field == value) return
             field = value
+            annotationBitmapDirty = true
             invalidate()
         }
     var highlighterSettings: DrawingSettings = DrawingSettings(
@@ -49,7 +60,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         opacity = 0.42f
     )
         set(value) {
+            if (field == value) return
             field = value
+            annotationBitmapDirty = true
             invalidate()
         }
     var dropperArmed: Boolean = false
@@ -77,6 +90,11 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private val strokes = mutableListOf<NativeStroke>()
     private val redoStrokes = mutableListOf<NativeStroke>()
     private val activeStroke = mutableListOf<InkPoint>()
+    private var annotationBitmap: Bitmap? = null
+    private var annotationCanvas: Canvas? = null
+    private var annotationBitmapDirty = true
+    private var cachedActiveSegmentCount = 0
+    private val annotationBitmapPaint = Paint(Paint.FILTER_BITMAP_FLAG)
     private var laserDot: PointF? = null
     private var stylusContact = false
     private var lastStylusEventAt = 0L
@@ -206,7 +224,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     }
 
     private fun beginStroke(point: InkPoint) {
+        if (activeStroke.isNotEmpty()) annotationBitmapDirty = true
         activeStroke.clear()
+        cachedActiveSegmentCount = 0
         laserDot = null
         if (dropperArmed) {
             onDropperSampleRequested?.invoke(point.x, point.y)
@@ -218,6 +238,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             selectedTool == AnnotationTool.LASER && !laserSettings.tail ->
                 laserDot = PointF(point.x, point.y)
             else -> activeStroke += point
+        }
+        if (selectedTool == AnnotationTool.PEN || selectedTool == AnnotationTool.HIGHLIGHTER) {
+            cacheStableActiveSegments()
         }
     }
 
@@ -233,6 +256,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 laserDot = PointF(point.x, point.y)
             else -> {
                 activeStroke += point
+                if (selectedTool == AnnotationTool.PEN || selectedTool == AnnotationTool.HIGHLIGHTER) {
+                    cacheStableActiveSegments()
+                }
             }
         }
     }
@@ -240,6 +266,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private fun finishStroke() {
         if (selectedTool != AnnotationTool.ERASER && activeStroke.isNotEmpty()) {
             val isLaser = selectedTool == AnnotationTool.LASER
+            if (!isLaser) {
+                ensureAnnotationBitmap()?.let { drawActiveStrokeTail(it, activeStroke) }
+            }
             val drawingSettings = when (selectedTool) {
                 AnnotationTool.PEN -> penSettings
                 AnnotationTool.HIGHLIGHTER -> highlighterSettings
@@ -265,24 +294,218 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             redoStrokes.clear()
         }
         activeStroke.clear()
+        cachedActiveSegmentCount = 0
         laserDot = null
     }
 
     private fun eraseAt(point: InkPoint) {
         val radius = laserSettings.size * 2.4f
+        val originalCount = strokes.size
         strokes.removeAll { stroke ->
             stroke.points.any {
                 hypot((it.x - point.x).toDouble(), (it.y - point.y).toDouble()) <= radius
             }
         }
+        if (strokes.size != originalCount) annotationBitmapDirty = true
     }
+
+    override fun onSizeChanged(width: Int, height: Int, oldWidth: Int, oldHeight: Int) {
+        super.onSizeChanged(width, height, oldWidth, oldHeight)
+        if (width != oldWidth || height != oldHeight) annotationBitmapDirty = true
+    }
+
+    private fun ensureAnnotationBitmap(): Canvas? {
+        if (width <= 0 || height <= 0) return null
+        if (annotationBitmap?.width != width || annotationBitmap?.height != height) {
+            annotationBitmap?.recycle()
+            annotationBitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+            annotationCanvas = Canvas(annotationBitmap!!)
+            annotationBitmapDirty = true
+        }
+        val target = annotationCanvas ?: return null
+        if (annotationBitmapDirty) {
+            target.drawColor(android.graphics.Color.TRANSPARENT, PorterDuff.Mode.CLEAR)
+            strokes.forEach { stroke ->
+                if (!stroke.temporary) {
+                    drawStroke(target, stroke.points, stroke.color, stroke.alpha, stroke.width, stroke.tool)
+                }
+            }
+            cachedActiveSegmentCount = 0
+            if (activeStroke.isNotEmpty() && isPersistentDrawingTool()) {
+                appendStableActiveSegments(target)
+            }
+            annotationBitmapDirty = false
+        }
+        return target
+    }
+
+    private fun cacheStableActiveSegments() {
+        if (activeStroke.size < 3 || !isPersistentDrawingTool()) return
+        ensureAnnotationBitmap()?.let(::appendStableActiveSegments)
+    }
+
+    /**
+     * Midpoint smoothing only changes the final curve segment when a new point
+     * arrives. Cache all earlier segments into the bitmap and leave just the
+     * moving tip for onDraw, rather than rebuilding the entire growing stroke.
+     */
+    private fun appendStableActiveSegments(target: Canvas) {
+        if (activeStroke.size < 3 || !isPersistentDrawingTool()) return
+        val points = activeStroke
+        val stableSegmentCount = points.size - 1
+        while (cachedActiveSegmentCount < stableSegmentCount) {
+            if (cachedActiveSegmentCount == 0) {
+                val first = points[0]
+                val second = points[1]
+                val path = Path().apply {
+                    moveTo(first.x, first.y)
+                    lineTo(midpoint(first.x, second.x), midpoint(first.y, second.y))
+                }
+                drawActivePathSegment(target, path, averagePressure(first, second))
+            } else {
+                val index = cachedActiveSegmentCount
+                val previous = points[index - 1]
+                val current = points[index]
+                val next = points[index + 1]
+                val path = Path().apply {
+                    moveTo(midpoint(previous.x, current.x), midpoint(previous.y, current.y))
+                    quadTo(
+                        current.x,
+                        current.y,
+                        midpoint(current.x, next.x),
+                        midpoint(current.y, next.y)
+                    )
+                }
+                drawActivePathSegment(target, path, averagePressure(previous, next))
+            }
+            cachedActiveSegmentCount++
+        }
+    }
+
+    private fun drawActiveStrokePreview(canvas: Canvas) {
+        if (activeStroke.isEmpty() || selectedTool == AnnotationTool.ERASER) return
+        if (selectedTool == AnnotationTool.LASER) {
+            drawStroke(
+                canvas,
+                predictedStrokePoints(activeStroke),
+                laserSettings.color,
+                (laserSettings.opacity * 255f).toInt(),
+                laserSettings.size,
+                selectedTool
+            )
+            return
+        }
+
+        val settings = activeDrawingSettings()
+        if (activeStroke.size < 3) {
+            drawStroke(
+                canvas,
+                predictedStrokePoints(activeStroke),
+                settings.color,
+                (settings.opacity * 255f).toInt(),
+                settings.width,
+                selectedTool
+            )
+            return
+        }
+
+        val prediction = predictNextPoint(activeStroke)
+        if (prediction == null) {
+            drawActiveStrokeTail(canvas, activeStroke)
+            return
+        }
+        val previous = activeStroke[activeStroke.lastIndex - 1]
+        val last = activeStroke.last()
+        val actualMidX = midpoint(previous.x, last.x)
+        val actualMidY = midpoint(previous.y, last.y)
+        val predictedMidX = midpoint(last.x, prediction.x)
+        val predictedMidY = midpoint(last.y, prediction.y)
+        drawActivePathSegment(
+            canvas,
+            Path().apply {
+                moveTo(actualMidX, actualMidY)
+                quadTo(last.x, last.y, predictedMidX, predictedMidY)
+            },
+            averagePressure(previous, prediction)
+        )
+        drawActivePathSegment(
+            canvas,
+            Path().apply {
+                moveTo(predictedMidX, predictedMidY)
+                quadTo(prediction.x, prediction.y, prediction.x, prediction.y)
+            },
+            averagePressure(last, prediction)
+        )
+    }
+
+    private fun drawActiveStrokeTail(canvas: Canvas, points: List<InkPoint>) {
+        if (points.isEmpty() || selectedTool == AnnotationTool.LASER) return
+        if (points.size == 1) {
+            val settings = activeDrawingSettings()
+            paint.style = Paint.Style.FILL
+            paint.color = settings.color
+            paint.alpha = (settings.opacity * 255f).toInt().coerceIn(0, 255)
+            paint.maskFilter = null
+            val baseWidth = if (selectedTool == AnnotationTool.HIGHLIGHTER) settings.width * 2.6f
+            else settings.width
+            paint.strokeWidth = pressureAdjustedWidth(baseWidth, points[0].pressure)
+            canvas.drawCircle(
+                points[0].x,
+                points[0].y,
+                paint.strokeWidth / 2f,
+                paint
+            )
+            paint.style = Paint.Style.STROKE
+            return
+        }
+        if (points.size == 2) {
+            val first = points[0]
+            val last = points[1]
+            val path = Path().apply {
+                moveTo(first.x, first.y)
+                quadTo(last.x, last.y, last.x, last.y)
+            }
+            drawActivePathSegment(canvas, path, averagePressure(first, last))
+            return
+        }
+
+        val previous = points[points.lastIndex - 1]
+        val last = points.last()
+        val path = Path().apply {
+            moveTo(midpoint(previous.x, last.x), midpoint(previous.y, last.y))
+            quadTo(last.x, last.y, last.x, last.y)
+        }
+        drawActivePathSegment(canvas, path, averagePressure(previous, last))
+    }
+
+    private fun drawActivePathSegment(canvas: Canvas, path: Path, pressure: Float) {
+        val settings = activeDrawingSettings()
+        paint.style = Paint.Style.STROKE
+        paint.color = settings.color
+        paint.alpha = (settings.opacity * 255f).toInt().coerceIn(0, 255)
+        paint.maskFilter = null
+        val baseWidth = if (selectedTool == AnnotationTool.HIGHLIGHTER) settings.width * 2.6f
+        else settings.width
+        paint.strokeWidth = pressureAdjustedWidth(baseWidth, pressure)
+        canvas.drawPath(path, paint)
+    }
+
+    private fun activeDrawingSettings(): DrawingSettings =
+        if (selectedTool == AnnotationTool.HIGHLIGHTER) highlighterSettings else penSettings
+
+    private fun isPersistentDrawingTool(): Boolean =
+        selectedTool == AnnotationTool.PEN || selectedTool == AnnotationTool.HIGHLIGHTER
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        ensureAnnotationBitmap()
+        annotationBitmap?.let { canvas.drawBitmap(it, 0f, 0f, annotationBitmapPaint) }
+
         val now = System.currentTimeMillis()
         val iterator = strokes.iterator()
         while (iterator.hasNext()) {
             val stroke = iterator.next()
+            if (!stroke.temporary) continue
             val fadeDelay = stroke.fadeDelayMs.coerceAtLeast(1L)
             val activityAt = if (lastStylusEventAt > stroke.createdAt) {
                 lastStylusEventAt
@@ -302,23 +525,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             }
             drawStroke(canvas, stroke.points, stroke.color, (stroke.alpha * fade).toInt(), stroke.width, stroke.tool)
         }
-        if (activeStroke.isNotEmpty()) {
-            val drawingSettings = when (selectedTool) {
-                AnnotationTool.PEN -> penSettings
-                AnnotationTool.HIGHLIGHTER -> highlighterSettings
-                else -> DrawingSettings()
-            }
-            val renderPoints = predictedStrokePoints(activeStroke)
-            drawStroke(
-                canvas,
-                renderPoints,
-                if (selectedTool == AnnotationTool.LASER) laserSettings.color else drawingSettings.color,
-                if (selectedTool == AnnotationTool.LASER) (laserSettings.opacity * 255f).toInt()
-                else (drawingSettings.opacity * 255f).toInt(),
-                if (selectedTool == AnnotationTool.LASER) laserSettings.size else drawingSettings.width,
-                selectedTool
-            )
-        }
+        drawActiveStrokePreview(canvas)
         laserDot?.let {
             drawNeonDot(
                 canvas,
@@ -328,7 +535,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 laserSettings.size
             )
         }
-        if (strokes.any { it.temporary } || activeStroke.isNotEmpty() || laserDot != null) {
+        // The persistent ink is cached and updated by each stylus sample.
+        // Only temporary laser strokes need animation frames for their fade.
+        if (strokes.any { it.temporary }) {
             postInvalidateOnAnimation()
         }
     }
@@ -515,20 +724,29 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     fun undo() {
         finishStroke()
-        strokes.removeLastOrNull()?.let { redoStrokes += it }
+        strokes.removeLastOrNull()?.let {
+            redoStrokes += it
+            annotationBitmapDirty = true
+        }
         invalidate()
     }
 
     fun redo() {
-        redoStrokes.removeLastOrNull()?.let { strokes += it }
+        redoStrokes.removeLastOrNull()?.let {
+            strokes += it
+            annotationBitmapDirty = true
+        }
         invalidate()
     }
 
     fun clearAnnotations() {
         activeStroke.clear()
+        cachedActiveSegmentCount = 0
         laserDot = null
         redoStrokes.clear()
         strokes.clear()
+        annotationBitmap?.eraseColor(android.graphics.Color.TRANSPARENT)
+        annotationBitmapDirty = annotationBitmap == null
         invalidate()
     }
 

@@ -42,7 +42,8 @@ import kotlin.math.roundToInt
 internal class AnnotationOverlayController(
     private val context: Context,
     private val root: FrameLayout,
-    private val webView: WebView
+    private val webView: WebView,
+    initiallyEnabled: Boolean = true
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
@@ -56,6 +57,7 @@ internal class AnnotationOverlayController(
     private val dp: (Float) -> Int = { (it * density + 0.5f).toInt() }
 
     private var videoDetected = false
+    private var featureEnabled = initiallyEnabled
     private var toolbarExpanded = false
     private var floatingIcon: ImageView? = null
     private var toolbar: LinearLayout? = null
@@ -96,9 +98,11 @@ internal class AnnotationOverlayController(
                 FrameLayout.LayoutParams.MATCH_PARENT
             )
         )
-        stylusView.onStylusIndicatorChanged = {
-            stylusIndicator = it
-            updateStatusChip()
+        stylusView.onStylusIndicatorChanged = { indicator ->
+            if (stylusIndicator != indicator) {
+                stylusIndicator = indicator
+                updateStatusChip()
+            }
         }
         stylusView.onDropperSampleRequested = { x, y ->
             sampleColor(x, y)?.let {
@@ -119,6 +123,11 @@ internal class AnnotationOverlayController(
         videoDetected = detected
         context.runOnUiThreadCompat {
             if (detected) {
+                if (!featureEnabled) {
+                    stylusView.annotationEnabled = false
+                    overlay.visibility = View.GONE
+                    return@runOnUiThreadCompat
+                }
                 if (floatingIcon == null) createFloatingIcon()
                 overlay.visibility = View.VISIBLE
                 floatingIcon?.visibility = View.VISIBLE
@@ -143,6 +152,32 @@ internal class AnnotationOverlayController(
                 showFadeSlider = false
                 isPlaying = true
                 overlay.visibility = View.GONE
+            }
+        }
+    }
+
+    fun setFeatureEnabled(enabled: Boolean) {
+        if (featureEnabled == enabled) return
+        featureEnabled = enabled
+        context.runOnUiThreadCompat {
+            if (!enabled) {
+                toolbarExpanded = false
+                playbackHandler.removeCallbacks(playbackPoll)
+                settingsPanel?.let { overlay.removeView(it) }
+                settingsPanel = null
+                toolbar?.visibility = View.GONE
+                floatingIcon?.visibility = View.GONE
+                dropperArmed = false
+                stylusView.dropperArmed = false
+                stylusView.annotationEnabled = false
+                stylusIndicator = StylusIndicator.WAITING
+                overlay.visibility = View.GONE
+            } else if (videoDetected) {
+                if (floatingIcon == null) createFloatingIcon()
+                overlay.visibility = View.VISIBLE
+                floatingIcon?.visibility = View.VISIBLE
+                stylusView.annotationEnabled = true
+                updateStylus()
             }
         }
     }

@@ -151,6 +151,7 @@ class MainActivity : AppCompatActivity() {
     private var videoPlayerLocked    = false
     private var dtSeekEnabled        = false
     private var videoPlaybackRate    = 1.0f
+    private var videoAnnotationEnabled = true
     // One-shot gate used to fire a video-detection JS call before the panel opens.
     private var videoDetectDone      = false
     // Native annotation overlay shared by WebView videos and fullscreen custom views.
@@ -183,6 +184,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_AI_FEAT_ACTIVE         = "ai_feat_active"
         const val PREF_CHAT_TIMESTAMP         = "ai_chat_first_msg_ts"  // 24h auto-clear
         const val PREF_VIDEO_PLAYBACK_RATE    = "video_playback_rate"
+        const val PREF_VIDEO_ANNOTATION_ENABLED = "video_annotation_enabled"
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
@@ -279,6 +281,7 @@ class MainActivity : AppCompatActivity() {
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
         activeAiProvider      = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
         videoPlaybackRate     = prefs.getFloat(PREF_VIDEO_PLAYBACK_RATE, 1.0f).coerceIn(0.25f, 5.0f)
+        videoAnnotationEnabled = prefs.getBoolean(PREF_VIDEO_ANNOTATION_ENABLED, true)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -319,7 +322,8 @@ class MainActivity : AppCompatActivity() {
         annotationOverlayController = AnnotationOverlayController(
             this,
             binding.root as FrameLayout,
-            binding.webView
+            binding.webView,
+            videoAnnotationEnabled
         )
 
         makeFullScreen()
@@ -3158,6 +3162,23 @@ class MainActivity : AppCompatActivity() {
             refreshBtn.setOnClickListener { refreshVideoStatus() }
             refreshVideoStatus()
             container.addView(statusCard)
+            container.addView(div())
+
+            // ── Floating video annotation feature toggle ─────────────────────
+            container.addView(toggleRow(
+                icon = "✍",
+                title = "Video Annotations",
+                sub = "Show or hide the floating stylus writing tools",
+                iconColor = cAccent2,
+                checked = videoAnnotationEnabled
+            ) { isOn ->
+                videoAnnotationEnabled = isOn
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit()
+                    .putBoolean(PREF_VIDEO_ANNOTATION_ENABLED, isOn)
+                    .apply()
+                annotationOverlayController?.setFeatureEnabled(isOn)
+            })
             container.addView(div())
 
             // ── 2. Playback Speed ─────────────────────────────────────────────
