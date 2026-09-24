@@ -3,8 +3,8 @@ name: Annotation renderer parity
 description: Which reference annotation renderer defines the live player behavior and how its laser fade timing works.
 ---
 
-The live reference player embeds the native StylusAnnotationView. Its laser fade is inactivity-based: stylus activity updates lastStylusEventAt, the selected fade delay is the quiet period before fading begins, and the same delay is used for the fade-out duration. Activity during the quiet period or fade resets the timer and restores full visibility.
+The live reference player embeds the native StylusAnnotationView; use it as the renderer reference. The app's laser fade rule is intentionally narrower: DETECTED stylus contact is active, while HOVERING and WAITING are idle. A detected period keeps temporary laser trails fully visible; once the indicator leaves DETECTED, the selected idle delay runs and the same duration is used for fade-out.
 
-**Why:** The reference also contains a separate Compose AnnotationCanvas with different creation-time fade logic, but VideoPlayerScreen actually wires the native view into the player. Comparing against the Compose helper gives the wrong answer for user-visible behavior.
+**Why:** The user explicitly chose for hover and waiting to count as idle so hovering cannot postpone laser fade. This product behavior takes precedence over treating every stylus event as active.
 
-**How to apply:** When auditing or changing annotation smoothing, pointer routing, or fade behavior, use the native StylusAnnotationView path as the behavioral source of truth.
+**How to apply:** When changing the annotation renderer or laser fade, use the native view path. Keep the two-second stylus-indicator timeout separate from the configured fade idle delay, and do not reset laser idleness for hover or waiting events.

@@ -80,10 +80,14 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private var laserDot: PointF? = null
     private var dropperSamplingThisStroke = false
     private var stylusContact = false
-    private var lastStylusEventAt = 0L
+    private var lastStylusIndicatorEventAt = 0L
+    private var stylusDetectedForLaser = false
+    private var laserIdleSince = 0L
     private val waitingRunnable = Runnable {
-        if (System.currentTimeMillis() - lastStylusEventAt >= STYLUS_IDLE_TIMEOUT_MS) {
+        val now = System.currentTimeMillis()
+        if (now - lastStylusIndicatorEventAt >= STYLUS_IDLE_TIMEOUT_MS) {
             stylusContact = false
+            updateLaserActivity(StylusIndicator.WAITING, now)
             onStylusIndicatorChanged?.invoke(StylusIndicator.WAITING)
         }
     }
@@ -147,6 +151,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 ) {
                     finishStroke()
                     stylusContact = false
+                    updateLaserActivity(StylusIndicator.WAITING, System.currentTimeMillis())
                     onStylusIndicatorChanged?.invoke(StylusIndicator.WAITING)
                 }
             }
@@ -166,6 +171,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 if (toolType == MotionEvent.TOOL_TYPE_STYLUS) {
                     finishStroke()
                     stylusContact = false
+                    updateLaserActivity(StylusIndicator.WAITING, System.currentTimeMillis())
                     onStylusIndicatorChanged?.invoke(StylusIndicator.WAITING)
                 }
             }
@@ -180,6 +186,8 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         if (!annotationEnabled) return false
         markStylusActivity(StylusIndicator.HOVERING)
         if (event.actionMasked == MotionEvent.ACTION_HOVER_EXIT) {
+            stylusContact = false
+            updateLaserActivity(StylusIndicator.WAITING, System.currentTimeMillis())
             onStylusIndicatorChanged?.invoke(StylusIndicator.WAITING)
         }
         return true
@@ -293,12 +301,12 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         while (iterator.hasNext()) {
             val stroke = iterator.next()
             val fadeDelay = stroke.fadeDelayMs.coerceAtLeast(1L)
-            val activityAt = if (lastStylusEventAt > stroke.createdAt) {
-                lastStylusEventAt
+            val idleSince = max(stroke.createdAt, laserIdleSince)
+            val idleAge = if (stylusDetectedForLaser) {
+                0L
             } else {
-                stroke.createdAt
+                (now - idleSince).coerceAtLeast(0L)
             }
-            val idleAge = (now - activityAt).coerceAtLeast(0L)
             val fadeAge = (idleAge - fadeDelay).coerceAtLeast(0L)
             if (stroke.temporary && fadeAge >= fadeDelay) {
                 iterator.remove()
@@ -542,11 +550,22 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     }
 
     private fun markStylusActivity(indicator: StylusIndicator) {
+        val now = System.currentTimeMillis()
         stylusContact = true
-        lastStylusEventAt = System.currentTimeMillis()
+        lastStylusIndicatorEventAt = now
+        updateLaserActivity(indicator, now)
         onStylusIndicatorChanged?.invoke(indicator)
         removeCallbacks(waitingRunnable)
         postDelayed(waitingRunnable, STYLUS_IDLE_TIMEOUT_MS)
+    }
+
+    private fun updateLaserActivity(indicator: StylusIndicator, eventAt: Long) {
+        if (indicator == StylusIndicator.DETECTED) {
+            stylusDetectedForLaser = true
+        } else if (stylusDetectedForLaser) {
+            stylusDetectedForLaser = false
+            laserIdleSince = eventAt
+        }
     }
 
     companion object {
