@@ -1,0 +1,106 @@
+[
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_tune.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_tune.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_highlight.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_highlight.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-mdpi_ic_launcher_round.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-mdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_close.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_close.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/layout_activity_main.xml.flat",
+        "source": "com.pwlive.app-main-36:/layout/activity_main.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/xml_file_paths.xml.flat",
+        "source": "com.pwlive.app-main-36:/xml/file_paths.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-xxxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_console.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_console.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_delete.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_delete.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-hdpi_ic_launcher.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-hdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_play.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_play.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-xxhdpi_ic_launcher.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-xxhdpi_ic_launcher_round.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-xxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-xxxhdpi_ic_launcher_round.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-xxxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_undo.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_undo.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable-nodpi_annotation_pencil.png.flat",
+        "source": "com.pwlive.app-main-36:/drawable-nodpi/annotation_pencil.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_screenshot.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_screenshot.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-hdpi_ic_launcher_round.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-hdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_pause.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_pause.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_redo.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_redo.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable-nodpi_laser_pointer.png.flat",
+        "source": "com.pwlive.app-main-36:/drawable-nodpi/laser_pointer.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_annotation_eraser.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_annotation_eraser.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-xhdpi_ic_launcher_round.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-xhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/xml_network_security_config.xml.flat",
+        "source": "com.pwlive.app-main-36:/xml/network_security_config.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-mdpi_ic_launcher.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-mdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/mipmap-xhdpi_ic_launcher.png.flat",
+        "source": "com.pwlive.app-main-36:/mipmap-xhdpi/ic_launcher.png"
+    }
+]

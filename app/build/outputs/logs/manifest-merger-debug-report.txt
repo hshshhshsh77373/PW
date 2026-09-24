@@ -1,0 +1,451 @@
+-- Merging decision tree log ---
+provider#androidx.core.content.FileProvider
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:76:9-84:20
+	android:grantUriPermissions
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:80:13-47
+	android:authorities
+		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:78:13-64
+	android:exported
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:79:13-37
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:77:13-62
+manifest
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-88:12
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-88:12
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-88:12
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-88:12
+MERGED from [androidx.databinding:viewbinding:8.3.2] /home/runner/.gradle/caches/9.2.1/transforms/afa63925671532907a977de899d8e4f7/transformed/jetified-viewbinding-8.3.2/AndroidManifest.xml:2:1-7:12
+MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /home/runner/.gradle/caches/9.2.1/transforms/7b81a77a7c6dc620f13ca8854175cd9f/transformed/constraintlayout-2.1.4/AndroidManifest.xml:2:1-11:12
+MERGED from [androidx.appcompat:appcompat-resources:1.7.0] /home/runner/.gradle/caches/9.2.1/transforms/5ba3bb4a68eb9a675a7c83c1f0a6ff43/transformed/jetified-appcompat-resources-1.7.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.appcompat:appcompat:1.7.0] /home/runner/.gradle/caches/9.2.1/transforms/67f96daf7c2169be4bf9892700d256fd/transformed/appcompat-1.7.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.swiperefreshlayout:swiperefreshlayout:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/e0c538cb78426354ce730bba898b025b/transformed/swiperefreshlayout-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.webkit:webkit:1.11.0] /home/runner/.gradle/caches/9.2.1/transforms/d8e662c3abb040c8eb3a5ad2d138f539/transformed/webkit-1.11.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.emoji2:emoji2-views-helper:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/6e48aa28953bf58b867e548905ac7b18/transformed/jetified-emoji2-views-helper-1.3.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:17:1-35:12
+MERGED from [androidx.viewpager2:viewpager2:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/22e04e8f6b84fa8fdd3b94ef8bb0b462/transformed/jetified-viewpager2-1.0.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.fragment:fragment:1.5.4] /home/runner/.gradle/caches/9.2.1/transforms/050430097bb38256102bd83d37443592/transformed/fragment-1.5.4/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.activity:activity:1.8.0] /home/runner/.gradle/caches/9.2.1/transforms/a02e9e7c8c1cf639f689e0dc248fe6c2/transformed/jetified-activity-1.8.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.drawerlayout:drawerlayout:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/ade55d131614e49c4f96f7db5ee46b24/transformed/drawerlayout-1.1.1/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.coordinatorlayout:coordinatorlayout:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/eb409c8b713682226a4593b63553e30f/transformed/coordinatorlayout-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.transition:transition:1.5.0] /home/runner/.gradle/caches/9.2.1/transforms/4f0b4c4d11810f9a7fe0a646a67bcb1f/transformed/transition-1.5.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.dynamicanimation:dynamicanimation:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/d1fe9efe1463baf882674ad73772f9d3/transformed/dynamicanimation-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.vectordrawable:vectordrawable-animated:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/5ea598ccd0a730efef50fe97ff4ff251/transformed/vectordrawable-animated-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.vectordrawable:vectordrawable:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/0bf73c5306e63465f6e935f4948e82db/transformed/vectordrawable-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.legacy:legacy-support-core-utils:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/2d1ad9e3a8a42c0e410e970b3fcc1ae5/transformed/legacy-support-core-utils-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.loader:loader:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/b99d1b261e0db599569a6154807db2b2/transformed/loader-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.viewpager:viewpager:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/9d4d06a1bbf91f82d09bfdc3dd968bcb/transformed/viewpager-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.recyclerview:recyclerview:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/8088d39dcf209f35aaf7958ba58bd5e8/transformed/recyclerview-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.customview:customview:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/c5e926547149caee4b3b9f156a7e7a88/transformed/customview-1.1.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:17:1-30:12
+MERGED from [androidx.savedstate:savedstate:1.2.1] /home/runner/.gradle/caches/9.2.1/transforms/8aa363a339d973ccc6df2c2354ca2573/transformed/jetified-savedstate-1.2.1/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/7f8c8763a09d401c15760b2946df859d/transformed/jetified-lifecycle-livedata-core-ktx-2.8.3/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.lifecycle:lifecycle-runtime-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/1020103e896e6ac036e0a7ccc9bf03e8/transformed/jetified-lifecycle-runtime-release/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-viewmodel:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/49acba1d69f146b2561988ec653d92c8/transformed/lifecycle-viewmodel-2.8.3/AndroidManifest.xml:2:1-5:12
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/53bc54ae14b42587da125e2136cbd74a/transformed/jetified-lifecycle-viewmodel-release/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-livedata:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/589991e0e05a1c76ae65143f161d36ab/transformed/lifecycle-livedata-2.8.3/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:17:1-35:12
+MERGED from [androidx.lifecycle:lifecycle-livedata-core:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/6c12c70254bcc7175e584cfeb2b484c5/transformed/lifecycle-livedata-core-2.8.3/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/42c1203a5f1a4d680f43954f4d800984/transformed/jetified-lifecycle-runtime-ktx-release/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/5d3f6280d3782e0df6214f126fe955c4/transformed/jetified-lifecycle-viewmodel-savedstate-2.8.3/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.core:core-ktx:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/aba11d8ff5463196ea353e01d076e6d5/transformed/jetified-core-ktx-1.13.1/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.annotation:annotation-experimental:1.4.0] /home/runner/.gradle/caches/9.2.1/transforms/3e32a94cd331e9863adcfe7058d98c6c/transformed/jetified-annotation-experimental-1.4.0/AndroidManifest.xml:2:1-7:12
+MERGED from [androidx.documentfile:documentfile:1.0.1] /home/runner/.gradle/caches/9.2.1/transforms/99a7109e944eebf2eeae9b3a309f06a5/transformed/documentfile-1.0.1/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.cursoradapter:cursoradapter:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/ede657c269d482411d827ca31f6d077e/transformed/cursoradapter-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:17:1-55:12
+MERGED from [androidx.cardview:cardview:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/e319922c2cc614576f3cf0ccc9ec449d/transformed/cardview-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.interpolator:interpolator:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/2249b164ed85f5db4e85e28297bc5af8/transformed/interpolator-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/a9f9c4bda4cda0206fa5f295ba1d1e1c/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:17:1-27:12
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/781a4b71d73110add88f3b53349113d2/transformed/jetified-startup-runtime-1.1.1/AndroidManifest.xml:17:1-33:12
+MERGED from [androidx.tracing:tracing:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/adab419272d902927eeba804afc28d32/transformed/jetified-tracing-1.0.0/AndroidManifest.xml:17:1-24:12
+MERGED from [androidx.localbroadcastmanager:localbroadcastmanager:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/02aea5136e41f39ebce63bccdf26d4d4/transformed/localbroadcastmanager-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.print:print:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/c9b7f7368965b82f81ded6fbafa86f1b/transformed/print-1.0.0/AndroidManifest.xml:17:1-22:12
+MERGED from [androidx.arch.core:core-runtime:2.2.0] /home/runner/.gradle/caches/9.2.1/transforms/de796ce68a5db8ed5985b1b3bd809c83/transformed/core-runtime-2.2.0/AndroidManifest.xml:17:1-22:12
+	package
+		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+	android:versionName
+		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+	android:versionCode
+		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+	xmlns:android
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:11-69
+uses-permission#android.permission.INTERNET
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:5:5-67
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:5:22-64
+uses-permission#android.permission.ACCESS_NETWORK_STATE
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:6:5-79
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:6:22-76
+uses-permission#android.permission.ACCESS_WIFI_STATE
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:7:5-76
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:7:22-73
+uses-permission#android.permission.READ_EXTERNAL_STORAGE
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:10:5-11:38
+	android:maxSdkVersion
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:11:9-35
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:10:22-77
+uses-permission#android.permission.WRITE_EXTERNAL_STORAGE
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:12:5-13:38
+	android:maxSdkVersion
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:13:9-35
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:12:22-78
+uses-permission#android.permission.READ_MEDIA_IMAGES
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:14:5-76
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:14:22-73
+uses-permission#android.permission.READ_MEDIA_VIDEO
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:15:5-75
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:15:22-72
+uses-permission#android.permission.READ_MEDIA_AUDIO
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:16:5-75
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:16:22-72
+uses-permission#android.permission.CAMERA
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:19:5-65
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:19:22-62
+uses-permission#android.permission.RECORD_AUDIO
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:20:5-71
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:20:22-68
+uses-permission#android.permission.MODIFY_AUDIO_SETTINGS
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:21:5-80
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:21:22-77
+uses-permission#android.permission.ACCESS_FINE_LOCATION
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:24:5-79
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:24:22-76
+uses-permission#android.permission.ACCESS_COARSE_LOCATION
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:25:5-81
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:25:22-78
+uses-permission#android.permission.VIBRATE
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:28:5-66
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:28:22-63
+uses-permission#android.permission.WAKE_LOCK
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:29:5-68
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:29:22-65
+uses-permission#android.permission.DOWNLOAD_WITHOUT_NOTIFICATION
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:30:5-88
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:30:22-85
+uses-permission#android.permission.FOREGROUND_SERVICE
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:31:5-77
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:31:22-74
+uses-permission#android.permission.FOREGROUND_SERVICE_DATA_SYNC
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:32:5-87
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:32:22-84
+uses-permission#android.permission.RECEIVE_BOOT_COMPLETED
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:33:5-81
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:33:22-78
+uses-permission#android.permission.POST_NOTIFICATIONS
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:34:5-77
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:34:22-74
+uses-feature#android.hardware.camera
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:36:5-85
+	android:required
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:36:58-82
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:36:19-57
+uses-feature#android.hardware.camera.autofocus
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:37:5-95
+	android:required
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:37:68-92
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:37:19-67
+uses-feature#android.hardware.microphone
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:38:5-89
+	android:required
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:38:62-86
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:38:19-61
+application
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-86:19
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-86:19
+MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:22:5-20
+MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:22:5-20
+MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /home/runner/.gradle/caches/9.2.1/transforms/7b81a77a7c6dc620f13ca8854175cd9f/transformed/constraintlayout-2.1.4/AndroidManifest.xml:9:5-20
+MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /home/runner/.gradle/caches/9.2.1/transforms/7b81a77a7c6dc620f13ca8854175cd9f/transformed/constraintlayout-2.1.4/AndroidManifest.xml:9:5-20
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:28:5-89
+MERGED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:28:5-89
+MERGED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:23:5-33:19
+MERGED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:23:5-53:19
+MERGED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:23:5-53:19
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/a9f9c4bda4cda0206fa5f295ba1d1e1c/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:24:5-25:19
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/a9f9c4bda4cda0206fa5f295ba1d1e1c/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:24:5-25:19
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/781a4b71d73110add88f3b53349113d2/transformed/jetified-startup-runtime-1.1.1/AndroidManifest.xml:25:5-31:19
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/781a4b71d73110add88f3b53349113d2/transformed/jetified-startup-runtime-1.1.1/AndroidManifest.xml:25:5-31:19
+	android:extractNativeLibs
+		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+	android:appComponentFactory
+		ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:28:18-86
+	android:supportsRtl
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:45:9-35
+	android:label
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:44:9-41
+	android:hardwareAccelerated
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:48:9-43
+	android:roundIcon
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:43:9-54
+	android:largeHeap
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:49:9-33
+	android:icon
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:42:9-43
+	android:allowBackup
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:41:9-35
+	android:theme
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:46:9-40
+	android:networkSecurityConfig
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:50:9-69
+	android:usesCleartextTraffic
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:47:9-44
+activity#com.pwlive.app.MainActivity
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:52:9-62:20
+	android:windowSoftInputMode
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:56:13-55
+	android:exported
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:54:13-36
+	android:configChanges
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:55:13-94
+	android:theme
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:57:13-55
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:53:13-41
+intent-filter#action:name:android.intent.action.MAIN+category:name:android.intent.category.LAUNCHER
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:58:13-61:29
+action#android.intent.action.MAIN
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:59:17-69
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:59:25-66
+category#android.intent.category.LAUNCHER
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:60:17-77
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:60:27-74
+service#com.pwlive.app.DownloadService
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:65:9-68:56
+	android:exported
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:67:13-37
+	android:foregroundServiceType
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:68:13-53
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:66:13-44
+receiver#com.pwlive.app.DownloadReceiver
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:71:9-73:40
+	android:exported
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:73:13-37
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:72:13-45
+meta-data#android.support.FILE_PROVIDER_PATHS
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:81:13-83:54
+	android:resource
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:83:17-51
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:82:17-67
+uses-sdk
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+MERGED from [androidx.databinding:viewbinding:8.3.2] /home/runner/.gradle/caches/9.2.1/transforms/afa63925671532907a977de899d8e4f7/transformed/jetified-viewbinding-8.3.2/AndroidManifest.xml:5:5-44
+MERGED from [androidx.databinding:viewbinding:8.3.2] /home/runner/.gradle/caches/9.2.1/transforms/afa63925671532907a977de899d8e4f7/transformed/jetified-viewbinding-8.3.2/AndroidManifest.xml:5:5-44
+MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:20:5-44
+MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /home/runner/.gradle/caches/9.2.1/transforms/7b81a77a7c6dc620f13ca8854175cd9f/transformed/constraintlayout-2.1.4/AndroidManifest.xml:5:5-7:41
+MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /home/runner/.gradle/caches/9.2.1/transforms/7b81a77a7c6dc620f13ca8854175cd9f/transformed/constraintlayout-2.1.4/AndroidManifest.xml:5:5-7:41
+MERGED from [androidx.appcompat:appcompat-resources:1.7.0] /home/runner/.gradle/caches/9.2.1/transforms/5ba3bb4a68eb9a675a7c83c1f0a6ff43/transformed/jetified-appcompat-resources-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.appcompat:appcompat-resources:1.7.0] /home/runner/.gradle/caches/9.2.1/transforms/5ba3bb4a68eb9a675a7c83c1f0a6ff43/transformed/jetified-appcompat-resources-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.appcompat:appcompat:1.7.0] /home/runner/.gradle/caches/9.2.1/transforms/67f96daf7c2169be4bf9892700d256fd/transformed/appcompat-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.appcompat:appcompat:1.7.0] /home/runner/.gradle/caches/9.2.1/transforms/67f96daf7c2169be4bf9892700d256fd/transformed/appcompat-1.7.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.swiperefreshlayout:swiperefreshlayout:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/e0c538cb78426354ce730bba898b025b/transformed/swiperefreshlayout-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.swiperefreshlayout:swiperefreshlayout:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/e0c538cb78426354ce730bba898b025b/transformed/swiperefreshlayout-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.webkit:webkit:1.11.0] /home/runner/.gradle/caches/9.2.1/transforms/d8e662c3abb040c8eb3a5ad2d138f539/transformed/webkit-1.11.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.webkit:webkit:1.11.0] /home/runner/.gradle/caches/9.2.1/transforms/d8e662c3abb040c8eb3a5ad2d138f539/transformed/webkit-1.11.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.emoji2:emoji2-views-helper:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/6e48aa28953bf58b867e548905ac7b18/transformed/jetified-emoji2-views-helper-1.3.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.emoji2:emoji2-views-helper:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/6e48aa28953bf58b867e548905ac7b18/transformed/jetified-emoji2-views-helper-1.3.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:21:5-44
+MERGED from [androidx.viewpager2:viewpager2:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/22e04e8f6b84fa8fdd3b94ef8bb0b462/transformed/jetified-viewpager2-1.0.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.viewpager2:viewpager2:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/22e04e8f6b84fa8fdd3b94ef8bb0b462/transformed/jetified-viewpager2-1.0.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.fragment:fragment:1.5.4] /home/runner/.gradle/caches/9.2.1/transforms/050430097bb38256102bd83d37443592/transformed/fragment-1.5.4/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.fragment:fragment:1.5.4] /home/runner/.gradle/caches/9.2.1/transforms/050430097bb38256102bd83d37443592/transformed/fragment-1.5.4/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.activity:activity:1.8.0] /home/runner/.gradle/caches/9.2.1/transforms/a02e9e7c8c1cf639f689e0dc248fe6c2/transformed/jetified-activity-1.8.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.activity:activity:1.8.0] /home/runner/.gradle/caches/9.2.1/transforms/a02e9e7c8c1cf639f689e0dc248fe6c2/transformed/jetified-activity-1.8.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.drawerlayout:drawerlayout:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/ade55d131614e49c4f96f7db5ee46b24/transformed/drawerlayout-1.1.1/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.drawerlayout:drawerlayout:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/ade55d131614e49c4f96f7db5ee46b24/transformed/drawerlayout-1.1.1/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.coordinatorlayout:coordinatorlayout:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/eb409c8b713682226a4593b63553e30f/transformed/coordinatorlayout-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.coordinatorlayout:coordinatorlayout:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/eb409c8b713682226a4593b63553e30f/transformed/coordinatorlayout-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.transition:transition:1.5.0] /home/runner/.gradle/caches/9.2.1/transforms/4f0b4c4d11810f9a7fe0a646a67bcb1f/transformed/transition-1.5.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.transition:transition:1.5.0] /home/runner/.gradle/caches/9.2.1/transforms/4f0b4c4d11810f9a7fe0a646a67bcb1f/transformed/transition-1.5.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.dynamicanimation:dynamicanimation:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/d1fe9efe1463baf882674ad73772f9d3/transformed/dynamicanimation-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.dynamicanimation:dynamicanimation:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/d1fe9efe1463baf882674ad73772f9d3/transformed/dynamicanimation-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.vectordrawable:vectordrawable-animated:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/5ea598ccd0a730efef50fe97ff4ff251/transformed/vectordrawable-animated-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.vectordrawable:vectordrawable-animated:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/5ea598ccd0a730efef50fe97ff4ff251/transformed/vectordrawable-animated-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.vectordrawable:vectordrawable:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/0bf73c5306e63465f6e935f4948e82db/transformed/vectordrawable-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.vectordrawable:vectordrawable:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/0bf73c5306e63465f6e935f4948e82db/transformed/vectordrawable-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.legacy:legacy-support-core-utils:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/2d1ad9e3a8a42c0e410e970b3fcc1ae5/transformed/legacy-support-core-utils-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.legacy:legacy-support-core-utils:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/2d1ad9e3a8a42c0e410e970b3fcc1ae5/transformed/legacy-support-core-utils-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.loader:loader:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/b99d1b261e0db599569a6154807db2b2/transformed/loader-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.loader:loader:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/b99d1b261e0db599569a6154807db2b2/transformed/loader-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.viewpager:viewpager:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/9d4d06a1bbf91f82d09bfdc3dd968bcb/transformed/viewpager-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.viewpager:viewpager:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/9d4d06a1bbf91f82d09bfdc3dd968bcb/transformed/viewpager-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.recyclerview:recyclerview:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/8088d39dcf209f35aaf7958ba58bd5e8/transformed/recyclerview-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.recyclerview:recyclerview:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/8088d39dcf209f35aaf7958ba58bd5e8/transformed/recyclerview-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.customview:customview:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/c5e926547149caee4b3b9f156a7e7a88/transformed/customview-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.customview:customview:1.1.0] /home/runner/.gradle/caches/9.2.1/transforms/c5e926547149caee4b3b9f156a7e7a88/transformed/customview-1.1.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.savedstate:savedstate:1.2.1] /home/runner/.gradle/caches/9.2.1/transforms/8aa363a339d973ccc6df2c2354ca2573/transformed/jetified-savedstate-1.2.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.savedstate:savedstate:1.2.1] /home/runner/.gradle/caches/9.2.1/transforms/8aa363a339d973ccc6df2c2354ca2573/transformed/jetified-savedstate-1.2.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/7f8c8763a09d401c15760b2946df859d/transformed/jetified-lifecycle-livedata-core-ktx-2.8.3/AndroidManifest.xml:5:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core-ktx:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/7f8c8763a09d401c15760b2946df859d/transformed/jetified-lifecycle-livedata-core-ktx-2.8.3/AndroidManifest.xml:5:5-44
+MERGED from [androidx.lifecycle:lifecycle-runtime-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/1020103e896e6ac036e0a7ccc9bf03e8/transformed/jetified-lifecycle-runtime-release/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-runtime-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/1020103e896e6ac036e0a7ccc9bf03e8/transformed/jetified-lifecycle-runtime-release/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/49acba1d69f146b2561988ec653d92c8/transformed/lifecycle-viewmodel-2.8.3/AndroidManifest.xml:4:5-43
+MERGED from [androidx.lifecycle:lifecycle-viewmodel:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/49acba1d69f146b2561988ec653d92c8/transformed/lifecycle-viewmodel-2.8.3/AndroidManifest.xml:4:5-43
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/53bc54ae14b42587da125e2136cbd74a/transformed/jetified-lifecycle-viewmodel-release/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/53bc54ae14b42587da125e2136cbd74a/transformed/jetified-lifecycle-viewmodel-release/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/589991e0e05a1c76ae65143f161d36ab/transformed/lifecycle-livedata-2.8.3/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/589991e0e05a1c76ae65143f161d36ab/transformed/lifecycle-livedata-2.8.3/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:21:5-44
+MERGED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:21:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/6c12c70254bcc7175e584cfeb2b484c5/transformed/lifecycle-livedata-core-2.8.3/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-livedata-core:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/6c12c70254bcc7175e584cfeb2b484c5/transformed/lifecycle-livedata-core-2.8.3/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/42c1203a5f1a4d680f43954f4d800984/transformed/jetified-lifecycle-runtime-ktx-release/AndroidManifest.xml:5:5-44
+MERGED from [androidx.lifecycle:lifecycle-runtime-ktx-android:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/42c1203a5f1a4d680f43954f4d800984/transformed/jetified-lifecycle-runtime-ktx-release/AndroidManifest.xml:5:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/5d3f6280d3782e0df6214f126fe955c4/transformed/jetified-lifecycle-viewmodel-savedstate-2.8.3/AndroidManifest.xml:20:5-44
+MERGED from [androidx.lifecycle:lifecycle-viewmodel-savedstate:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/5d3f6280d3782e0df6214f126fe955c4/transformed/jetified-lifecycle-viewmodel-savedstate-2.8.3/AndroidManifest.xml:20:5-44
+MERGED from [androidx.core:core-ktx:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/aba11d8ff5463196ea353e01d076e6d5/transformed/jetified-core-ktx-1.13.1/AndroidManifest.xml:5:5-44
+MERGED from [androidx.core:core-ktx:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/aba11d8ff5463196ea353e01d076e6d5/transformed/jetified-core-ktx-1.13.1/AndroidManifest.xml:5:5-44
+MERGED from [androidx.annotation:annotation-experimental:1.4.0] /home/runner/.gradle/caches/9.2.1/transforms/3e32a94cd331e9863adcfe7058d98c6c/transformed/jetified-annotation-experimental-1.4.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.annotation:annotation-experimental:1.4.0] /home/runner/.gradle/caches/9.2.1/transforms/3e32a94cd331e9863adcfe7058d98c6c/transformed/jetified-annotation-experimental-1.4.0/AndroidManifest.xml:5:5-44
+MERGED from [androidx.documentfile:documentfile:1.0.1] /home/runner/.gradle/caches/9.2.1/transforms/99a7109e944eebf2eeae9b3a309f06a5/transformed/documentfile-1.0.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.documentfile:documentfile:1.0.1] /home/runner/.gradle/caches/9.2.1/transforms/99a7109e944eebf2eeae9b3a309f06a5/transformed/documentfile-1.0.1/AndroidManifest.xml:20:5-44
+MERGED from [androidx.cursoradapter:cursoradapter:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/ede657c269d482411d827ca31f6d077e/transformed/cursoradapter-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.cursoradapter:cursoradapter:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/ede657c269d482411d827ca31f6d077e/transformed/cursoradapter-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:21:5-44
+MERGED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:21:5-44
+MERGED from [androidx.cardview:cardview:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/e319922c2cc614576f3cf0ccc9ec449d/transformed/cardview-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.cardview:cardview:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/e319922c2cc614576f3cf0ccc9ec449d/transformed/cardview-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.interpolator:interpolator:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/2249b164ed85f5db4e85e28297bc5af8/transformed/interpolator-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.interpolator:interpolator:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/2249b164ed85f5db4e85e28297bc5af8/transformed/interpolator-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/a9f9c4bda4cda0206fa5f295ba1d1e1c/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.versionedparcelable:versionedparcelable:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/a9f9c4bda4cda0206fa5f295ba1d1e1c/transformed/versionedparcelable-1.1.1/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/781a4b71d73110add88f3b53349113d2/transformed/jetified-startup-runtime-1.1.1/AndroidManifest.xml:21:5-23:41
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/781a4b71d73110add88f3b53349113d2/transformed/jetified-startup-runtime-1.1.1/AndroidManifest.xml:21:5-23:41
+MERGED from [androidx.tracing:tracing:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/adab419272d902927eeba804afc28d32/transformed/jetified-tracing-1.0.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.tracing:tracing:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/adab419272d902927eeba804afc28d32/transformed/jetified-tracing-1.0.0/AndroidManifest.xml:20:5-22:41
+MERGED from [androidx.localbroadcastmanager:localbroadcastmanager:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/02aea5136e41f39ebce63bccdf26d4d4/transformed/localbroadcastmanager-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.localbroadcastmanager:localbroadcastmanager:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/02aea5136e41f39ebce63bccdf26d4d4/transformed/localbroadcastmanager-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.print:print:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/c9b7f7368965b82f81ded6fbafa86f1b/transformed/print-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.print:print:1.0.0] /home/runner/.gradle/caches/9.2.1/transforms/c9b7f7368965b82f81ded6fbafa86f1b/transformed/print-1.0.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.arch.core:core-runtime:2.2.0] /home/runner/.gradle/caches/9.2.1/transforms/de796ce68a5db8ed5985b1b3bd809c83/transformed/core-runtime-2.2.0/AndroidManifest.xml:20:5-44
+MERGED from [androidx.arch.core:core-runtime:2.2.0] /home/runner/.gradle/caches/9.2.1/transforms/de796ce68a5db8ed5985b1b3bd809c83/transformed/core-runtime-2.2.0/AndroidManifest.xml:20:5-44
+	android:targetSdkVersion
+		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+	android:minSdkVersion
+		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
+provider#androidx.startup.InitializationProvider
+ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:24:9-32:20
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/781a4b71d73110add88f3b53349113d2/transformed/jetified-startup-runtime-1.1.1/AndroidManifest.xml:26:9-30:34
+MERGED from [androidx.startup:startup-runtime:1.1.1] /home/runner/.gradle/caches/9.2.1/transforms/781a4b71d73110add88f3b53349113d2/transformed/jetified-startup-runtime-1.1.1/AndroidManifest.xml:26:9-30:34
+	tools:node
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:28:13-31
+	android:authorities
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:26:13-68
+	android:exported
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:27:13-37
+	android:name
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:25:13-67
+meta-data#androidx.emoji2.text.EmojiCompatInitializer
+ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:29:13-31:52
+	android:value
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:31:17-49
+	android:name
+		ADDED from [androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:30:17-75
+permission#${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:22:5-24:47
+	android:protectionLevel
+		ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:24:9-44
+	android:name
+		ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:23:9-81
+permission#com.pwlive.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:22:5-24:47
+	android:protectionLevel
+		ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:24:9-44
+	android:name
+		ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:23:9-81
+uses-permission#${applicationId}.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:26:5-97
+	android:name
+		ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:26:22-94
+uses-permission#com.pwlive.app.DYNAMIC_RECEIVER_NOT_EXPORTED_PERMISSION
+ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:26:5-97
+	android:name
+		ADDED from [androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:26:22-94
+meta-data#androidx.lifecycle.ProcessLifecycleInitializer
+ADDED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:29:13-31:52
+	android:value
+		ADDED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:31:17-49
+	android:name
+		ADDED from [androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:30:17-78
+meta-data#androidx.profileinstaller.ProfileInstallerInitializer
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:29:13-31:52
+	android:value
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:31:17-49
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:30:17-85
+receiver#androidx.profileinstaller.ProfileInstallReceiver
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:34:9-52:20
+	android:enabled
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:37:13-35
+	android:exported
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:38:13-36
+	android:permission
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:39:13-57
+	android:directBootAware
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:36:13-44
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:35:13-76
+intent-filter#action:name:androidx.profileinstaller.action.INSTALL_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:40:13-42:29
+action#androidx.profileinstaller.action.INSTALL_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:41:17-91
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:41:25-88
+intent-filter#action:name:androidx.profileinstaller.action.SKIP_FILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:43:13-45:29
+action#androidx.profileinstaller.action.SKIP_FILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:44:17-85
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:44:25-82
+intent-filter#action:name:androidx.profileinstaller.action.SAVE_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:46:13-48:29
+action#androidx.profileinstaller.action.SAVE_PROFILE
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:47:17-88
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:47:25-85
+intent-filter#action:name:androidx.profileinstaller.action.BENCHMARK_OPERATION
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:49:13-51:29
+action#androidx.profileinstaller.action.BENCHMARK_OPERATION
+ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:50:17-95
+	android:name
+		ADDED from [androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:50:25-92

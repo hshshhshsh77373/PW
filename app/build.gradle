@@ -18,7 +18,12 @@ android {
 
     signingConfigs {
         release {
-            storeFile file(System.getenv("KEYSTORE_FILE") ?: "${rootDir}/keystore/my-release-key.jks")
+            def configuredKeystore = System.getenv("KEYSTORE_FILE")
+            def rootKeystore = file("${rootDir}/my-release-key.jks")
+            def legacyKeystore = file("${rootDir}/keystore/my-release-key.jks")
+            storeFile configuredKeystore != null
+                ? file(configuredKeystore)
+                : (rootKeystore.exists() ? rootKeystore : legacyKeystore)
             storePassword System.getenv("KEYSTORE_PASSWORD") ?: "Sh@090609"
             keyAlias System.getenv("KEY_ALIAS") ?: "my-key"
             keyPassword System.getenv("KEY_PASSWORD") ?: "Sh@090609"

@@ -1,0 +1,13 @@
+<resources>
+
+    <style name="Theme.SPD.SplashScreen" parent="Theme.SplashScreen">
+        <item name="windowSplashScreenBackground">#0D0D0D</item>
+        <item name="windowSplashScreenAnimatedIcon">@drawable/spd_icon</item>
+        <item name="postSplashScreenTheme">@style/Theme.SpotifyPlaylistDownloader</item>
+    </style>
+
+    <style name="Theme.SpotifyPlaylistDownloader" parent="android:Theme.Material.NoActionBar">
+        <item name="android:colorPrimary">@color/md_theme_dark_primary</item>
+        <item name="android:colorBackground">@color/md_theme_dark_background</item>
+    </style>
+</resources>

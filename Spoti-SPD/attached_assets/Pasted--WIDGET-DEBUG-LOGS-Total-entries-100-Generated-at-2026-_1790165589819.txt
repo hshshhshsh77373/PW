@@ -1,0 +1,499 @@
+=== WIDGET DEBUG LOGS ===
+Total entries: 100
+Generated at: 2026-09-23 17:42:16.877
+
+[2026-09-23 17:42:04.799] DEBUG: Building song view
+  position: 40
+  title: Ishqa Ve
+  isPlaying: false
+
+[2026-09-23 17:42:04.793] DEBUG: getViewAt called
+  position: 40
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.746] DEBUG: Building song view
+  position: 39
+  title: Millionaire
+  isPlaying: false
+
+[2026-09-23 17:42:04.738] DEBUG: getViewAt called
+  position: 39
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.698] DEBUG: Building song view
+  position: 38
+  title: Bairi
+  isPlaying: false
+
+[2026-09-23 17:42:04.693] DEBUG: getViewAt called
+  position: 38
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.652] DEBUG: Building song view
+  position: 37
+  title: Rang De Lal (Oye Oye) (From _Dhurandhar The Revenge_)
+  isPlaying: false
+
+[2026-09-23 17:42:04.647] DEBUG: getViewAt called
+  position: 37
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.609] DEBUG: Building song view
+  position: 36
+  title: Moves
+  isPlaying: false
+
+[2026-09-23 17:42:04.605] DEBUG: getViewAt called
+  position: 36
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.566] DEBUG: Building song view
+  position: 35
+  title: Tum Hi Ho
+  isPlaying: false
+
+[2026-09-23 17:42:04.562] DEBUG: getViewAt called
+  position: 35
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.536] DEBUG: Building song view
+  position: 34
+  title: Aisi Meri Vibe  | Vibe | Preity | Kunal | Sparsh | Vanshika 
+  isPlaying: false
+
+[2026-09-23 17:42:04.532] DEBUG: getViewAt called
+  position: 34
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.493] DEBUG: Building song view
+  position: 33
+  title: Jogi
+  isPlaying: false
+
+[2026-09-23 17:42:04.490] DEBUG: getViewAt called
+  position: 33
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.448] DEBUG: Building song view
+  position: 32
+  title: Barbaad (From Saiyaara)
+  isPlaying: false
+
+[2026-09-23 17:42:04.445] DEBUG: getViewAt called
+  position: 32
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.430] DEBUG: Building song view
+  position: 31
+  title: Tiranga - PagalNew
+  isPlaying: false
+
+[2026-09-23 17:42:04.423] DEBUG: getViewAt called
+  position: 31
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.379] DEBUG: Building song view
+  position: 30
+  title: Saiyaara
+  isPlaying: false
+
+[2026-09-23 17:42:04.374] DEBUG: getViewAt called
+  position: 30
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.332] DEBUG: Building song view
+  position: 29
+  title: Haseen
+  isPlaying: false
+
+[2026-09-23 17:42:04.329] DEBUG: getViewAt called
+  position: 29
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.320] DEBUG: Building song view
+  position: 28
+  title: AADAT (Official Video): YO YO HONEY SINGH | AP DHILLON | VAA
+  isPlaying: false
+
+[2026-09-23 17:42:04.314] DEBUG: getViewAt called
+  position: 28
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.272] DEBUG: Building song view
+  position: 27
+  title: Ranabaali: O Mere Saajan (Full Song) | Vijay Deverakonda,Ras
+  isPlaying: false
+
+[2026-09-23 17:42:04.265] DEBUG: getViewAt called
+  position: 27
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.233] DEBUG: Building song view
+  position: 26
+  title: Majboor
+  isPlaying: false
+
+[2026-09-23 17:42:04.229] DEBUG: getViewAt called
+  position: 26
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.188] DEBUG: Building song view
+  position: 25
+  title: Ishq Jalakar - Karvaan
+  isPlaying: false
+
+[2026-09-23 17:42:04.181] DEBUG: getViewAt called
+  position: 25
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.139] DEBUG: Building song view
+  position: 24
+  title: Shararat
+  isPlaying: false
+
+[2026-09-23 17:42:04.134] DEBUG: getViewAt called
+  position: 24
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.091] DEBUG: Building song view
+  position: 23
+  title: Jaiye Sajana
+  isPlaying: true
+
+[2026-09-23 17:42:04.085] DEBUG: getViewAt called
+  position: 23
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.055] DEBUG: Building song view
+  position: 22
+  title: HEY SHIVA Official Video. Sandeep Upadhyay, RP Sony, Shreya 
+  isPlaying: false
+
+[2026-09-23 17:42:04.049] DEBUG: getViewAt called
+  position: 22
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:04.011] DEBUG: Building song view
+  position: 21
+  title: Ye Tune Kya Kiya
+  isPlaying: false
+
+[2026-09-23 17:42:04.008] DEBUG: getViewAt called
+  position: 21
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.978] DEBUG: Building song view
+  position: 20
+  title: Tujhko - From “Cocktail 2”
+  isPlaying: false
+
+[2026-09-23 17:42:03.975] DEBUG: getViewAt called
+  position: 20
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.946] DEBUG: Building song view
+  position: 19
+  title: Jab Talak - From “Cocktail 2”
+  isPlaying: false
+
+[2026-09-23 17:42:03.943] DEBUG: getViewAt called
+  position: 19
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.914] DEBUG: Building song view
+  position: 18
+  title: Leher - From “Cocktail 2”
+  isPlaying: false
+
+[2026-09-23 17:42:03.911] DEBUG: getViewAt called
+  position: 18
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.883] DEBUG: Building song view
+  position: 17
+  title: Kithe Reh Gaya
+  isPlaying: false
+
+[2026-09-23 17:42:03.879] DEBUG: getViewAt called
+  position: 17
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.850] DEBUG: Building song view
+  position: 16
+  title: Khat
+  isPlaying: false
+
+[2026-09-23 17:42:03.847] DEBUG: getViewAt called
+  position: 16
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.815] DEBUG: Building song view
+  position: 15
+  title: Andaaz e
+  isPlaying: false
+
+[2026-09-23 17:42:03.811] DEBUG: getViewAt called
+  position: 15
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.786] DEBUG: Building song view
+  position: 14
+  title: Cockroach Class 11 NEET ANIMATION || 3D ANIMATION ||@LearnWi
+  isPlaying: false
+
+[2026-09-23 17:42:03.782] DEBUG: getViewAt called
+  position: 14
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.759] DEBUG: Building song view
+  position: 13
+  title: COCKROACH : CIRCULATORY SYSTEM and EXCRETORY SYSTEM || 3D AN
+  isPlaying: false
+
+[2026-09-23 17:42:03.755] DEBUG: getViewAt called
+  position: 13
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.723] DEBUG: Building song view
+  position: 12
+  title: Jahaan
+  isPlaying: false
+
+[2026-09-23 17:42:03.719] DEBUG: getViewAt called
+  position: 12
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.683] DEBUG: Building song view
+  position: 11
+  title: Top Fella
+  isPlaying: false
+
+[2026-09-23 17:42:03.680] DEBUG: getViewAt called
+  position: 11
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.647] DEBUG: Building song view
+  position: 10
+  title: For A Reason
+  isPlaying: false
+
+[2026-09-23 17:42:03.644] DEBUG: getViewAt called
+  position: 10
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.612] DEBUG: Building song view
+  position: 9
+  title: Mann Mera
+  isPlaying: false
+
+[2026-09-23 17:42:03.608] DEBUG: getViewAt called
+  position: 9
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.570] DEBUG: Building song view
+  position: 8
+  title: Morni
+  isPlaying: false
+
+[2026-09-23 17:42:03.566] DEBUG: getViewAt called
+  position: 8
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.533] DEBUG: Building song view
+  position: 7
+  title: Ganga Ke Kinare
+  isPlaying: false
+
+[2026-09-23 17:42:03.529] DEBUG: getViewAt called
+  position: 7
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.499] DEBUG: Building song view
+  position: 6
+  title: Tere Liye
+  isPlaying: false
+
+[2026-09-23 17:42:03.495] DEBUG: getViewAt called
+  position: 6
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.466] DEBUG: Building song view
+  position: 5
+  title: Sitaare (From Ikkis)
+  isPlaying: false
+
+[2026-09-23 17:42:03.463] DEBUG: getViewAt called
+  position: 5
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.431] DEBUG: Building song view
+  position: 4
+  title: Thodi Si Daaru
+  isPlaying: false
+
+[2026-09-23 17:42:03.428] DEBUG: getViewAt called
+  position: 4
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.400] DEBUG: Building song view
+  position: 3
+  title: Jo Tum Mere Ho
+  isPlaying: false
+
+[2026-09-23 17:42:03.396] DEBUG: getViewAt called
+  position: 3
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.366] DEBUG: Building song view
+  position: 2
+  title: Sahiba
+  isPlaying: false
+
+[2026-09-23 17:42:03.362] DEBUG: getViewAt called
+  position: 2
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.331] DEBUG: Building song view
+  position: 1
+  title: Deewaana Deewaana
+  isPlaying: false
+
+[2026-09-23 17:42:03.328] DEBUG: getViewAt called
+  position: 1
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.296] DEBUG: Building song view
+  position: 0
+  title: Tere Bina
+  isPlaying: false
+
+[2026-09-23 17:42:03.292] DEBUG: getViewAt called
+  position: 0
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.288] INFO: Loaded songs data
+  songCount: 41
+  currentIndex: 9
+  isEmpty: false
+
+[2026-09-23 17:42:03.282] DEBUG: WidgetSongListFactory loadData called
+
+[2026-09-23 17:42:03.278] INFO: WidgetSongListFactory onDataSetChanged called
+
+[2026-09-23 17:42:03.245] DEBUG: Building song view
+  position: 40
+  title: Ishqa Ve
+  isPlaying: false
+
+[2026-09-23 17:42:03.241] DEBUG: getViewAt called
+  position: 40
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.221] DEBUG: Building song view
+  position: 39
+  title: Millionaire
+  isPlaying: false
+
+[2026-09-23 17:42:03.218] DEBUG: getViewAt called
+  position: 39
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.198] DEBUG: Building song view
+  position: 38
+  title: Bairi
+  isPlaying: false
+
+[2026-09-23 17:42:03.194] DEBUG: getViewAt called
+  position: 38
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.175] DEBUG: Building song view
+  position: 37
+  title: Rang De Lal (Oye Oye) (From _Dhurandhar The Revenge_)
+  isPlaying: false
+
+[2026-09-23 17:42:03.172] DEBUG: getViewAt called
+  position: 37
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.154] DEBUG: Building song view
+  position: 36
+  title: Moves
+  isPlaying: false
+
+[2026-09-23 17:42:03.151] DEBUG: getViewAt called
+  position: 36
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.129] DEBUG: Building song view
+  position: 35
+  title: Tum Hi Ho
+  isPlaying: false
+
+[2026-09-23 17:42:03.125] DEBUG: getViewAt called
+  position: 35
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.102] DEBUG: Building song view
+  position: 34
+  title: Aisi Meri Vibe  | Vibe | Preity | Kunal | Sparsh | Vanshika 
+  isPlaying: false
+
+[2026-09-23 17:42:03.099] DEBUG: getViewAt called
+  position: 34
+  isEmpty: false
+  songsSize: 41
+
+[2026-09-23 17:42:03.066] DEBUG: Building song view
+  position: 33
+  title: Jogi
+  isPlaying: false
+
+=== END LOGS ===
