@@ -520,6 +520,7 @@ internal class AnnotationOverlayController(
             )
         }
         settingsPanel = scrollablePanel
+        overlay.setOnClickListener { closeSettingsPanel() }
         val availableHeight = (root.height - dp(190f)).coerceAtLeast(dp(150f))
         overlay.addView(
             scrollablePanel,
@@ -538,6 +539,8 @@ internal class AnnotationOverlayController(
     private fun closeSettingsPanel() {
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
+        overlay.setOnClickListener(null)
+        overlay.isClickable = false
     }
 
     private fun refreshSettingsPanel() {
