@@ -1,5 +1,7 @@
 package com.pwlive.app
 
+import android.app.Activity
+import android.app.AlertDialog
 import android.content.ClipData
 import android.content.ClipboardManager
 import android.content.ContentValues
@@ -7,6 +9,7 @@ import android.content.Context
 import android.graphics.Bitmap
 import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
@@ -16,6 +19,7 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.MotionEvent
+import android.view.PixelCopy
 import android.view.View
 import android.view.ViewGroup
 import android.webkit.WebView
@@ -74,6 +78,7 @@ internal class AnnotationOverlayController(
     )
     private var fastLaserColors = loadFastColors()
     private var dropperArmed = false
+    private var dropperSampleRequestId = 0L
     private var isPlaying = true
     private var showFadeSlider = false
     private val playbackHandler = Handler(Looper.getMainLooper())
@@ -105,13 +110,11 @@ internal class AnnotationOverlayController(
             updateStatusChip()
         }
         stylusView.onDropperSampleRequested = { x, y ->
-            sampleColor(x, y)?.let {
-                laserSettings = laserSettings.copy(color = it)
-                saveLaserSettings()
+            val toolAtTap = selectedTool
+            sampleColor(x, y) { sampledColor ->
+                applyToolColor(toolAtTap, sampledColor)
                 refreshSettingsPanel()
             }
-            dropperArmed = false
-            stylusView.dropperArmed = false
         }
         // Apply restored preferences before the first stylus event.
         updateStylus()
@@ -138,6 +141,7 @@ internal class AnnotationOverlayController(
     }
 
     fun dispose() {
+        dropperSampleRequestId++
         playbackHandler.removeCallbacks(playbackPoll)
         root.removeView(overlay)
     }
@@ -246,6 +250,8 @@ internal class AnnotationOverlayController(
     private fun closeToolbar() {
         toolbarExpanded = false
         playbackHandler.removeCallbacks(playbackPoll)
+        dropperArmed = false
+        stylusView.dropperArmed = false
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
         toolbar?.visibility = View.GONE
@@ -499,18 +505,32 @@ internal class AnnotationOverlayController(
             AnnotationTool.PEN, AnnotationTool.HIGHLIGHTER -> buildDrawingPanel(tool)
             AnnotationTool.ERASER -> return
         }
-        settingsPanel = panel
+        val scrollablePanel = ScrollView(context).apply {
+            isVerticalScrollBarEnabled = false
+            isFillViewport = false
+            clipToPadding = false
+            setBackgroundColor(Color.TRANSPARENT)
+            addView(
+                panel,
+                ScrollView.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                )
+            )
+        }
+        settingsPanel = scrollablePanel
+        val availableHeight = (root.height - dp(190f)).coerceAtLeast(dp(150f))
         overlay.addView(
-            panel,
+            scrollablePanel,
             FrameLayout.LayoutParams(
                 minOf(dp(390f), context.resources.displayMetrics.widthPixels - dp(16f)),
-                ViewGroup.LayoutParams.WRAP_CONTENT,
+                minOf(dp(540f), availableHeight),
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply { bottomMargin = dp(142f) }
         )
         // The reference composes the popover before the toolbar, keeping the
         // toolbar above it when their shadows overlap.
-        panel.bringToFront()
+        scrollablePanel.bringToFront()
         toolbar?.bringToFront()
     }
 
@@ -574,58 +594,11 @@ internal class AnnotationOverlayController(
             refreshSettingsPanel()
         })
 
-        val actionRow = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-        }
-        val dropperButton = textButton(
-            if (dropperArmed) "Tap video" else "Dropper",
-            "Sample a video color",
-            action = {
-            dropperArmed = !dropperArmed
-            stylusView.dropperArmed = dropperArmed
+        panel.addView(colorControls(laserSettings.color) { color ->
+            laserSettings = laserSettings.copy(color = color)
+            saveLaserSettings()
             refreshSettingsPanel()
-            },
-            icon = R.drawable.ic_annotation_colorize
-        ).apply {
-            if (dropperArmed) {
-                setTextColor(Color.rgb(99, 230, 190))
-                background = rounded(Color.argb(51, 99, 230, 190), dp(10f), 0)
-                compoundDrawables.firstOrNull()?.setTint(Color.rgb(99, 230, 190))
-            }
-        }
-        actionRow.addView(dropperButton)
-        val current = LinearLayout(context).apply {
-            orientation = LinearLayout.HORIZONTAL
-            gravity = Gravity.CENTER_VERTICAL
-            setPadding(dp(10f), dp(4f), dp(4f), dp(4f))
-            background = rounded(Color.argb(20, 255, 255, 255), dp(14f), 1)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f).apply {
-                marginStart = dp(6f)
-            }
-        }
-        current.addView(View(context).apply {
-            background = rounded(laserSettings.color, dp(11f), 1)
-            layoutParams = LinearLayout.LayoutParams(dp(21f), dp(21f))
         })
-        current.addView(TextView(context).apply {
-            text = "Current color\n${annotationColorToHex(laserSettings.color)}"
-            textSize = 11f
-            setTextColor(Color.WHITE)
-            setPadding(dp(8f), 0, 0, 0)
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
-        })
-        current.addView(textButton("", "Paste HEX color", action = {
-            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
-            val value = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
-            parseHexColor(value)?.let {
-                laserSettings = laserSettings.copy(color = it)
-                saveLaserSettings()
-                refreshSettingsPanel()
-            }
-        }, icon = R.drawable.ic_annotation_content_paste))
-        actionRow.addView(current)
-        panel.addView(actionRow)
 
         panel.addView(label("Size"))
         val sizeValue = panel.findViewWithTag<TextView>("annotation_laser_value")
@@ -637,6 +610,24 @@ internal class AnnotationOverlayController(
             saveLaserSettings()
             stylusView.laserSettings = laserSettings
             sizeValue?.text = "${laserSettings.size.roundToInt()} px"
+        })
+
+        panel.addView(label("Opacity"))
+        val opacityValue = TextView(context).apply {
+            text = "${(laserSettings.opacity * 100).roundToInt()}%"
+            textSize = 10f
+            setTextColor(Color.WHITE.withAlpha(0.55f))
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            )
+        }
+        panel.addView(opacityValue)
+        panel.addView(slider(0.1f, 1f, laserSettings.opacity, Color.rgb(255, 82, 100)) {
+            laserSettings = laserSettings.copy(opacity = it)
+            saveLaserSettings()
+            opacityValue.text = "${(laserSettings.opacity * 100).roundToInt()}%"
         })
 
         val options = LinearLayout(context).apply {
@@ -712,6 +703,310 @@ internal class AnnotationOverlayController(
         return panel
     }
 
+    private fun colorControls(color: Int, onColorSelected: (Int) -> Unit): View {
+        val controls = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(8f); bottomMargin = dp(6f) }
+        }
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val dropperButton = textButton(
+            if (dropperArmed) "Dropper on" else "Dropper",
+            "Turn the color dropper on or off",
+            action = {
+                dropperArmed = !dropperArmed
+                stylusView.dropperArmed = dropperArmed
+                refreshSettingsPanel()
+            },
+            icon = R.drawable.ic_annotation_colorize
+        ).apply {
+            if (dropperArmed) {
+                setTextColor(Color.rgb(99, 230, 190))
+                background = rounded(Color.argb(51, 99, 230, 190), dp(10f), 0)
+                compoundDrawables.firstOrNull()?.setTint(Color.rgb(99, 230, 190))
+            }
+        }
+        row.addView(dropperButton)
+
+        val current = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(9f), dp(4f), dp(4f), dp(4f))
+            background = rounded(Color.argb(20, 255, 255, 255), dp(14f), 1)
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            ).apply { marginStart = dp(6f) }
+        }
+        current.addView(View(context).apply {
+            contentDescription = "Selected color"
+            background = rounded(color, dp(11f), 1, Color.WHITE.withAlpha(0.45f))
+            layoutParams = LinearLayout.LayoutParams(dp(21f), dp(21f))
+        })
+        current.addView(TextView(context).apply {
+            text = "Current color\n${annotationColorToHex(color)}"
+            textSize = 10.5f
+            setTextColor(Color.WHITE)
+            setPadding(dp(7f), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+        })
+        current.addView(textButton("", "Paste HEX color", action = {
+            val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+            val value = clipboard.primaryClip
+                ?.takeIf { it.itemCount > 0 }
+                ?.getItemAt(0)
+                ?.coerceToText(context)
+                ?.toString()
+            val pastedColor = parseHexColor(value)
+            if (pastedColor == null) {
+                Toast.makeText(context, "Clipboard doesn't contain a HEX color", Toast.LENGTH_SHORT).show()
+            } else {
+                onColorSelected(pastedColor)
+            }
+        }, icon = R.drawable.ic_annotation_content_paste))
+        row.addView(current)
+        controls.addView(row)
+
+        controls.addView(textButton(
+            "Custom color",
+            "Open the full RGB color picker",
+            action = { showCustomColorDialog(color, onColorSelected) },
+            icon = R.drawable.ic_annotation_tune
+        ).apply {
+            textSize = 11f
+            setTextColor(Color.WHITE)
+            background = rounded(Color.argb(42, 124, 111, 247), dp(10f), 1, Color.argb(85, 168, 156, 248))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = dp(7f) }
+        })
+        controls.addView(description(
+            if (dropperArmed) {
+                "Dropper stays on. Tap the video with your stylus to sample; turn it off before drawing."
+            } else {
+                "Turn on Dropper and tap the video with your stylus to sample a color."
+            }
+        ))
+        return controls
+    }
+
+    private fun showCustomColorDialog(initialColor: Int, onColorSelected: (Int) -> Unit) {
+        val content = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(18f), dp(18f), dp(18f), dp(10f))
+            background = rounded(Color.rgb(21, 25, 34), dp(22f), 1, Color.argb(60, 255, 255, 255))
+        }
+        content.addView(TextView(context).apply {
+            text = "Create a custom color"
+            textSize = 17f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE)
+        })
+        content.addView(TextView(context).apply {
+            text = "Choose any 24-bit RGB color, or enter its HEX value."
+            textSize = 11f
+            setTextColor(Color.WHITE.withAlpha(0.58f))
+            setPadding(0, dp(3f), 0, dp(14f))
+        })
+
+        val swatch = View(context)
+        val hexOutput = TextView(context)
+        val rgbOutput = TextView(context)
+        val hexInput = android.widget.EditText(context).apply {
+            hint = "#RRGGBB"
+            setSingleLine(true)
+            inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                android.text.InputType.TYPE_TEXT_FLAG_CAP_CHARACTERS
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+            setTextColor(Color.WHITE)
+            setHintTextColor(Color.WHITE.withAlpha(0.4f))
+            setPadding(dp(12f), dp(10f), dp(12f), dp(10f))
+            background = rounded(Color.rgb(13, 16, 23), dp(11f), 1, Color.argb(70, 255, 255, 255))
+        }
+        val sliders = mutableListOf<SeekBar>()
+        val channelValues = mutableListOf<TextView>()
+        var syncingInputs = false
+
+        fun colorFromSliders(): Int = Color.rgb(
+            sliders.getOrNull(0)?.progress ?: Color.red(initialColor),
+            sliders.getOrNull(1)?.progress ?: Color.green(initialColor),
+            sliders.getOrNull(2)?.progress ?: Color.blue(initialColor)
+        )
+
+        fun renderPreview(color: Int, syncInputs: Boolean) {
+            swatch.background = rounded(color, dp(17f), 1, Color.WHITE.withAlpha(0.45f))
+            hexOutput.text = annotationColorToHex(color)
+            rgbOutput.text = "R ${Color.red(color)}   G ${Color.green(color)}   B ${Color.blue(color)}"
+            listOf(Color.red(color), Color.green(color), Color.blue(color)).forEachIndexed { index, value ->
+                channelValues.getOrNull(index)?.text = value.toString()
+            }
+            if (syncInputs) {
+                syncingInputs = true
+                if (sliders.size == 3) {
+                    sliders[0].progress = Color.red(color)
+                    sliders[1].progress = Color.green(color)
+                    sliders[2].progress = Color.blue(color)
+                }
+                val hex = annotationColorToHex(color)
+                if (hexInput.text.toString() != hex) {
+                    hexInput.setText(hex)
+                    hexInput.setSelection(hexInput.text.length)
+                }
+                syncingInputs = false
+            }
+        }
+
+        val previewRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(dp(11f), dp(10f), dp(11f), dp(10f))
+            background = rounded(Color.argb(30, 255, 255, 255), dp(16f), 1, Color.argb(35, 255, 255, 255))
+            layoutParams = LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = dp(12f) }
+        }
+        swatch.layoutParams = LinearLayout.LayoutParams(dp(58f), dp(58f))
+        previewRow.addView(swatch)
+        previewRow.addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12f), 0, 0, 0)
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                ViewGroup.LayoutParams.WRAP_CONTENT,
+                1f
+            )
+            addView(TextView(context).apply {
+                text = "LIVE PREVIEW"
+                textSize = 9f
+                typeface = android.graphics.Typeface.DEFAULT_BOLD
+                setTextColor(Color.WHITE.withAlpha(0.48f))
+            })
+            hexOutput.textSize = 19f
+            hexOutput.typeface = android.graphics.Typeface.MONOSPACE
+            hexOutput.setTextColor(Color.WHITE)
+            addView(hexOutput)
+            rgbOutput.textSize = 10f
+            rgbOutput.setTextColor(Color.WHITE.withAlpha(0.64f))
+            addView(rgbOutput)
+        })
+        content.addView(previewRow)
+
+        content.addView(TextView(context).apply {
+            text = "HEX"
+            textSize = 10f
+            typeface = android.graphics.Typeface.DEFAULT_BOLD
+            setTextColor(Color.WHITE.withAlpha(0.68f))
+            setPadding(0, 0, 0, dp(5f))
+        })
+        content.addView(hexInput)
+
+        val channels = listOf(
+            Triple("Red", Color.rgb(255, 87, 87), Color.red(initialColor)),
+            Triple("Green", Color.rgb(66, 211, 142), Color.green(initialColor)),
+            Triple("Blue", Color.rgb(91, 157, 255), Color.blue(initialColor))
+        )
+        channels.forEachIndexed { index, (name, tint, initialValue) ->
+            val channelRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.WRAP_CONTENT
+                ).apply { topMargin = dp(7f) }
+            }
+            channelRow.addView(TextView(context).apply {
+                text = name
+                textSize = 11f
+                setTextColor(Color.WHITE.withAlpha(0.7f))
+                layoutParams = LinearLayout.LayoutParams(dp(48f), ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+            val seekBar = SeekBar(context).apply {
+                max = 255
+                progress = initialValue
+                progressTintList = android.content.res.ColorStateList.valueOf(tint)
+                thumbTintList = android.content.res.ColorStateList.valueOf(tint)
+                layoutParams = LinearLayout.LayoutParams(
+                    0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT,
+                    1f
+                )
+            }
+            sliders += seekBar
+            val channelValue = TextView(context).apply {
+                text = initialValue.toString()
+                textSize = 10f
+                typeface = android.graphics.Typeface.MONOSPACE
+                setTextColor(Color.WHITE)
+                gravity = Gravity.END
+                layoutParams = LinearLayout.LayoutParams(dp(34f), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            channelValues += channelValue
+            seekBar.setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                    if (fromUser && !syncingInputs) renderPreview(colorFromSliders(), syncInputs = true)
+                }
+                override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+            })
+            channelRow.addView(seekBar)
+            channelRow.addView(channelValue)
+            content.addView(channelRow)
+        }
+        hexInput.addTextChangedListener(object : android.text.TextWatcher {
+            override fun beforeTextChanged(text: CharSequence?, start: Int, count: Int, after: Int) = Unit
+            override fun onTextChanged(text: CharSequence?, start: Int, before: Int, count: Int) = Unit
+            override fun afterTextChanged(text: android.text.Editable?) {
+                if (syncingInputs) return
+                val parsed = parseHexColor(text?.toString()) ?: return
+                renderPreview(
+                    Color.rgb(Color.red(parsed), Color.green(parsed), Color.blue(parsed)),
+                    syncInputs = true
+                )
+            }
+        })
+        renderPreview(
+            Color.rgb(Color.red(initialColor), Color.green(initialColor), Color.blue(initialColor)),
+            syncInputs = true
+        )
+
+        val dialog = AlertDialog.Builder(context)
+            .setView(content)
+            .setNegativeButton("Cancel", null)
+            .setPositiveButton("Apply", null)
+            .create()
+        dialog.show()
+        dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
+        dialog.window?.setLayout(
+            resources.displayMetrics.widthPixels.times(0.9f).roundToInt().coerceAtMost(dp(480f)),
+            ViewGroup.LayoutParams.WRAP_CONTENT
+        )
+        dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {
+            setTextColor(Color.rgb(168, 156, 248))
+            setOnClickListener {
+                val parsed = parseHexColor(hexInput.text.toString())
+                if (parsed == null) {
+                    hexInput.error = "Enter a valid #RRGGBB color"
+                } else {
+                    onColorSelected(Color.rgb(Color.red(parsed), Color.green(parsed), Color.blue(parsed)))
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.getButton(AlertDialog.BUTTON_NEGATIVE).setTextColor(Color.WHITE.withAlpha(0.68f))
+    }
+
     private fun buildDrawingPanel(tool: AnnotationTool): View {
         val isPen = tool == AnnotationTool.PEN
         val panel = panelBase()
@@ -723,6 +1018,10 @@ internal class AnnotationOverlayController(
                 "${((if (isPen) penSettings.opacity else highlighterSettings.opacity) * 100).roundToInt()}%"
         )
         val settings = if (isPen) penSettings else highlighterSettings
+        panel.addView(colorControls(settings.color) { color ->
+            updateDrawing(tool, currentDrawing(tool).copy(color = color))
+            refreshSettingsPanel()
+        })
         panel.addView(paletteRows(settings.color) {
             updateDrawing(tool, settings.copy(color = it))
             refreshSettingsPanel()
@@ -891,6 +1190,18 @@ internal class AnnotationOverlayController(
         updateStylus()
     }
 
+    private fun applyToolColor(tool: AnnotationTool, color: Int) {
+        when (tool) {
+            AnnotationTool.LASER -> {
+                laserSettings = laserSettings.copy(color = color)
+                saveLaserSettings()
+            }
+            AnnotationTool.PEN, AnnotationTool.HIGHLIGHTER ->
+                updateDrawing(tool, currentDrawing(tool).copy(color = color))
+            AnnotationTool.ERASER -> Unit
+        }
+    }
+
     private fun currentDrawing(tool: AnnotationTool): DrawingSettings =
         if (tool == AnnotationTool.PEN) penSettings else highlighterSettings
 
@@ -965,16 +1276,78 @@ internal class AnnotationOverlayController(
         }
     }
 
-    private fun sampleColor(x: Float, y: Float): Int? {
+    private fun sampleColor(x: Float, y: Float, onSampled: (Int) -> Unit) {
+        val requestId = ++dropperSampleRequestId
+        fun deliver(color: Int?) {
+            if (requestId != dropperSampleRequestId) return
+            if (color != null) {
+                onSampled(color)
+            } else {
+                Toast.makeText(context, "Could not sample this pixel", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        val activity = context as? Activity
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
+            val viewLocation = IntArray(2)
+            stylusView.getLocationInWindow(viewLocation)
+            val decor = activity.window.decorView
+            val px = viewLocation[0] + x.roundToInt()
+            val py = viewLocation[1] + y.roundToInt()
+            val source = Rect(px, py, px + 1, py + 1)
+            val windowBounds = Rect(0, 0, decor.width, decor.height)
+            if (windowBounds.contains(source)) {
+                val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
+                try {
+                    PixelCopy.request(
+                        activity.window,
+                        source,
+                        pixel,
+                        { result ->
+                            val sampled = try {
+                                if (result == PixelCopy.SUCCESS) {
+                                    pixel.getPixel(0, 0)
+                                } else {
+                                    sampleColorFromView(x, y)
+                                }
+                            } catch (_: RuntimeException) {
+                                sampleColorFromView(x, y)
+                            } finally {
+                                pixel.recycle()
+                            }
+                            deliver(sampled)
+                        },
+                        Handler(Looper.getMainLooper())
+                    )
+                    return
+                } catch (_: RuntimeException) {
+                    pixel.recycle()
+                }
+            }
+        }
+        deliver(sampleColorFromView(x, y))
+    }
+
+    private fun sampleColorFromView(x: Float, y: Float): Int? {
         val width = root.width
         val height = root.height
         if (width <= 0 || height <= 0) return null
-        val bitmap = Bitmap.createBitmap(width, height, Bitmap.Config.ARGB_8888)
+        val stylusLocation = IntArray(2)
+        val rootLocation = IntArray(2)
+        stylusView.getLocationOnScreen(stylusLocation)
+        root.getLocationOnScreen(rootLocation)
+        val sampleX = (stylusLocation[0] - rootLocation[0] + x.roundToInt()).coerceIn(0, width - 1)
+        val sampleY = (stylusLocation[1] - rootLocation[1] + y.roundToInt()).coerceIn(0, height - 1)
+        val pixel = Bitmap.createBitmap(1, 1, Bitmap.Config.ARGB_8888)
         return try {
-            root.draw(Canvas(bitmap))
-            bitmap.getPixel(x.roundToInt().coerceIn(0, width - 1), y.roundToInt().coerceIn(0, height - 1))
+            val canvas = Canvas(pixel)
+            canvas.translate(-sampleX.toFloat(), -sampleY.toFloat())
+            root.draw(canvas)
+            pixel.getPixel(0, 0)
+        } catch (_: RuntimeException) {
+            null
         } finally {
-            bitmap.recycle()
+            pixel.recycle()
         }
     }
 
