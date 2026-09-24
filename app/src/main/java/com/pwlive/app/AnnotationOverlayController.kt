@@ -11,6 +11,8 @@ import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.provider.MediaStore
 import android.view.Gravity
 import android.view.MotionEvent
@@ -43,6 +45,7 @@ internal class AnnotationOverlayController(
     private val webView: WebView
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
+    private val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
     private val overlay = FrameLayout(context).apply {
         setBackgroundColor(Color.TRANSPARENT)
         clipChildren = false
@@ -69,6 +72,14 @@ internal class AnnotationOverlayController(
     private var dropperArmed = false
     private var isPlaying = true
     private var showFadeSlider = false
+    private val playbackHandler = Handler(Looper.getMainLooper())
+    private val playbackPoll = object : Runnable {
+        override fun run() {
+            if (!toolbarExpanded || !videoDetected) return
+            syncPlaybackState()
+            playbackHandler.postDelayed(this, PLAYBACK_POLL_MS)
+        }
+    }
 
     init {
         root.addView(
@@ -98,6 +109,8 @@ internal class AnnotationOverlayController(
             dropperArmed = false
             stylusView.dropperArmed = false
         }
+        // Apply restored preferences before the first stylus event.
+        updateStylus()
         overlay.visibility = View.GONE
     }
 
@@ -110,21 +123,32 @@ internal class AnnotationOverlayController(
                 overlay.visibility = View.VISIBLE
                 floatingIcon?.visibility = View.VISIBLE
                 stylusView.annotationEnabled = true
+                updateStylus()
                 overlay.bringToFront()
             } else {
                 toolbarExpanded = false
+                playbackHandler.removeCallbacks(playbackPoll)
                 settingsPanel?.let { overlay.removeView(it) }
                 settingsPanel = null
                 toolbar?.let { overlay.removeView(it) }
                 toolbar = null
                 floatingIcon?.visibility = View.GONE
                 stylusView.annotationEnabled = false
+                stylusView.clearAnnotations()
+                floatingIcon?.translationX = 0f
+                floatingIcon?.translationY = 0f
+                selectedTool = AnnotationTool.LASER
+                dropperArmed = false
+                stylusIndicator = StylusIndicator.WAITING
+                showFadeSlider = false
+                isPlaying = true
                 overlay.visibility = View.GONE
             }
         }
     }
 
     fun dispose() {
+        playbackHandler.removeCallbacks(playbackPoll)
         root.removeView(overlay)
     }
 
@@ -186,10 +210,14 @@ internal class AnnotationOverlayController(
         toolbar?.visibility = View.VISIBLE
         toolbar?.bringToFront()
         stylusView.annotationEnabled = videoDetected
+        syncPlaybackState()
+        playbackHandler.removeCallbacks(playbackPoll)
+        playbackHandler.postDelayed(playbackPoll, PLAYBACK_POLL_MS)
     }
 
     private fun closeToolbar() {
         toolbarExpanded = false
+        playbackHandler.removeCallbacks(playbackPoll)
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
         toolbar?.visibility = View.GONE
@@ -198,7 +226,7 @@ internal class AnnotationOverlayController(
     }
 
     private fun createToolbar() {
-        val row = LinearLayout(context).apply {
+        val row = DraggableToolbarLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(8f), dp(7f), dp(8f), dp(7f))
@@ -210,50 +238,26 @@ internal class AnnotationOverlayController(
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply { bottomMargin = dp(76f) }
         }
-        var dragDownX = 0f
-        var dragDownY = 0f
-        var dragStartX = 0f
-        var dragStartY = 0f
-        row.setOnTouchListener { view, event ->
-            when (event.actionMasked) {
-                MotionEvent.ACTION_DOWN -> {
-                    dragDownX = event.rawX
-                    dragDownY = event.rawY
-                    dragStartX = view.translationX
-                    dragStartY = view.translationY
-                    true
-                }
-                MotionEvent.ACTION_MOVE -> {
-                    view.translationX = dragStartX + event.rawX - dragDownX
-                    view.translationY = dragStartY + event.rawY - dragDownY
-                    true
-                }
-                else -> false
-            }
-        }
 
         row.addView(toolButton(R.drawable.laser_pointer, "Laser pointer") {
             val wasSelected = selectedTool == AnnotationTool.LASER
             selectedTool = AnnotationTool.LASER
             updateStylus()
-            closeSettingsPanel()
-            if (wasSelected) showSettingsPanel(AnnotationTool.LASER)
+            toggleToolSettings(AnnotationTool.LASER, wasSelected)
             updateToolbarSelection()
         })
         row.addView(toolButton(R.drawable.annotation_pencil, "Pen") {
             val wasSelected = selectedTool == AnnotationTool.PEN
             selectedTool = AnnotationTool.PEN
             updateStylus()
-            closeSettingsPanel()
-            if (wasSelected) showSettingsPanel(AnnotationTool.PEN)
+            toggleToolSettings(AnnotationTool.PEN, wasSelected)
             updateToolbarSelection()
         })
         row.addView(toolButton(R.drawable.ic_annotation_highlight, "Highlighter") {
             val wasSelected = selectedTool == AnnotationTool.HIGHLIGHTER
             selectedTool = AnnotationTool.HIGHLIGHTER
             updateStylus()
-            closeSettingsPanel()
-            if (wasSelected) showSettingsPanel(AnnotationTool.HIGHLIGHTER)
+            toggleToolSettings(AnnotationTool.HIGHLIGHTER, wasSelected)
             updateToolbarSelection()
         })
         row.addView(toolButton(R.drawable.ic_annotation_eraser, "Eraser") {
@@ -288,15 +292,90 @@ internal class AnnotationOverlayController(
         updateToolbarSelection()
     }
 
+    /**
+     * Keep child buttons clickable while allowing a drag that starts anywhere
+     * in the toolbar to move the complete row, matching the reference surface
+     * gesture behavior.
+     */
+    private inner class DraggableToolbarLayout(context: Context) : LinearLayout(context) {
+        private var downRawX = 0f
+        private var downRawY = 0f
+        private var startX = 0f
+        private var startY = 0f
+        private var dragging = false
+
+        override fun onInterceptTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = translationX
+                    startY = translationY
+                    dragging = false
+                    return false
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!dragging && (dx * dx + dy * dy) > dp(6f).toFloat().let { it * it }) {
+                        dragging = true
+                        return true
+                    }
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> dragging = false
+            }
+            return false
+        }
+
+        override fun onTouchEvent(event: MotionEvent): Boolean {
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = translationX
+                    startY = translationY
+                    return true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val maxX = root.width / 2f
+                    val minY = -(root.height - dp(112f)).toFloat()
+                    translationX = (startX + event.rawX - downRawX).coerceIn(-maxX, maxX)
+                    translationY = (startY + event.rawY - downRawY).coerceIn(minY, 0f)
+                    return true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    dragging = false
+                    return true
+                }
+            }
+            return true
+        }
+    }
+
     private fun toolButton(icon: Int, description: String, action: () -> Unit): ImageButton {
         return ImageButton(context).apply {
             contentDescription = description
             if (description == "Pause or resume video") tag = PLAY_TAG
             setImageResource(icon)
             scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(8f), dp(8f), dp(8f), dp(8f))
+            val iconSize = when (description) {
+                "Laser pointer" -> 32f
+                "Pen" -> 29f
+                "Highlighter" -> 22f
+                "Eraser" -> 21f
+                "Pause or resume video", "Take screenshot", "Clear annotations" -> 21f
+                "Undo annotation", "Redo annotation" -> 20f
+                "Close annotation tools" -> 24f
+                else -> 21f
+            }
+            val buttonSize = if (description == "Close annotation tools") 34f else 39f
+            val inset = ((buttonSize - iconSize) / 2f).coerceAtLeast(0f)
+            setPadding(dp(inset), dp(inset), dp(inset), dp(inset))
             background = rounded(Color.TRANSPARENT, dp(12f), 0)
-            layoutParams = LinearLayout.LayoutParams(dp(39f), dp(39f)).apply {
+            if (description == "Highlighter") {
+                setColorFilter(Color.rgb(255, 213, 79))
+            }
+            layoutParams = LinearLayout.LayoutParams(dp(buttonSize), dp(buttonSize)).apply {
                 marginStart = dp(1.5f)
                 marginEnd = dp(1.5f)
             }
@@ -331,15 +410,31 @@ internal class AnnotationOverlayController(
     }
 
     private fun setStatusText(view: TextView) {
+        val active = stylusIndicator != StylusIndicator.WAITING
         view.text = when (stylusIndicator) {
-            StylusIndicator.DETECTED -> "●  Stylus detected"
-            StylusIndicator.HOVERING -> "●  Stylus hovering"
-            StylusIndicator.WAITING -> "●  Waiting for stylus"
+            StylusIndicator.DETECTED -> "Stylus detected"
+            StylusIndicator.HOVERING -> "Stylus hovering"
+            StylusIndicator.WAITING -> "Waiting for stylus"
         }
-        view.setTextColor(
-            if (stylusIndicator == StylusIndicator.DETECTED) Color.rgb(99, 230, 190)
-            else Color.WHITE.withAlpha(0.78f)
+        val dot = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(
+                if (stylusIndicator == StylusIndicator.DETECTED) {
+                    Color.rgb(99, 230, 190)
+                } else {
+                    Color.rgb(255, 200, 87)
+                }
+            )
+            setBounds(0, 0, dp(6f), dp(6f))
+        }
+        view.setCompoundDrawables(dot, null, null, null)
+        view.compoundDrawablePadding = dp(5f)
+        view.background = rounded(
+            if (active) Color.argb(33, 99, 230, 190) else Color.argb(20, 255, 255, 255),
+            dp(12f),
+            0
         )
+        view.setTextColor(Color.WHITE.withAlpha(0.78f))
     }
 
     private fun updateToolbarSelection() {
@@ -362,6 +457,12 @@ internal class AnnotationOverlayController(
         }
     }
 
+    private fun toggleToolSettings(tool: AnnotationTool, wasSelected: Boolean) {
+        val panelWasOpen = settingsPanel != null
+        closeSettingsPanel()
+        if (wasSelected && !panelWasOpen) showSettingsPanel(tool)
+    }
+
     private fun showSettingsPanel(tool: AnnotationTool) {
         closeSettingsPanel()
         val panel = when (tool) {
@@ -378,9 +479,10 @@ internal class AnnotationOverlayController(
                 Gravity.BOTTOM or Gravity.CENTER_HORIZONTAL
             ).apply { bottomMargin = dp(142f) }
         )
+        // The reference composes the popover before the toolbar, keeping the
+        // toolbar above it when their shadows overlap.
         panel.bringToFront()
         toolbar?.bringToFront()
-        panel.bringToFront()
     }
 
     private fun closeSettingsPanel() {
@@ -423,7 +525,7 @@ internal class AnnotationOverlayController(
             })
         }
         if (fastLaserColors.size < 8) {
-            fastRow.addView(textButton("+", "Save fast color") {
+            fastRow.addView(textButton("", "Save fast color", icon = R.drawable.ic_annotation_add) {
                 fastLaserColors = (fastLaserColors + laserSettings.color).take(8)
                 saveFastColors()
                 refreshSettingsPanel()
@@ -447,11 +549,22 @@ internal class AnnotationOverlayController(
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
         }
-        actionRow.addView(textButton(if (dropperArmed) "⌾  Tap video" else "⌾  Dropper", "Sample a video color") {
+        val dropperButton = textButton(
+            if (dropperArmed) "Tap video" else "Dropper",
+            "Sample a video color",
+            icon = R.drawable.ic_annotation_colorize
+        ) {
             dropperArmed = !dropperArmed
             stylusView.dropperArmed = dropperArmed
             refreshSettingsPanel()
-        })
+        }.apply {
+            if (dropperArmed) {
+                setTextColor(Color.rgb(99, 230, 190))
+                background = rounded(Color.argb(51, 99, 230, 190), dp(10f), 0)
+                compoundDrawables.firstOrNull()?.setTint(Color.rgb(99, 230, 190))
+            }
+        }
+        actionRow.addView(dropperButton)
         val current = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -472,7 +585,7 @@ internal class AnnotationOverlayController(
             setPadding(dp(8f), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        current.addView(textButton("▣", "Paste HEX color") {
+        current.addView(textButton("", "Paste HEX color", icon = R.drawable.ic_annotation_content_paste) {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val value = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
             parseHexColor(value)?.let {
@@ -485,6 +598,7 @@ internal class AnnotationOverlayController(
         panel.addView(actionRow)
 
         panel.addView(label("Size"))
+        val sizeValue = panel.findViewWithTag<TextView>("annotation_laser_value")
         panel.addView(slider(
             4f, 34f, laserSettings.size,
             Color.rgb(255, 82, 100)
@@ -492,6 +606,7 @@ internal class AnnotationOverlayController(
             laserSettings = laserSettings.copy(size = it)
             saveLaserSettings()
             stylusView.laserSettings = laserSettings
+            sizeValue?.text = "${laserSettings.size.roundToInt()} px"
         })
 
         val options = LinearLayout(context).apply {
@@ -530,12 +645,36 @@ internal class AnnotationOverlayController(
         })
         panel.addView(options)
         if (showFadeSlider) {
-            panel.addView(label("Fade"))
-            panel.addView(slider(250f, 5_000f, laserSettings.fadeDelayMs.toFloat(), Color.rgb(255, 82, 100)) {
+            val fadeRow = LinearLayout(context).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            fadeRow.addView(TextView(context).apply {
+                text = "Fade"
+                textSize = 11f
+                setTextColor(Color.WHITE.withAlpha(0.58f))
+                layoutParams = LinearLayout.LayoutParams(dp(42f), ViewGroup.LayoutParams.WRAP_CONTENT)
+            })
+            val fadeValue = TextView(context).apply {
+                text = formatFade(laserSettings.fadeDelayMs)
+                textSize = 11f
+                setTextColor(Color.WHITE)
+                gravity = Gravity.CENTER
+                layoutParams = LinearLayout.LayoutParams(dp(35f), ViewGroup.LayoutParams.WRAP_CONTENT)
+            }
+            fadeRow.addView(slider(
+                250f, 5_000f, laserSettings.fadeDelayMs.toFloat(), Color.rgb(255, 82, 100)
+            ) {
                 laserSettings = laserSettings.copy(fadeDelayMs = it.roundToInt().toLong())
                 saveLaserSettings()
                 stylusView.laserSettings = laserSettings
+                fadeValue.text = formatFade(laserSettings.fadeDelayMs)
+                fadePill.text = "${formatFade(laserSettings.fadeDelayMs)} fade"
+            }.apply {
+                layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
             })
+            fadeRow.addView(fadeValue)
+            panel.addView(fadeRow)
         }
         panel.addView(description(
             "Laser tails stay visible while the stylus is active, then fade after the selected idle time. Pen and highlighter strokes stay until cleared."
@@ -546,11 +685,12 @@ internal class AnnotationOverlayController(
     private fun buildDrawingPanel(tool: AnnotationTool): View {
         val isPen = tool == AnnotationTool.PEN
         val panel = panelBase()
-        addHeader(
+        val headerValue = addHeader(
             panel,
-            if (isPen) R.drawable.ic_annotation_tune else R.drawable.ic_annotation_highlight,
+            if (isPen) R.drawable.ic_annotation_brush else R.drawable.ic_annotation_highlight,
             if (isPen) "Pen style" else "Highlighter style",
-            "${(if (isPen) penSettings.width else highlighterSettings.width).roundToInt()} px"
+            "${(if (isPen) penSettings.width else highlighterSettings.width).roundToInt()} px  " +
+                "${((if (isPen) penSettings.opacity else highlighterSettings.opacity) * 100).roundToInt()}%"
         )
         val settings = if (isPen) penSettings else highlighterSettings
         panel.addView(paletteRows(settings.color) {
@@ -565,16 +705,18 @@ internal class AnnotationOverlayController(
             Color.rgb(255, 200, 87)
         ) {
             updateDrawing(tool, currentDrawing(tool).copy(width = it))
+            headerValue.text = drawingHeaderValue(currentDrawing(tool))
         })
         panel.addView(label("Opacity"))
         panel.addView(slider(0.1f, 1f, settings.opacity, Color.rgb(99, 230, 190)) {
             updateDrawing(tool, currentDrawing(tool).copy(opacity = it))
+            headerValue.text = drawingHeaderValue(currentDrawing(tool))
         })
         panel.addView(description("Choose a color, then tune the stroke feel for the active tool."))
         return panel
     }
 
-    private fun addHeader(parent: LinearLayout, icon: Int, title: String, value: String) {
+    private fun addHeader(parent: LinearLayout, icon: Int, title: String, value: String): TextView {
         val row = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
@@ -591,13 +733,22 @@ internal class AnnotationOverlayController(
             setPadding(dp(8f), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        row.addView(TextView(context).apply {
+        val valueView = TextView(context).apply {
+            tag = "annotation_laser_value"
             text = value
             textSize = 11f
             setTextColor(Color.WHITE.withAlpha(0.6f))
-        })
+        }
+        row.addView(valueView)
         parent.addView(row)
+        return valueView
     }
+
+    private fun drawingHeaderValue(settings: DrawingSettings): String =
+        "${settings.width.roundToInt()} px  ${(settings.opacity * 100).roundToInt()}%"
+
+    private fun formatFade(delayMs: Long): String =
+        "${"%.1f".format(Locale.US, delayMs / 1000f)}s"
 
     private fun paletteRows(selected: Int, onSelected: (Int) -> Unit): View {
         val scroll = HorizontalScrollView(context).apply {
@@ -631,7 +782,12 @@ internal class AnnotationOverlayController(
             setOnClickListener { onClick(color) }
         }
 
-    private fun textButton(textValue: String, description: String, action: () -> Unit): TextView =
+    private fun textButton(
+        textValue: String,
+        description: String,
+        action: () -> Unit,
+        icon: Int? = null
+    ): TextView =
         TextView(context).apply {
             text = textValue
             contentDescription = description
@@ -640,6 +796,10 @@ internal class AnnotationOverlayController(
             gravity = Gravity.CENTER
             setPadding(dp(9f), dp(7f), dp(9f), dp(7f))
             background = rounded(Color.argb(20, 255, 255, 255), dp(10f), 0)
+            icon?.let {
+                setCompoundDrawablesWithIntrinsicBounds(it, 0, 0, 0)
+                compoundDrawablePadding = dp(5f)
+            }
             setOnClickListener { action() }
         }
 
@@ -714,14 +874,64 @@ internal class AnnotationOverlayController(
 
     private fun toggleVideoPlayback() {
         webView.evaluateJavascript(
-            "(function(){var v=document.querySelector('video');if(v){if(v.paused){v.play();return true;}v.pause();return false;}return null;})()"
+            """
+            (function(){
+              var vs=Array.prototype.slice.call(document.querySelectorAll('video'));
+              var v=vs.filter(function(x){return !x.paused&&!x.ended;})[0]||vs[0];
+              if(!v)return null;
+              if(v.paused){v.play();return true;}
+              v.pause();return false;
+            })()
+            """.trimIndent()
         ) { result ->
             context.runOnUiThreadCompat {
-                isPlaying = result?.trim() != "false"
+                isPlaying = when (result?.trim()) {
+                    "true" -> true
+                    "false" -> false
+                    else -> isPlaying
+                }
+                toolbar?.findViewWithTag<ImageButton>(PLAY_TAG)?.setImageResource(
+                    if (isPlaying) R.drawable.ic_annotation_pause else R.drawable.ic_annotation_play
+                )
+                playbackHandler.postDelayed({ syncPlaybackState() }, 120L)
+            }
+        }
+    }
+
+    private fun syncPlaybackState() {
+        webView.evaluateJavascript(
+            """
+            (function(){
+              var vs=Array.prototype.slice.call(document.querySelectorAll('video'));
+              var v=vs.filter(function(x){return !x.paused&&!x.ended;})[0]||vs[0];
+              return !!v && !v.paused && !v.ended;
+            })()
+            """.trimIndent()
+        ) { result ->
+            context.runOnUiThreadCompat {
+                when (result?.trim()) {
+                    "true" -> isPlaying = true
+                    "false" -> isPlaying = false
+                    else -> return@runOnUiThreadCompat
+                }
                 toolbar?.findViewWithTag<ImageButton>(PLAY_TAG)?.setImageResource(
                     if (isPlaying) R.drawable.ic_annotation_pause else R.drawable.ic_annotation_play
                 )
             }
+        }
+    }
+
+    /**
+     * Called by the page bridge for native video play/pause events. Polling
+     * remains as a fallback for players that do not dispatch normal media
+     * events, but event updates keep the toolbar icon responsive.
+     */
+    fun setPlaybackState(playing: Boolean) {
+        context.runOnUiThreadCompat {
+            isPlaying = playing
+            toolbar?.findViewWithTag<ImageButton>(PLAY_TAG)?.setImageResource(
+                if (playing) R.drawable.ic_annotation_pause else R.drawable.ic_annotation_play
+            )
         }
     }
 
@@ -788,13 +998,13 @@ internal class AnnotationOverlayController(
     private fun loadLaserSettings(): LaserSettings {
         val defaults = LaserSettings()
         return LaserSettings(
-            color = prefs.getInt("laser_color", defaults.color),
-            size = prefs.getFloat("laser_size", defaults.size).coerceIn(4f, 34f),
-            opacity = prefs.getFloat("laser_opacity", defaults.opacity).coerceIn(0.1f, 1f),
-            tail = prefs.getBoolean("laser_tail", defaults.tail),
-            mode = if (prefs.getString("laser_mode", defaults.mode.name) == LaserMode.DOT.name) LaserMode.DOT else LaserMode.TRAIL,
-            fadeDelayMs = prefs.getLong("laser_fade_ms", defaults.fadeDelayMs).coerceIn(250L, 5_000L),
-            clearOnNewStroke = prefs.getBoolean("laser_clear_on_new_stroke", defaults.clearOnNewStroke)
+            color = intPref("laser_color", defaults.color),
+            size = floatPref("laser_size", defaults.size).coerceIn(4f, 34f),
+            opacity = floatPref("laser_opacity", defaults.opacity).coerceIn(0.1f, 1f),
+            tail = booleanPref("laser_tail", defaults.tail),
+            mode = if (stringPref("laser_mode", defaults.mode.name) == LaserMode.DOT.name) LaserMode.DOT else LaserMode.TRAIL,
+            fadeDelayMs = longPref("laser_fade_ms", defaults.fadeDelayMs).coerceIn(250L, 5_000L),
+            clearOnNewStroke = booleanPref("laser_clear_on_new_stroke", defaults.clearOnNewStroke)
         )
     }
 
@@ -813,9 +1023,9 @@ internal class AnnotationOverlayController(
 
     private fun loadDrawingSettings(prefix: String, defaults: DrawingSettings): DrawingSettings =
         DrawingSettings(
-            color = prefs.getInt("${prefix}_color", defaults.color),
-            width = prefs.getFloat("${prefix}_width", defaults.width).coerceIn(2f, 42f),
-            opacity = prefs.getFloat("${prefix}_opacity", defaults.opacity).coerceIn(0.1f, 1f)
+            color = intPref("${prefix}_color", defaults.color),
+            width = floatPref("${prefix}_width", defaults.width).coerceIn(2f, 42f),
+            opacity = floatPref("${prefix}_opacity", defaults.opacity).coerceIn(0.1f, 1f)
         )
 
     private fun saveDrawingSettings(prefix: String, settings: DrawingSettings) {
@@ -827,12 +1037,27 @@ internal class AnnotationOverlayController(
     }
 
     private fun loadFastColors(): List<Int> =
-        prefs.getString("laser_fast_colors", null)
+        stringPref("laser_fast_colors", null)
             ?.split(',')
             ?.mapNotNull { it.toIntOrNull() }
             ?.take(8)
             .orEmpty()
             .ifEmpty { listOf(Color.parseColor("#FF2638"), Color.parseColor("#00E676"), Color.parseColor("#2979FF")) }
+
+    private fun intPref(key: String, default: Int): Int =
+        if (prefs.contains(key)) prefs.getInt(key, default) else legacyPrefs.getInt(key, default)
+
+    private fun floatPref(key: String, default: Float): Float =
+        if (prefs.contains(key)) prefs.getFloat(key, default) else legacyPrefs.getFloat(key, default)
+
+    private fun longPref(key: String, default: Long): Long =
+        if (prefs.contains(key)) prefs.getLong(key, default) else legacyPrefs.getLong(key, default)
+
+    private fun booleanPref(key: String, default: Boolean): Boolean =
+        if (prefs.contains(key)) prefs.getBoolean(key, default) else legacyPrefs.getBoolean(key, default)
+
+    private fun stringPref(key: String, default: String?): String? =
+        if (prefs.contains(key)) prefs.getString(key, default) else legacyPrefs.getString(key, default)
 
     private fun saveFastColors() {
         prefs.edit().putString("laser_fast_colors", fastLaserColors.joinToString(",")).apply()
@@ -863,8 +1088,10 @@ internal class AnnotationOverlayController(
     }
 
     companion object {
-        private const val PREFS = "pw_video_annotation_settings"
+        private const val PREFS = "video_annotation_settings"
+        private const val LEGACY_PREFS = "pw_video_annotation_settings"
         private const val STATUS_TAG = "annotation_status_chip"
         private const val PLAY_TAG = "annotation_play_button"
+        private const val PLAYBACK_POLL_MS = 500L
     }
 }

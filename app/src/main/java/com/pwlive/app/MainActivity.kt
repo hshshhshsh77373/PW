@@ -5742,22 +5742,51 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         view.evaluateJavascript(
             """
             (function(){
+              function videos(){
+                try { return Array.prototype.slice.call(document.querySelectorAll('video')); }
+                catch(_) { return []; }
+              }
+              function activeVideo(){
+                var all=videos();
+                return all.filter(function(v){return !v.paused&&!v.ended;})[0]||all[0]||null;
+              }
+              function reportPlayback(){
+                var v=activeVideo();
+                try { AndroidConsole.onVideoPlaybackState(!!v&&!v.paused&&!v.ended); } catch(_){}
+              }
+              function watch(v){
+                if(!v || v.__pwAnnotationPlaybackWatched) return;
+                try {
+                  Object.defineProperty(v,'__pwAnnotationPlaybackWatched',{value:true});
+                } catch(_) { return; }
+                ['play','playing','pause','ended','emptied','loadedmetadata'].forEach(function(name){
+                  v.addEventListener(name, reportPlayback, true);
+                });
+              }
               if(window.__pwVideoDetectionInstalled) {
-                try { AndroidConsole.onVideoDetected(!!document.querySelector('video')); } catch(_){}
+                var existing=videos();
+                existing.forEach(watch);
+                try { AndroidConsole.onVideoDetected(existing.length>0); } catch(_){}
+                reportPlayback();
                 return;
               }
               window.__pwVideoDetectionInstalled = true;
               var last = null;
               function report(){
-                var found = false;
-                try { found = !!document.querySelector('video'); } catch(_){}
-                if(found === last) return;
+                var all=videos();
+                all.forEach(watch);
+                var found=all.length>0;
+                if(found === last) {
+                  reportPlayback();
+                  return;
+                }
                 last = found;
                 try { AndroidConsole.onVideoDetected(found); } catch(_){}
+                reportPlayback();
               }
               report();
               try {
-                new MutationObserver(report).observe(
+                new MutationObserver(function(){ report(); }).observe(
                   document.documentElement || document.body,
                   {childList:true, subtree:true}
                 );
@@ -5967,6 +5996,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         fun onVideoDetected(found: Boolean) {
             runOnUiThread {
                 annotationOverlayController?.setVideoDetected(found)
+            }
+        }
+
+        /** Receives page-local HTMLMediaElement play/pause updates. */
+        @android.webkit.JavascriptInterface
+        fun onVideoPlaybackState(playing: Boolean) {
+            runOnUiThread {
+                annotationOverlayController?.setPlaybackState(playing)
             }
         }
 
