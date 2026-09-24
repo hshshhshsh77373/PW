@@ -51,7 +51,34 @@ internal class AnnotationOverlayController(
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
-    private val overlay = FrameLayout(context).apply {
+    private val overlay = object : FrameLayout(context) {
+        private var consumingOutsideFingerGesture = false
+
+        override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+            if (consumingOutsideFingerGesture) {
+                if (event.actionMasked == MotionEvent.ACTION_UP ||
+                    event.actionMasked == MotionEvent.ACTION_CANCEL
+                ) {
+                    consumingOutsideFingerGesture = false
+                }
+                return true
+            }
+
+            if (settingsPanel != null &&
+                event.actionMasked == MotionEvent.ACTION_DOWN &&
+                event.getToolType(event.actionIndex) == MotionEvent.TOOL_TYPE_FINGER
+            ) {
+                val panelBounds = Rect()
+                settingsPanel?.getHitRect(panelBounds)
+                if (!panelBounds.contains(event.x.toInt(), event.y.toInt())) {
+                    consumingOutsideFingerGesture = true
+                    this@AnnotationOverlayController.closeSettingsPanel()
+                    return true
+                }
+            }
+            return super.dispatchTouchEvent(event)
+        }
+    }.apply {
         setBackgroundColor(Color.TRANSPARENT)
         clipChildren = false
         clipToPadding = false
@@ -520,7 +547,6 @@ internal class AnnotationOverlayController(
             )
         }
         settingsPanel = scrollablePanel
-        overlay.setOnClickListener { closeSettingsPanel() }
         val availableHeight = (root.height - dp(190f)).coerceAtLeast(dp(150f))
         overlay.addView(
             scrollablePanel,
@@ -539,8 +565,6 @@ internal class AnnotationOverlayController(
     private fun closeSettingsPanel() {
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
-        overlay.setOnClickListener(null)
-        overlay.isClickable = false
     }
 
     private fun refreshSettingsPanel() {
