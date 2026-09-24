@@ -1,0 +1,38 @@
+modules = ["nodejs-20", "python-3.11", "java-graalvm22.3"]
+[agent]
+expertMode = true
+
+[nix]
+channel = "stable-25_05"
+packages = ["android-tools", "jdk17"]
+
+[workflows]
+runButton = "Project"
+
+[[workflows.workflow]]
+name = "Project"
+mode = "parallel"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "workflow.run"
+args = "Build Info"
+
+[[workflows.workflow]]
+name = "Build Info"
+author = "agent"
+
+[[workflows.workflow.tasks]]
+task = "shell.exec"
+args = "echo 'Android Project - SPD (Spotify Playlist Downloader). Build via GitHub Actions. See README.md for build instructions.' && tail -f /dev/null"
+
+[workflows.workflow.metadata]
+outputType = "console"
+
+[[ports]]
+localPort = 8080
+externalPort = 8080
+
+[[ports]]
+localPort = 20387
+externalPort = 80

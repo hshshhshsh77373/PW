@@ -1,0 +1,16 @@
+uploads = []
+generated = []
+
+[[outputs]]
+id = "9_J5r1UOi-h1y4rqDC_NN"
+uri = "file://app/build/outputs/apk/release/app-release.apk"
+type = "unspecified"
+title = "SPD widget scroll and playback fix APK"
+description = "Signed release APK with user-controlled scrolling, reload-only active-song positioning, no header equalizer, instant play/pause updates, and play icon for paused active songs."
+logical_id = "3287b153-28dc-4202-9dcd-2de017697bd5"
+content_hash = "sha256:ef0a99e05331b6ffb73996c23fe6ca506b11bf7dfee91cd331c25bfa15ce87e4"
+size = 102290763
+mtime_ms = 1790171702182
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:28231617-be8d-4c90-8d7e-1543347501bc/3287b153-28dc-4202-9dcd-2de017697bd5/2d7203ac-803a-48e9-958b-67e1295f0ddf"
+storage_version_token = "1790171722376790"
+content_type = "application/octet-stream"

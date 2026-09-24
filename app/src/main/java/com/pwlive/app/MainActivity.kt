@@ -153,6 +153,8 @@ class MainActivity : AppCompatActivity() {
     private var videoPlaybackRate    = 1.0f
     // One-shot gate used to fire a video-detection JS call before the panel opens.
     private var videoDetectDone      = false
+    // Native annotation overlay shared by WebView videos and fullscreen custom views.
+    private var annotationOverlayController: AnnotationOverlayController? = null
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
     private var refreshChipStates: (() -> Unit)? = null
 
@@ -314,6 +316,11 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        annotationOverlayController = AnnotationOverlayController(
+            this,
+            binding.root as FrameLayout,
+            binding.webView
+        )
 
         makeFullScreen()
         requestAllPermissions()
@@ -850,6 +857,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 binding.progressBar.visibility = View.VISIBLE
+                annotationOverlayController?.setVideoDetected(false)
                 injectBlobHooks(view)
                 injectConsoleHooks(view)
                 injectPlaybackRate(view)
@@ -932,6 +940,7 @@ class MainActivity : AppCompatActivity() {
                 // ── Inject "page_end" custom scripts ──────────────────────
                 injectCustomScriptsForTiming(view, url, "page_end")
                 injectPlaybackRate(view)
+                injectVideoDetection(view)
             }
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
@@ -5724,6 +5733,42 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         )
     }
 
+    /**
+     * Watches the page and SPA-created subtrees for native video elements.
+     * The floating annotation control is owned by Android so it remains above
+     * both normal WebView playback and HTML fullscreen video.
+     */
+    private fun injectVideoDetection(view: WebView) {
+        view.evaluateJavascript(
+            """
+            (function(){
+              if(window.__pwVideoDetectionInstalled) {
+                try { AndroidConsole.onVideoDetected(!!document.querySelector('video')); } catch(_){}
+                return;
+              }
+              window.__pwVideoDetectionInstalled = true;
+              var last = null;
+              function report(){
+                var found = false;
+                try { found = !!document.querySelector('video'); } catch(_){}
+                if(found === last) return;
+                last = found;
+                try { AndroidConsole.onVideoDetected(found); } catch(_){}
+              }
+              report();
+              try {
+                new MutationObserver(report).observe(
+                  document.documentElement || document.body,
+                  {childList:true, subtree:true}
+                );
+              } catch(_){}
+              setInterval(report, 1000);
+            })();
+            """.trimIndent(),
+            null
+        )
+    }
+
     private fun injectBlobHooks(view: WebView) {
         view.evaluateJavascript("""
             (function(){
@@ -5847,6 +5892,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         pendingGeolocationCallback?.invoke(pendingGeolocationOrigin ?: "", false, false)
         pendingGeolocationOrigin = null
         pendingGeolocationCallback = null
+        annotationOverlayController?.dispose()
+        annotationOverlayController = null
         // Remove floating panel before destroying
         floatingPanel?.let { (binding.root as? FrameLayout)?.removeView(it) }
         floatingPanel = null
@@ -5912,6 +5959,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             runOnUiThread {
                 videoPlayerLocked = false
                 Toast.makeText(this@MainActivity, "🔓 Player unlocked", Toast.LENGTH_SHORT).show()
+            }
+        }
+
+        /** Receives page-local video presence updates for the native annotation layer. */
+        @android.webkit.JavascriptInterface
+        fun onVideoDetected(found: Boolean) {
+            runOnUiThread {
+                annotationOverlayController?.setVideoDetected(found)
             }
         }
 
