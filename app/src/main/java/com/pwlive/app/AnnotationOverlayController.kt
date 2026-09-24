@@ -525,11 +525,11 @@ internal class AnnotationOverlayController(
             })
         }
         if (fastLaserColors.size < 8) {
-            fastRow.addView(textButton("", "Save fast color", icon = R.drawable.ic_annotation_add) {
+            fastRow.addView(textButton("", "Save fast color", action = {
                 fastLaserColors = (fastLaserColors + laserSettings.color).take(8)
                 saveFastColors()
                 refreshSettingsPanel()
-            })
+            }, icon = R.drawable.ic_annotation_add))
         }
         fastRow.addView(TextView(context).apply {
             text = if (fastLaserColors.size < 8) "Save fast" else "8/8 fast"
@@ -552,12 +552,13 @@ internal class AnnotationOverlayController(
         val dropperButton = textButton(
             if (dropperArmed) "Tap video" else "Dropper",
             "Sample a video color",
-            icon = R.drawable.ic_annotation_colorize
-        ) {
+            action = {
             dropperArmed = !dropperArmed
             stylusView.dropperArmed = dropperArmed
             refreshSettingsPanel()
-        }.apply {
+            },
+            icon = R.drawable.ic_annotation_colorize
+        ).apply {
             if (dropperArmed) {
                 setTextColor(Color.rgb(99, 230, 190))
                 background = rounded(Color.argb(51, 99, 230, 190), dp(10f), 0)
@@ -585,7 +586,7 @@ internal class AnnotationOverlayController(
             setPadding(dp(8f), 0, 0, 0)
             layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
         })
-        current.addView(textButton("", "Paste HEX color", icon = R.drawable.ic_annotation_content_paste) {
+        current.addView(textButton("", "Paste HEX color", action = {
             val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
             val value = clipboard.primaryClip?.getItemAt(0)?.coerceToText(context)?.toString()
             parseHexColor(value)?.let {
@@ -593,7 +594,7 @@ internal class AnnotationOverlayController(
                 saveLaserSettings()
                 refreshSettingsPanel()
             }
-        })
+        }, icon = R.drawable.ic_annotation_content_paste))
         actionRow.addView(current)
         panel.addView(actionRow)
 
