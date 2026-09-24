@@ -108,11 +108,11 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             event.getToolType(it) == MotionEvent.TOOL_TYPE_STYLUS
         }
 
-        if (
-            (event.actionMasked == MotionEvent.ACTION_DOWN ||
-                event.actionMasked == MotionEvent.ACTION_POINTER_DOWN) &&
-            toolType == MotionEvent.TOOL_TYPE_FINGER
-        ) {
+        // A stylus hover can leave stylusContact=true for the indicator
+        // timeout. That must not make a later, finger-only WebView gesture
+        // look like part of the stylus stream. Only mixed events that still
+        // contain a real stylus pointer belong to this overlay.
+        if (!hasStylusPointer && toolType != MotionEvent.TOOL_TYPE_STYLUS) {
             return false
         }
 
@@ -233,7 +233,6 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 laserDot = PointF(point.x, point.y)
             else -> {
                 activeStroke += point
-                activeStroke += point
             }
         }
     }
@@ -285,15 +284,13 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         while (iterator.hasNext()) {
             val stroke = iterator.next()
             val fadeDelay = stroke.fadeDelayMs.coerceAtLeast(1L)
-            val activityAt = if (lastStylusEventAt > stroke.createdAt) lastStylusEventAt else stroke.createdAt
-            val idleAge = (now - activityAt).coerceAtLeast(0L)
-            val fadeAge = (idleAge - fadeDelay).coerceAtLeast(0L)
-            if (stroke.temporary && fadeAge >= fadeDelay) {
+            val age = (now - stroke.createdAt).coerceAtLeast(0L)
+            if (stroke.temporary && age >= LASER_STROKE_RETENTION_MS) {
                 iterator.remove()
                 continue
             }
             val fade = if (stroke.temporary) {
-                (1f - fadeAge.toFloat() / fadeDelay).coerceIn(0f, 1f)
+                (1f - age.toFloat() / fadeDelay).coerceIn(0f, 1f)
             } else {
                 1f
             }
@@ -539,5 +536,6 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     companion object {
         private const val STYLUS_IDLE_TIMEOUT_MS = 2_000L
+        private const val LASER_STROKE_RETENTION_MS = 2_000L
     }
 }
