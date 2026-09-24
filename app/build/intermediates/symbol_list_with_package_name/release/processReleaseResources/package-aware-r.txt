@@ -3004,7 +3004,11 @@ drawable design_ic_visibility
 drawable design_ic_visibility_off
 drawable design_password_eye
 drawable design_snackbar_background
+drawable ic_annotation_add
+drawable ic_annotation_brush
 drawable ic_annotation_close
+drawable ic_annotation_colorize
+drawable ic_annotation_content_paste
 drawable ic_annotation_delete
 drawable ic_annotation_eraser
 drawable ic_annotation_highlight

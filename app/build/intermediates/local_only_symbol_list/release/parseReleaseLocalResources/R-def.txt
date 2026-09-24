@@ -5,7 +5,11 @@ color orange_accent
 color purple_primary
 color white
 drawable annotation_pencil
+drawable ic_annotation_add
+drawable ic_annotation_brush
 drawable ic_annotation_close
+drawable ic_annotation_colorize
+drawable ic_annotation_content_paste
 drawable ic_annotation_delete
 drawable ic_annotation_eraser
 drawable ic_annotation_highlight
