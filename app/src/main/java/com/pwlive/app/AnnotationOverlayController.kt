@@ -512,7 +512,7 @@ internal class AnnotationOverlayController(
             setBackgroundColor(Color.TRANSPARENT)
             addView(
                 panel,
-                ScrollView.LayoutParams(
+                FrameLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.WRAP_CONTENT
                 )
@@ -989,7 +989,7 @@ internal class AnnotationOverlayController(
         dialog.show()
         dialog.window?.setBackgroundDrawableResource(android.R.color.transparent)
         dialog.window?.setLayout(
-            resources.displayMetrics.widthPixels.times(0.9f).roundToInt().coerceAtMost(dp(480f)),
+            context.resources.displayMetrics.widthPixels.times(0.9f).roundToInt().coerceAtMost(dp(480f)),
             ViewGroup.LayoutParams.WRAP_CONTENT
         )
         dialog.getButton(AlertDialog.BUTTON_POSITIVE).apply {

@@ -9,7 +9,5 @@
 .cxx
 local.properties
 app/release/
-*.keystore
-*.jks
 .pat
 web/package-lock.json
