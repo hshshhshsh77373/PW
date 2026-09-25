@@ -86,7 +86,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
-    private var chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
+    private var chipOrder = mutableListOf("all", "controls", "terminal", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -147,6 +147,8 @@ class MainActivity : AppCompatActivity() {
     )
     private val consoleLog           = mutableListOf<ConsoleEntry>()
     private var isConsoleMode        = false
+    private var isConsoleInPanelTab  = false
+    private var terminalBoundsSyncPosted = false
     private var chipBarWrapper       : LinearLayout? = null
     private var aiStickyContainer    : LinearLayout? = null   // AI chat input pinned below scroll
     // consoleView removed — panel is never swapped during console mode
@@ -292,14 +294,21 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            val defaults = listOf("all", "controls", "terminal", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
-            defaults.filter { it !in ordered }.forEach { ordered.add(it) }
+            defaults.filter { it !in ordered }.forEach { id ->
+                if (id == "terminal") {
+                    val controlsIndex = ordered.indexOf("controls")
+                    ordered.add(if (controlsIndex >= 0) controlsIndex + 1 else 0, id)
+                } else {
+                    ordered.add(id)
+                }
+            }
             chipOrder = ordered
         } else {
-            // First launch — include customscripts in defaults
-            chipOrder = mutableListOf("all", "controls", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            // First launch — Terminal follows Controls; Scripts remains included.
+            chipOrder = mutableListOf("all", "controls", "terminal", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
         }
         activeFilterChip = prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all"
 
@@ -1582,7 +1591,9 @@ class MainActivity : AppCompatActivity() {
             try {
                 binding.webView.evaluateJavascript("!!document.querySelector('video')") { res ->
                     runOnUiThread {
-                        if (res?.trim() == "true" && activeFilterChip != "videoplayer") {
+                        if (res?.trim() == "true" &&
+                            activeFilterChip != "videoplayer" &&
+                            activeFilterChip != "terminal") {
                             activeFilterChip = "videoplayer"
                             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                                 .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
@@ -1727,6 +1738,7 @@ class MainActivity : AppCompatActivity() {
             }
 
         val minimizeBtn = headerBtn("⊟", C_ACCENT2) {
+            hideTerminalTabConsole()
             isMinimized = true
             panelScrollView?.visibility = View.GONE
             panelResizeHandle?.visibility = View.GONE
@@ -1735,6 +1747,7 @@ class MainActivity : AppCompatActivity() {
             miniPillView?.visibility = View.VISIBLE
         }
         val closeBtn = headerBtn("✕", C_DANGER) {
+            hideTerminalTabConsole()
             floatingPanel?.let { rootView.removeView(it) }
             floatingPanel = null
             panelCard = null
@@ -1948,6 +1961,7 @@ class MainActivity : AppCompatActivity() {
                     panelWrap.translationY = ev.rawY + dY
                     panelTransX = panelWrap.translationX
                     panelTransY = panelWrap.translationY
+                    scheduleTerminalBoundsSync()
                 }
             }
             true
@@ -1975,6 +1989,9 @@ class MainActivity : AppCompatActivity() {
         scroll.addView(contentList)
         card.addView(scroll)
         panelScrollView = scroll
+        scroll.addOnLayoutChangeListener { _, _, _, _, _, _, _, _, _ ->
+            scheduleTerminalBoundsSync()
+        }
 
         // ── Mini pill (shown when minimized, freely draggable) ───────────────
         val pill = TextView(this).apply {
@@ -2089,6 +2106,7 @@ class MainActivity : AppCompatActivity() {
                     panelScrollHeight = newH
 
                     panelWrap.requestLayout()
+                    scheduleTerminalBoundsSync()
                 }
             }
             true
@@ -2155,6 +2173,7 @@ class MainActivity : AppCompatActivity() {
         val chipLabels = mapOf(
             "all"           to "All",
             "controls"      to "Controls",
+            "terminal"      to "Terminal",
             "display"       to "Display",
             "downloads"     to "Downloads",
             "tools"         to "Tools",
@@ -2555,6 +2574,8 @@ class MainActivity : AppCompatActivity() {
         cText: Int, cSub: Int, cDiv: Int, cDanger: Int, cSuccess: Int, cWarn: Int
     ) {
         container.removeAllViews()
+        if (activeFilterChip != "terminal") hideTerminalTabConsole()
+        container.setBackgroundColor(if (activeFilterChip == "terminal") Color.TRANSPARENT else cBg)
         // Remove any sticky AI input that was pinned below the scroll on the previous build
         aiStickyContainer?.let { panelCard?.removeView(it) }
         aiStickyContainer = null
@@ -2710,6 +2731,14 @@ class MainActivity : AppCompatActivity() {
 
         val showAll = activeFilterChip == "all"
         fun showSec(sec: String) = showAll || activeFilterChip == sec
+
+        // The Terminal chip displays the existing WebView console UI directly.
+        // It is intentionally separate from "All" and does not create another console.
+        if (activeFilterChip == "terminal") {
+            panelScrollView?.setBackgroundColor(Color.TRANSPARENT)
+            showTerminalTabConsole()
+            return
+        }
 
         // ═══════════════════════════════════════════════════════════════════════
         // SECTION: Controls
@@ -5596,9 +5625,113 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         binding.webView.reload()
     }
 
+    private fun setTerminalTabPanelSurface(transparent: Boolean) {
+        (panelCard?.background as? GradientDrawable)?.setColor(
+            if (transparent) Color.TRANSPARENT else Color.parseColor("#1A1836")
+        )
+        panelContentArea?.setBackgroundColor(
+            if (transparent) Color.TRANSPARENT else Color.parseColor("#1A1836")
+        )
+        panelScrollView?.setBackgroundColor(Color.TRANSPARENT)
+        panelScrollView?.visibility = if (transparent) View.INVISIBLE else View.VISIBLE
+    }
+
+    private fun terminalPanelBoundsCommand(): String? {
+        val scroll = panelScrollView ?: return null
+        val webView = binding.webView
+        if (panelCard?.isShown != true || scroll.width <= 0 || scroll.height <= 0 ||
+            webView.width <= 0 || webView.height <= 0) return null
+
+        val scrollLocation = IntArray(2)
+        val webViewLocation = IntArray(2)
+        scroll.getLocationOnScreen(scrollLocation)
+        webView.getLocationOnScreen(webViewLocation)
+        val left = scrollLocation[0] - webViewLocation[0]
+        val top = scrollLocation[1] - webViewLocation[1]
+        return "window.__pwConsole&&window.__pwConsole.setPanelBounds(" +
+            "$left,$top,${scroll.width},${scroll.height},${webView.width},${webView.height})"
+    }
+
+    private fun scheduleTerminalBoundsSync() {
+        if (!isConsoleInPanelTab || terminalBoundsSyncPosted) return
+        terminalBoundsSyncPosted = true
+        binding.root.postOnAnimation {
+            terminalBoundsSyncPosted = false
+            if (!isConsoleInPanelTab) return@postOnAnimation
+            terminalPanelBoundsCommand()?.let { command ->
+                binding.webView.evaluateJavascript(command, null)
+            }
+        }
+    }
+
+    private fun positionAndShowTerminalTabConsole() {
+        val scroll = panelScrollView ?: return
+        scroll.post {
+            if (!isConsoleInPanelTab || activeFilterChip != "terminal" ||
+                panelCard?.isShown != true) {
+                return@post
+            }
+            val boundsCommand = terminalPanelBoundsCommand() ?: return@post
+            binding.webView.evaluateJavascript(
+                "$boundsCommand;window.__pwConsole&&window.__pwConsole.show()",
+                null
+            )
+        }
+    }
+
+    private fun showTerminalTabConsole() {
+        if (activeFilterChip != "terminal") return
+        setTerminalTabPanelSurface(transparent = true)
+        if (isConsoleInPanelTab) return
+
+        // Reuse the live console instance, including its history and log entries.
+        isConsoleMode = false
+        isConsoleInPanelTab = true
+        binding.webView.evaluateJavascript("!!window.__pwConsole") { hasConsole ->
+            if (isConsoleInPanelTab && activeFilterChip == "terminal") {
+                if (hasConsole == "true") {
+                    positionAndShowTerminalTabConsole()
+                } else {
+                    val consoleScript = loadAsset("pw_console.js")
+                    if (consoleScript == null) {
+                        isConsoleInPanelTab = false
+                        setTerminalTabPanelSurface(transparent = false)
+                        Toast.makeText(this, "Terminal could not be loaded", Toast.LENGTH_SHORT).show()
+                    } else {
+                        binding.webView.evaluateJavascript(consoleScript) {
+                            if (isConsoleInPanelTab && activeFilterChip == "terminal") {
+                                positionAndShowTerminalTabConsole()
+                            }
+                        }
+                    }
+                }
+            }
+        }
+    }
+
+    private fun hideTerminalTabConsole() {
+        if (!isConsoleInPanelTab) return
+        isConsoleInPanelTab = false
+        setTerminalTabPanelSurface(transparent = false)
+        binding.webView.evaluateJavascript(
+            "window.__pwConsole&&window.__pwConsole.clearPanelBounds();" +
+                "window.__pwConsole&&window.__pwConsole.hide()",
+            null
+        )
+    }
+
     // ── JS Console mode ───────────────────────────────────────────────────────
 
     private fun openConsoleMode() {
+        if (isConsoleInPanelTab) {
+            isConsoleInPanelTab = false
+            setTerminalTabPanelSurface(transparent = false)
+            binding.webView.evaluateJavascript(
+                "window.__pwConsole&&window.__pwConsole.clearPanelBounds()",
+                null
+            )
+        }
+
         // Always force-reset isConsoleMode before re-entering so that repeated
         // taps after an accidental app close/restart work reliably.
         // The pw_console.js guard (window.__pwConsole) handles duplicate injection
@@ -5627,6 +5760,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     private fun closeConsoleMode() {
+        if (isConsoleInPanelTab) {
+            isConsoleInPanelTab = false
+            setTerminalTabPanelSurface(transparent = false)
+            binding.webView.evaluateJavascript(
+                "window.__pwConsole&&window.__pwConsole.clearPanelBounds()",
+                null
+            )
+            return
+        }
         if (!isConsoleMode) return         // guard against re-entrant calls
         isConsoleMode = false
         binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.hide()", null)

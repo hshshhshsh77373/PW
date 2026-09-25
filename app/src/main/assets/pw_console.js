@@ -48,6 +48,7 @@
 
   // DOM refs (set when UI is built)
   var panelEl_, logListEl_, logAreaEl_, inputEl_, acDropEl_, newMsgEl_;
+  var panelStyleBeforePanelTab_ = null;
 
   // ─── UTILITIES ──────────────────────────────────────────────────────────────
 
@@ -1647,10 +1648,42 @@
 
   function toggle() { isVisible_?hide():show(); }
 
+  // Temporarily place this same console inside the native settings panel's
+  // Terminal tab. The saved inline styles let the original full-screen route
+  // return to its exact prior layout when the tab is left.
+  function setPanelBounds(leftPx, topPx, widthPx, heightPx, viewWidthPx, viewHeightPx) {
+    if (!panelEl_) panelEl_ = buildUI();
+    if (!panelStyleBeforePanelTab_) {
+      panelStyleBeforePanelTab_ = {};
+      ['position','top','right','bottom','left','width','height','minHeight','maxHeight']
+        .forEach(function(key) { panelStyleBeforePanelTab_[key] = panelEl_.style[key]; });
+    }
+    var scaleX = g.innerWidth / Math.max(1, viewWidthPx || g.innerWidth);
+    var scaleY = g.innerHeight / Math.max(1, viewHeightPx || g.innerHeight);
+    panelEl_.style.position = 'fixed';
+    panelEl_.style.top = (topPx * scaleY) + 'px';
+    panelEl_.style.left = (leftPx * scaleX) + 'px';
+    panelEl_.style.right = 'auto';
+    panelEl_.style.bottom = 'auto';
+    panelEl_.style.width = (widthPx * scaleX) + 'px';
+    panelEl_.style.height = (heightPx * scaleY) + 'px';
+    panelEl_.style.minHeight = '0';
+    panelEl_.style.maxHeight = 'none';
+  }
+
+  function clearPanelBounds() {
+    if (!panelEl_ || !panelStyleBeforePanelTab_) return;
+    Object.keys(panelStyleBeforePanelTab_).forEach(function(key) {
+      panelEl_.style[key] = panelStyleBeforePanelTab_[key];
+    });
+    panelStyleBeforePanelTab_ = null;
+  }
+
   init();
 
   g.__pwConsole = {
     show:show, hide:hide, toggle:toggle,
+    setPanelBounds:setPanelBounds, clearPanelBounds:clearPanelBounds,
     collapse:collapseToMini, expand:expandFromBubble,
     eval:doEval,
     getEntries:function(){return entries;},
