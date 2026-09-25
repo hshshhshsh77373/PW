@@ -6385,9 +6385,72 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 all.sort(function(a,b){return displayedArea(b)-displayedArea(a);});
                 return all[0]||null;
               }
+              function isYoutubeHost(){
+                var host=(window.location.hostname||'').toLowerCase();
+                return host==='youtube.com'||/\.youtube\.com$/.test(host)||
+                  host==='youtube-nocookie.com'||/\.youtube-nocookie\.com$/.test(host);
+              }
+              function setYoutubePipKeepPlaying(enabled){
+                if(!isYoutubeHost()) return;
+                window.__pwPipKeepPlaying=!!enabled;
+                var saved=window.__pwPipVisibilityDescriptors;
+                if(enabled){
+                  if(!saved){
+                    saved={
+                      hiddenDescriptor:Object.getOwnPropertyDescriptor(document,'hidden'),
+                      visibilityDescriptor:Object.getOwnPropertyDescriptor(document,'visibilityState'),
+                      hiddenValue:document.hidden,
+                      visibilityValue:document.visibilityState
+                    };
+                    window.__pwPipVisibilityDescriptors=saved;
+                  }
+                  try {
+                    Object.defineProperty(document,'hidden',{
+                      configurable:true,
+                      get:function(){
+                        if(window.__pwPipKeepPlaying) return false;
+                        return saved.hiddenDescriptor&&saved.hiddenDescriptor.get
+                          ? saved.hiddenDescriptor.get.call(document) : saved.hiddenValue;
+                      }
+                    });
+                  } catch(_){}
+                  try {
+                    Object.defineProperty(document,'visibilityState',{
+                      configurable:true,
+                      get:function(){
+                        if(window.__pwPipKeepPlaying) return 'visible';
+                        return saved.visibilityDescriptor&&saved.visibilityDescriptor.get
+                          ? saved.visibilityDescriptor.get.call(document) : saved.visibilityValue;
+                      }
+                    });
+                  } catch(_){}
+                } else if(saved){
+                  try {
+                    if(saved.hiddenDescriptor) Object.defineProperty(document,'hidden',saved.hiddenDescriptor);
+                    else delete document.hidden;
+                  } catch(_){}
+                  try {
+                    if(saved.visibilityDescriptor) {
+                      Object.defineProperty(document,'visibilityState',saved.visibilityDescriptor);
+                    } else {
+                      delete document.visibilityState;
+                    }
+                  } catch(_){}
+                  window.__pwPipVisibilityDescriptors=null;
+                }
+              }
+              if(!window.__pwPipVisibilityGuardInstalled){
+                window.__pwPipVisibilityGuardInstalled=true;
+                window.addEventListener('visibilitychange',function(event){
+                  if(window.__pwPipKeepPlaying&&event&&event.stopImmediatePropagation){
+                    event.stopImmediatePropagation();
+                  }
+                },true);
+              }
               function restorePipPresentation(){
                 var saved=window.__pwPipPresentationState;
                 if(!saved) return true;
+                setYoutubePipKeepPlaying(false);
                 try {
                   if(saved.style&&saved.style.parentNode) saved.style.parentNode.removeChild(saved.style);
                   saved.nodes.forEach(function(item){
@@ -6402,10 +6465,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 return true;
               }
               window.__pwSetPipPresentation=function(enabled){
-                if(!enabled) return restorePipPresentation();
+                if(!enabled){
+                  setYoutubePipKeepPlaying(false);
+                  return restorePipPresentation();
+                }
                 if(window.__pwPipPresentationState) return true;
                 var v=activeVideo();
                 if(!v||!document.body||!document.documentElement) return false;
+                setYoutubePipKeepPlaying(!v.paused&&!v.ended);
 
                 var nodes=[];
                 var seen=[];
@@ -6462,15 +6529,18 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 try {
                   if(command==='toggle'){
                     if(v.paused||v.ended){
+                      setYoutubePipKeepPlaying(true);
                       if(v.ended) v.currentTime=0;
                       var result=v.play();
                       if(result&&result.catch) result.catch(function(){});
                     } else {
+                      setYoutubePipKeepPlaying(false);
                       v.pause();
                     }
                     return true;
                   }
                   if(command==='resume'){
+                    setYoutubePipKeepPlaying(true);
                     if(v.paused&&!v.ended){
                       var resumeResult=v.play();
                       if(resumeResult&&resumeResult.catch) resumeResult.catch(function(){});
@@ -6772,13 +6842,21 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     private fun handlePipAction(action: String?) {
         if (!::binding.isInitialized || !inPictureInPictureMode || isFinishing || isDestroyed) return
-        pipResumeRunnable?.let { binding.webView.removeCallbacks(it) }
-        pipResumeRunnable = null
         val command = when (action) {
             ACTION_PIP_TOGGLE -> "toggle"
             ACTION_PIP_SEEK_BACK -> "back"
             ACTION_PIP_SEEK_FORWARD -> "forward"
             else -> return
+        }
+
+        if (command == "toggle") {
+            val shouldPlay = !videoPlaybackActive
+            pipResumeRunnable?.let { binding.webView.removeCallbacks(it) }
+            pipResumeRunnable = null
+            pipWasPlayingAtEntry = shouldPlay
+            if (shouldPlay && isYouTubePage()) {
+                scheduleYouTubePipKeepAlive(delayMs = 300L)
+            }
         }
         runPipVideoCommand(command)
     }
@@ -6798,6 +6876,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     private fun schedulePipResumeAfterEntry() {
         if (!pipWasPlayingAtEntry) return
+        if (isYouTubePage()) {
+            scheduleYouTubePipKeepAlive(delayMs = 400L)
+            return
+        }
         pipResumeRunnable?.let { binding.webView.removeCallbacks(it) }
         val resume = Runnable {
             pipResumeRunnable = null
@@ -6807,6 +6889,29 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         pipResumeRunnable = resume
         binding.webView.postDelayed(resume, 400L)
+    }
+
+    private fun scheduleYouTubePipKeepAlive(delayMs: Long) {
+        pipResumeRunnable?.let { binding.webView.removeCallbacks(it) }
+        val retry = Runnable {
+            pipResumeRunnable = null
+            if (!inPictureInPictureMode || !pipWasPlayingAtEntry || !isYouTubePage()) return@Runnable
+            runPipVideoCommand("resume")
+            scheduleYouTubePipKeepAlive(delayMs = 900L)
+        }
+        pipResumeRunnable = retry
+        binding.webView.postDelayed(retry, delayMs)
+    }
+
+    private fun isYouTubePage(): Boolean {
+        if (!::binding.isInitialized) return false
+        val host = runCatching { Uri.parse(binding.webView.url).host?.lowercase(Locale.US) }
+            .getOrNull()
+            ?: return false
+        return host == "youtube.com" ||
+            host.endsWith(".youtube.com") ||
+            host == "youtube-nocookie.com" ||
+            host.endsWith(".youtube-nocookie.com")
     }
 
     private fun enterVideoPictureInPicture(showMessage: Boolean) {
