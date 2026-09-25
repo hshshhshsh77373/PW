@@ -11,3 +11,7 @@ local.properties
 app/release/
 .pat
 web/package-lock.json
+app/build
+android-build/build
+
+
