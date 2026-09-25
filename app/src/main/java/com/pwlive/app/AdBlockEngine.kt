@@ -644,7 +644,7 @@ internal class AdBlockEngine(
         private const val MAX_COSMETIC_SELECTORS = 2_500
         private const val MAX_SELECTORS_PER_RULE = 200
         private const val MAX_SELECTOR_LENGTH = 1_200
-        private const val USER_AGENT = "PWLive/1.0 (Android; WebView filter-list updater)"
+        private const val USER_AGENT = "MobCont/1.0 (Android; WebView filter-list updater)"
     }
 
     private data class FilterList(val filename: String, val url: String)
