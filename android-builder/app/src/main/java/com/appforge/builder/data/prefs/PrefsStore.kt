@@ -35,7 +35,12 @@ class PrefsStore(private val context: Context) {
 
     val defaultRepo: Flow<String> = context.dataStore.data
         .catch { emit(emptyPreferences()) }
-        .map { it[KEY_DEFAULT_REPO] ?: "neet-ctrl/PW" }
+        .map { storedRepo ->
+            when (val repo = storedRepo[KEY_DEFAULT_REPO]) {
+                null, "neet-ctrl/PW" -> "shakti-shakti/PW"
+                else -> repo
+            }
+        }
 
     val defaultBranchPrefix: Flow<String> = context.dataStore.data
         .catch { emit(emptyPreferences()) }

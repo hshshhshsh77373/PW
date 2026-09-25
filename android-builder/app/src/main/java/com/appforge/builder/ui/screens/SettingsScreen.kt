@@ -37,7 +37,7 @@ fun SettingsScreen(onBack: () -> Unit, onSignOut: () -> Unit) {
     val scope = rememberCoroutineScope()
 
     val userLogin by prefsStore.userLogin.collectAsStateWithLifecycle(null)
-    val defaultRepo by prefsStore.defaultRepo.collectAsStateWithLifecycle("neet-ctrl/PW")
+    val defaultRepo by prefsStore.defaultRepo.collectAsStateWithLifecycle("shakti-shakti/PW")
     val notifyEnabled by prefsStore.notifyOnComplete.collectAsStateWithLifecycle(true)
 
     // PAT change dialog state

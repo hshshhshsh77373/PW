@@ -60,6 +60,11 @@ body{min-height:100%;background:
 .field input{width:100%;background:rgba(255,255,255,.05);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px 16px;color:var(--txt);font-size:14px;font-family:inherit;outline:none;transition:var(--trans)}
 .field input:focus{border-color:rgba(124,58,237,.6);box-shadow:0 0 0 3px rgba(124,58,237,.12);background:rgba(255,255,255,.07)}
 .field input::placeholder{color:var(--dim)}
+.url-input-wrap{display:flex;align-items:stretch;gap:8px}
+.url-input-wrap input{flex:1;min-width:0}
+.url-paste-btn{flex:0 0 auto;padding:0 15px;border:1px solid var(--border2);border-radius:var(--r-sm);background:rgba(255,255,255,.07);color:var(--txt);font:600 12px/1 inherit;cursor:pointer;transition:var(--trans)}
+.url-paste-btn:hover{background:rgba(255,255,255,.12);border-color:rgba(255,255,255,.2)}
+.url-paste-btn:active{transform:translateY(1px)}
 .field-hint{font-size:11px;color:var(--dim);margin-top:6px;line-height:1.5}
 .field-row{display:grid;grid-template-columns:1fr 1fr;gap:16px}
 @media(max-width:520px){.field-row{grid-template-columns:1fr}}
@@ -324,7 +329,7 @@ const S = {
   appName: '',
   branch: '',
   appId: '',
-  owner: 'neet-ctrl',
+  owner: 'shakti-shakti',
   repo: 'PW',
   faviconDataUrl: null,
   changes: [],
@@ -995,13 +1000,18 @@ function clearRun() {
 function renderConfigure() {
   clearRun(); // leaving monitor/complete → clear saved run
   const cfg = (() => { try { return JSON.parse(localStorage.getItem('apkb_cfg')||'{}'); } catch { return {}; } })();
+  const savedRepoIsOldDefault = cfg.owner === 'neet-ctrl' && cfg.repo === 'PW';
+  const defaultOwner = savedRepoIsOldDefault ? 'shakti-shakti' : (cfg.owner || 'shakti-shakti');
   const el = $('#step-configure');
   el.innerHTML = `
     <div class="card">
       <div class="card-title"><div class="card-icon">🔧</div>Configure Rebrand</div>
       <div class="field">
         <label>Target Website URL</label>
-        <input id="f-url" type="url" placeholder="https://sciencelesson.in/" value="${esc(cfg.targetUrl||'https://sciencelesson.in/')}" autocomplete="off"/>
+        <div class="url-input-wrap">
+          <input id="f-url" type="url" placeholder="https://sciencelesson.in/" value="${esc(cfg.targetUrl||'https://sciencelesson.in/')}" autocomplete="off"/>
+          <button type="button" class="url-paste-btn" id="btn-paste-url">Paste</button>
+        </div>
         <div class="field-hint">The site the app will open. Used as home URL, link whitelist &amp; download Referer header.</div>
       </div>
       <div class="field-row">
@@ -1012,8 +1022,8 @@ function renderConfigure() {
         </div>
         <div class="field">
           <label>GitHub Repo</label>
-          <input id="f-repo" type="text" placeholder="owner/repo" value="${esc((cfg.owner||'neet-ctrl')+'/'+(cfg.repo||'PW'))}" autocomplete="off"/>
-          <div class="field-hint">e.g. neet-ctrl/PW</div>
+          <input id="f-repo" type="text" placeholder="owner/repo" value="${esc(defaultOwner+'/'+(cfg.repo||'PW'))}" autocomplete="off"/>
+          <div class="field-hint">e.g. shakti-shakti/PW</div>
         </div>
       </div>
       <div class="field-row">
@@ -1033,6 +1043,18 @@ function renderConfigure() {
         <button class="btn btn-primary" id="btn-preview">Preview Changes →</button>
       </div>
     </div>`;
+
+  $('#btn-paste-url').onclick = async () => {
+    try {
+      const text = await navigator.clipboard.readText();
+      if (text) {
+        $('#f-url').value = text.trim();
+        $('#f-url').dispatchEvent(new Event('input', { bubbles: true }));
+      }
+    } catch {
+      $('#f-url').focus();
+    }
+  };
 
   // Auto-update branch + appId suggestions when URL changes (only if not manually edited)
   $('#f-url').addEventListener('input', () => {
