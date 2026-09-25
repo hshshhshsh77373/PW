@@ -2,13 +2,15 @@ package com.appforge.builder.util
 
 /**
  * Replicates the exact patching logic from the web app (server.mjs / index.html).
- * All 5 target files are patched the same way as the web interface.
+ * All target source files are patched the same way as the web interface.
  */
 object PatchUtils {
 
     // ── File paths in the target repo (neet-ctrl/PW) ─────────────────────────
     const val PATH_MAIN_ACTIVITY    = "app/src/main/java/com/pwlive/app/MainActivity.kt"
     const val PATH_DOWNLOAD_SERVICE = "app/src/main/java/com/pwlive/app/DownloadService.kt"
+    const val PATH_ANNOTATION       = "app/src/main/java/com/pwlive/app/AnnotationOverlayController.kt"
+    const val PATH_ADBLOCK          = "app/src/main/java/com/pwlive/app/AdBlockEngine.kt"
     const val PATH_STRINGS          = "app/src/main/res/values/strings.xml"
     const val PATH_BUILD_GRADLE     = "app/build.gradle"
     const val PATH_WORKFLOW         = ".github/workflows/build.yml"
@@ -32,10 +34,11 @@ object PatchUtils {
     /**
      * Patch MainActivity.kt — mirrors the web app's patchMainActivity:
      * 1. Replace HOME_URL constant
-     * 2. Replace URL whitelist (detects current domain from HOME_URL, replaces everywhere)
+     * 2. Replace URL whitelist with the target domain and all subdomains
      * 3. Replace Reset toast message
+     * 4. Replace AI provider metadata
      */
-    fun patchMainActivity(content: String, newDomain: String): String {
+    fun patchMainActivity(content: String, newDomain: String, appName: String = ""): String {
         var result = content
 
         // Detect the current domain from HOME_URL so we know what to replace
@@ -45,7 +48,13 @@ object PatchUtils {
         // 1. Replace HOME_URL constant (matches both 'private const val' and 'const val')
         result = result.replace(
             Regex("""(private\s+const\s+val\s+HOME_URL\s*=\s*")[^"]*""""),
-            """${"$"}1https://$newDomain/""""
+            """${"$"}1https://$newDomain/"
+        private const val HOME_HOST = "$newDomain"
+
+        private fun isHomeDomainUrl(url: String): Boolean {
+            val host = Uri.parse(url).host ?: return false
+            return host == HOME_HOST || host.endsWith(".$newDomain")
+        }"""
         )
         // Fallback if no 'private':
         result = result.replace(
@@ -58,11 +67,31 @@ object PatchUtils {
             result = result.replace(currentDomain, newDomain)
         }
 
-        // 3. Replace Reset toast (matches even if currentDomain was already replaced above)
+        // Replace the two URL-routing blocks with the safe host-based check.
+        result = result.replace(
+            Regex("""url\.startsWith\("https://www\.$newDomain"\)\s*\|\|\s*\n(?:\s*url\.startsWith\("[^"]*"\)\s*\|\|\s*\n)*\s*url\.startsWith\("[^"]*"\)\s*->\s*false"""),
+            "isHomeDomainUrl(url) -> false"
+        )
+        result = result.replace(
+            Regex("""val isPwUrl\s*=\s*\n(?:\s*url\.startsWith\("[^"]*"\)\s*\|\|\s*\n)*\s*url\.startsWith\("[^"]*"\)"""),
+            "val isTargetDomainUrl = isHomeDomainUrl(url)"
+        )
+        result = result.replace(Regex("""\bisPwUrl\s*->"""), "isTargetDomainUrl ->")
+        result = result.replace("Always load pw.live URLs", "Always load target-domain URLs")
+
+        // Replace Reset toast (matches even if currentDomain was already replaced above)
         result = result.replace(
             Regex("""(Toast\.makeText\(this[^,]*,\s*"Reset to )[^"]*""""),
             """${"$"}1$newDomain home""""
         )
+
+        // Replace the AI provider title while retaining the target URL as referer.
+        if (appName.isNotBlank()) {
+            result = result.replace(
+                Regex("""(setRequestProperty\("X-Title"\s*,\s*")[^"]*"""),
+                """${"$"}1${escapeKotlin(appName)}"""
+            )
+        }
 
         return result
     }
@@ -76,6 +105,21 @@ object PatchUtils {
         return content.replace(
             Regex("""(setRequestProperty\("Referer"\s*,\s*"https?://)[^"]*""""),
             """${"$"}1$newDomain/""""
+        )
+    }
+
+    fun patchAnnotationOverlayController(content: String, appName: String): String {
+        val folderName = safeName(appName)
+        return content
+            .replace("PW_Annotation_", "${folderName}_Annotation_")
+            .replace(Regex("""Pictures/PW\b"""), "Pictures/$folderName")
+    }
+
+    fun patchAdBlockEngine(content: String, appName: String): String {
+        val agentName = safeUserAgentName(appName)
+        return content.replace(
+            Regex("""USER_AGENT\s*=\s*"PWLive/1\.0\s*\([^"]*\)""""),
+            """USER_AGENT = "$agentName/1.0 (Android; WebView filter-list updater)""""
         )
     }
 
@@ -184,4 +228,17 @@ object PatchUtils {
         .replace(">", "&gt;")
         .replace("\"", "&quot;")
         .replace("'", "&apos;")
+
+    private fun safeName(text: String): String =
+        text.replace(Regex("[^a-zA-Z0-9]+"), "-").trim('-').ifEmpty { "App" }
+
+    private fun safeUserAgentName(text: String): String =
+        safeName(text).replace(Regex("[^a-zA-Z0-9]"), "").ifEmpty { "App" }
+
+    private fun escapeKotlin(text: String): String = text
+        .replace("\\", "\\\\")
+        .replace("\"", "\\\"")
+        .replace("$", "\\$")
+        .replace("\r", " ")
+        .replace("\n", " ")
 }
