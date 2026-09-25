@@ -36,7 +36,7 @@ A full-featured Android WebView app wrapping [pw.live](https://www.pw.live/) —
 
 ## ⚙️ Floating Settings Panel
 
-Open the panel by tapping the screen with **all four fingers together** (put them down within 350 ms, then lift without dragging), or keep using **Volume Up + Volume Down** within 600 ms (in either order). The four-finger gesture adds no visible settings button; the existing volume shortcut remains available. The panel is a native overlay — not part of the webpage — that slides over the WebView without interrupting playback.
+Open the panel by placing **all four fingers on the screen within 700 ms**; it opens as soon as the fourth finger lands. Or keep using **Volume Up + Volume Down** within 600 ms (in either order). The four-finger gesture adds no visible settings button; the existing volume shortcut remains available. The panel is a native overlay — not part of the webpage — that slides over the WebView without interrupting playback.
 
 ### Opening Behaviour
 - **Auto-detects video:** if a `<video>` element is playing on the page when you open the panel, it automatically switches to the **VideoPlayer** chip first.
