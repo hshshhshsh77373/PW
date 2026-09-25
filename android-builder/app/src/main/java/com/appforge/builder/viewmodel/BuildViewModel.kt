@@ -321,7 +321,13 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
                 // Compute real line-by-line diffs for each file
                 val diffs = if (files != null && files.size == 7) {
-                    val (maFile, dsFile, aoFile, abFile, sxFile, wfFile, bgFile) = files
+                    val maFile = files[0]
+                    val dsFile = files[1]
+                    val aoFile = files[2]
+                    val abFile = files[3]
+                    val sxFile = files[4]
+                    val wfFile = files[5]
+                    val bgFile = files[6]
                     listOf(
                         buildFileDiff("MainActivity.kt",    PatchUtils.PATH_MAIN_ACTIVITY,    "🔴",
                             "Startup URL, whitelist & toast",

@@ -14,3 +14,17 @@ mtime_ms = 1790326518801
 storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:6a30dea1-192d-4481-8c46-a3926c640d36/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/5851238d-d313-4c32-9a02-b5abbce785fa"
 storage_version_token = "1790326601942040"
 content_type = "application/octet-stream"
+
+[[outputs]]
+id = "Hctgf9EE5n5ZqBmTXgYz6"
+uri = "file://android-builder/app/build/outputs/apk/release/app-release.apk"
+type = "unspecified"
+title = "App Forge release APK"
+description = "Signed release APK built from /android-builder and verified with apksigner."
+logical_id = "bb515299-73fa-4d0e-a5be-2cc464942a86"
+content_hash = "sha256:7b5bd1df3bb080f2ec45bdd3dd08842be5aab3aa5b3ce39153d3842f33b1be72"
+size = 10549772
+mtime_ms = 1790354757538
+storage_uri = "gcs://replit-rams-assets-sisko/rams/assets/repl:3118c9a9-a06a-4aff-8ff8-9524a647eac6/bb515299-73fa-4d0e-a5be-2cc464942a86/378079e5-a6e6-4959-8eed-95b78021024c"
+storage_version_token = "1790354792125192"
+content_type = "application/octet-stream"
