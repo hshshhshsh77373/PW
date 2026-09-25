@@ -9,8 +9,10 @@ import android.content.ClipboardManager
 import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
+import android.content.res.Configuration
 import android.graphics.Bitmap
 import android.graphics.Color
+import android.graphics.Rect
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.ConnectivityManager
@@ -21,6 +23,7 @@ import android.os.Bundle
 import android.os.Environment
 import android.os.Message
 import android.util.Base64
+import android.util.Rational
 import android.view.Gravity
 import android.view.KeyEvent
 import android.view.MotionEvent
@@ -183,6 +186,17 @@ class MainActivity : AppCompatActivity() {
     private var videoPlaybackRate    = 1.0f
     // Prevent duplicate video-detection calls while the panel is being opened.
     private var videoDetectInFlight  = false
+    private data class DetectedVideoBounds(
+        val left: Float,
+        val top: Float,
+        val width: Float,
+        val height: Float
+    )
+    private var pipFeatureEnabled = false
+    private var videoPlaybackActive = false
+    private var detectedVideoBounds: DetectedVideoBounds? = null
+    private var pipButton: ImageButton? = null
+    private var inPictureInPictureMode = false
     // Native annotation overlay shared by WebView videos and fullscreen custom views.
     private var annotationOverlayController: AnnotationOverlayController? = null
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
@@ -213,6 +227,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_AI_FEAT_ACTIVE         = "ai_feat_active"
         const val PREF_CHAT_TIMESTAMP         = "ai_chat_first_msg_ts"  // 24h auto-clear
         const val PREF_VIDEO_PLAYBACK_RATE    = "video_playback_rate"
+        const val PREF_PIP_ENABLED             = "picture_in_picture_enabled"
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
@@ -310,6 +325,7 @@ class MainActivity : AppCompatActivity() {
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
         activeAiProvider      = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
         videoPlaybackRate     = prefs.getFloat(PREF_VIDEO_PLAYBACK_RATE, 1.0f).coerceIn(0.25f, 5.0f)
+        pipFeatureEnabled     = prefs.getBoolean(PREF_PIP_ENABLED, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -359,6 +375,7 @@ class MainActivity : AppCompatActivity() {
             binding.root as FrameLayout,
             binding.webView
         )
+        setupPipButton()
 
         makeFullScreen()
         requestAllPermissions()
@@ -1095,6 +1112,9 @@ class MainActivity : AppCompatActivity() {
                 adBlockPageUrl = url
                 pendingAddressSearch?.activeUrl = url
                 binding.progressBar.visibility = View.VISIBLE
+                videoPlaybackActive = false
+                detectedVideoBounds = null
+                updatePipButtonPosition()
                 annotationOverlayController?.setVideoDetected(false)
                 injectBlobHooks(view)
                 injectConsoleHooks(view)
@@ -1350,6 +1370,7 @@ class MainActivity : AppCompatActivity() {
                 binding.fullscreenContainer.addView(view)
                 binding.fullscreenContainer.visibility = View.VISIBLE
                 binding.webView.visibility = View.INVISIBLE
+                updatePipButtonPosition()
                 makeFullScreen()
             }
 
@@ -1360,6 +1381,7 @@ class MainActivity : AppCompatActivity() {
                 customView = null
                 customViewCallback?.onCustomViewHidden()
                 customViewCallback = null
+                updatePipButtonPosition()
                 makeFullScreen()
             }
         }
@@ -1834,6 +1856,7 @@ class MainActivity : AppCompatActivity() {
             refreshChipStates?.invoke()   // sync chip-bar highlight after auto-chip switch
             refreshPanelContent()
             floatingPanel!!.bringToFront()
+            updatePipButtonPosition()
             return
         }
 
@@ -1949,6 +1972,7 @@ class MainActivity : AppCompatActivity() {
             // Show mini pill, hide card
             panelCard?.visibility = View.GONE
             miniPillView?.visibility = View.VISIBLE
+            updatePipButtonPosition()
         }
         val closeBtn = headerBtn("✕", C_DANGER) {
             hideTerminalTabConsole()
@@ -1960,6 +1984,7 @@ class MainActivity : AppCompatActivity() {
             panelResizeHandle = null
             miniPillView = null
             isMinimized = false
+            updatePipButtonPosition()
         }
 
         // ── Pencil / URL-edit button ──────────────────────────────────────────
@@ -2240,6 +2265,7 @@ class MainActivity : AppCompatActivity() {
                         panelResizeHandle?.visibility = View.VISIBLE
                         panelScrollView?.visibility = View.VISIBLE
                         refreshPanelContent()
+                        updatePipButtonPosition()
                     }
                 }
             }
@@ -2320,6 +2346,7 @@ class MainActivity : AppCompatActivity() {
         panelResizeHandle?.visibility = View.VISIBLE
         panelResizeHandle?.bringToFront()
         panelWrap.bringToFront()
+        updatePipButtonPosition()
     }
 
     // ── Filter chip bar ───────────────────────────────────────────────────────
@@ -3457,6 +3484,31 @@ class MainActivity : AppCompatActivity() {
         // ═══════════════════════════════════════════════════════════════════════
         if (showSec("videoplayer")) {
             container.addView(sectionLabel("VIDEO PLAYER"))
+
+            val pipToggle = toggleRow(
+                icon = "▣", title = "Picture-in-Picture",
+                sub = if (isPictureInPictureSupported()) {
+                    "Show a PiP button on playing videos and continue when you leave"
+                } else {
+                    "Picture-in-Picture requires Android 8.0 or newer"
+                },
+                iconColor = Color.parseColor("#39D6C8"),
+                checked = pipFeatureEnabled
+            ) { isOn ->
+                pipFeatureEnabled = isOn
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit().putBoolean(PREF_PIP_ENABLED, isOn).apply()
+                if (isOn) {
+                    injectVideoDetection(binding.webView)
+                } else {
+                    updatePipButtonPosition()
+                }
+            }
+            if (!isPictureInPictureSupported()) {
+                (pipToggle.getChildAt(2) as? android.widget.Switch)?.isEnabled = false
+            }
+            container.addView(pipToggle)
+            container.addView(div())
 
             container.addView(toggleRow(
                 icon = "✎", title = "Video Annotation",
@@ -6300,6 +6352,22 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 var all=videos();
                 return all.filter(function(v){return !v.paused&&!v.ended;})[0]||all[0]||null;
               }
+              function reportBounds(){
+                var all=videos();
+                var v=all.filter(function(item){return !item.paused&&!item.ended;})[0]||all[0]||null;
+                if(!v) {
+                  try { AndroidConsole.onVideoBounds(0,0,0,0,false); } catch(_){}
+                  return;
+                }
+                var r=v.getBoundingClientRect();
+                try {
+                  AndroidConsole.onVideoBounds(
+                    Number(r.left)||0, Number(r.top)||0,
+                    Number(r.width)||0, Number(r.height)||0,
+                    !v.paused&&!v.ended
+                  );
+                } catch(_){}
+              }
               function reportPlayback(){
                 var v=activeVideo();
                 try { AndroidConsole.onVideoPlaybackState(!!v&&!v.paused&&!v.ended); } catch(_){}
@@ -6318,6 +6386,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 existing.forEach(watch);
                 try { AndroidConsole.onVideoDetected(existing.length>0); } catch(_){}
                 reportPlayback();
+                reportBounds();
                 return;
               }
               window.__pwVideoDetectionInstalled = true;
@@ -6328,11 +6397,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 var found=all.length>0;
                 if(found === last) {
                   reportPlayback();
+                  reportBounds();
                   return;
                 }
                 last = found;
                 try { AndroidConsole.onVideoDetected(found); } catch(_){}
                 reportPlayback();
+                reportBounds();
               }
               report();
               try {
@@ -6341,11 +6412,189 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                   {childList:true, subtree:true}
                 );
               } catch(_){}
-              setInterval(report, 1000);
+              try { document.addEventListener('scroll', report, true); } catch(_){}
+              try { window.addEventListener('resize', report, true); } catch(_){}
+              setInterval(report, 450);
             })();
             """.trimIndent(),
             null
         )
+    }
+
+    private fun isPictureInPictureSupported(): Boolean =
+        Build.VERSION.SDK_INT >= Build.VERSION_CODES.O &&
+            packageManager.hasSystemFeature(PackageManager.FEATURE_PICTURE_IN_PICTURE)
+
+    private fun setupPipButton() {
+        val root = binding.root as? FrameLayout ?: return
+        val size = (48f * resources.displayMetrics.density + 0.5f).toInt()
+        pipButton = ImageButton(this).apply {
+            contentDescription = "Play video in Picture-in-Picture"
+            setImageResource(R.drawable.ic_picture_in_picture)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            setPadding(size / 4, size / 4, size / 4, size / 4)
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.parseColor("#E61B2340"))
+                setStroke(
+                    (1.5f * resources.displayMetrics.density + 0.5f).toInt(),
+                    Color.parseColor("#57E6D6")
+                )
+            }
+            elevation = 16f * resources.displayMetrics.density
+            visibility = View.GONE
+            isClickable = true
+            isFocusable = true
+            setOnClickListener { enterVideoPictureInPicture(showMessage = true) }
+        }
+        root.addView(
+            pipButton,
+            FrameLayout.LayoutParams(size, size, Gravity.TOP or Gravity.LEFT)
+        )
+    }
+
+    /**
+     * Clips the current video to the app window, then anchors the PiP button
+     * inside its upper-right corner. The final button position is clamped to
+     * the app's visible bounds so it cannot end up beyond an edge.
+     */
+    private fun updatePipButtonPosition() {
+        if (!::binding.isInitialized) return
+
+        val root = binding.root as? FrameLayout ?: return
+        val button = pipButton ?: return
+        val params = button.layoutParams as? FrameLayout.LayoutParams
+        val density = resources.displayMetrics.density
+        val buttonSize = (48f * density + 0.5f).toInt()
+        val edgeInset = (8f * density + 0.5f).toInt()
+
+        val videoRect = videoRectInRoot()
+        val settingsAreOpen = floatingPanel?.visibility == View.VISIBLE
+        val shouldShow = pipFeatureEnabled &&
+            isPictureInPictureSupported() &&
+            videoPlaybackActive &&
+            !inPictureInPictureMode &&
+            !settingsAreOpen &&
+            videoRect != null &&
+            root.width >= buttonSize &&
+            root.height >= buttonSize
+
+        if (shouldShow && videoRect != null && params != null) {
+            val left = (videoRect.right - buttonSize - edgeInset)
+                .coerceAtLeast(videoRect.left)
+                .coerceAtMost((root.width - buttonSize).coerceAtLeast(0))
+            val top = (videoRect.top + edgeInset)
+                .coerceAtMost((root.height - buttonSize).coerceAtLeast(0))
+                .coerceAtLeast(0)
+            if (params.leftMargin != left || params.topMargin != top ||
+                params.width != buttonSize || params.height != buttonSize
+            ) {
+                params.width = buttonSize
+                params.height = buttonSize
+                params.leftMargin = left
+                params.topMargin = top
+                button.layoutParams = params
+            }
+            button.visibility = View.VISIBLE
+            button.bringToFront()
+        } else {
+            button.visibility = View.GONE
+        }
+
+        updatePictureInPictureParams(videoRect)
+    }
+
+    /** Video bounds in root-local pixels, clipped to the currently visible content. */
+    private fun videoRectInRoot(): Rect? {
+        if (!::binding.isInitialized) return null
+        val root = binding.root as? FrameLayout ?: return null
+        if (root.width <= 0 || root.height <= 0) return null
+
+        if (binding.fullscreenContainer.visibility == View.VISIBLE) {
+            return Rect(0, 0, root.width, root.height)
+        }
+
+        val bounds = detectedVideoBounds ?: return null
+        val webView = binding.webView
+        val webLocation = IntArray(2)
+        val rootLocation = IntArray(2)
+        webView.getLocationInWindow(webLocation)
+        root.getLocationInWindow(rootLocation)
+        val scale = webView.scale.takeIf { it > 0f } ?: 1f
+        val left = webLocation[0] - rootLocation[0] + bounds.left * scale
+        val top = webLocation[1] - rootLocation[1] + bounds.top * scale
+        val right = left + bounds.width * scale
+        val bottom = top + bounds.height * scale
+        val rect = Rect(
+            kotlin.math.floor(left.toDouble()).toInt(),
+            kotlin.math.floor(top.toDouble()).toInt(),
+            kotlin.math.ceil(right.toDouble()).toInt(),
+            kotlin.math.ceil(bottom.toDouble()).toInt()
+        )
+        return rect.takeIf { it.intersect(0, 0, root.width, root.height) }
+    }
+
+    private fun updatePictureInPictureParams(videoRect: Rect?) {
+        if (!isPictureInPictureSupported() || inPictureInPictureMode) return
+        try {
+            val builder = android.app.PictureInPictureParams.Builder()
+            if (videoRect != null && videoRect.width() > 0 && videoRect.height() > 0) {
+                val rootLocation = IntArray(2)
+                binding.root.getLocationOnScreen(rootLocation)
+                val screenRect = Rect(videoRect).apply {
+                    offset(rootLocation[0], rootLocation[1])
+                }
+                builder.setSourceRectHint(screenRect)
+
+                val width = videoRect.width()
+                val height = videoRect.height()
+                val ratio = width.toFloat() / height.toFloat()
+                if (ratio in 0.42f..2.39f) {
+                    builder.setAspectRatio(Rational(width, height))
+                }
+            }
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.S) {
+                builder.setAutoEnterEnabled(pipFeatureEnabled && videoPlaybackActive)
+            }
+            setPictureInPictureParams(builder.build())
+        } catch (_: IllegalArgumentException) {
+            // Keep PiP available even if a page briefly reports unusable bounds.
+        } catch (_: RuntimeException) {
+            // Device firmware can reject PiP parameter updates while transitioning.
+        }
+    }
+
+    private fun enterVideoPictureInPicture(showMessage: Boolean) {
+        if (!isPictureInPictureSupported()) {
+            if (showMessage) {
+                Toast.makeText(this, "Picture-in-Picture is not supported on this device", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+        if (!videoPlaybackActive) {
+            if (showMessage) {
+                Toast.makeText(this, "Start playing a video first", Toast.LENGTH_SHORT).show()
+            }
+            return
+        }
+
+        val videoRect = videoRectInRoot()
+        try {
+            updatePictureInPictureParams(videoRect)
+            @Suppress("DEPRECATION")
+            val entered = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                enterPictureInPictureMode(pictureInPictureParams)
+            } else {
+                false
+            }
+            if (!entered && showMessage) {
+                Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
+            }
+        } catch (_: RuntimeException) {
+            if (showMessage) {
+                Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
+            }
+        }
     }
 
     private fun injectBlobHooks(view: WebView) {
@@ -6451,7 +6700,9 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     override fun onPause() {
         super.onPause()
-        binding.webView.onPause()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode) {
+            binding.webView.onPause()
+        }
         CookieManager.getInstance().flush()
         DownloadService.errorCallback = null
         // Persist the current AI-tab URLs so they survive app removal from recents.
@@ -6461,6 +6712,30 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         deepSeekWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { url ->
             saveDeepSeekUrl(url)
+        }
+    }
+
+    override fun onUserLeaveHint() {
+        super.onUserLeaveHint()
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O &&
+            pipFeatureEnabled && videoPlaybackActive && isPictureInPictureSupported()
+        ) {
+            enterVideoPictureInPicture(showMessage = false)
+        }
+    }
+
+    override fun onPictureInPictureModeChanged(
+        isInPictureInPictureMode: Boolean,
+        newConfig: Configuration
+    ) {
+        super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
+        this.inPictureInPictureMode = isInPictureInPictureMode
+        if (isInPictureInPictureMode) {
+            pipButton?.visibility = View.GONE
+            floatingPanel?.visibility = View.GONE
+        } else {
+            floatingPanel?.visibility = View.VISIBLE
+            updatePipButtonPosition()
         }
     }
 
@@ -6545,6 +6820,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun onVideoDetected(found: Boolean) {
             runOnUiThread {
+                if (!found) {
+                    videoPlaybackActive = false
+                    detectedVideoBounds = null
+                    updatePipButtonPosition()
+                }
                 annotationOverlayController?.setVideoDetected(found)
             }
         }
@@ -6553,6 +6833,26 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun onVideoPlaybackState(playing: Boolean) {
             runOnUiThread {
+                videoPlaybackActive = playing
+                updatePipButtonPosition()
+                annotationOverlayController?.setPlaybackState(playing)
+            }
+        }
+
+        /** Reports the active page video's viewport box so its PiP affordance can be anchored. */
+        @android.webkit.JavascriptInterface
+        fun onVideoBounds(left: Double, top: Double, width: Double, height: Double, playing: Boolean) {
+            runOnUiThread {
+                videoPlaybackActive = playing
+                detectedVideoBounds = if (
+                    left.isFinite() && top.isFinite() && width.isFinite() && height.isFinite() &&
+                    width > 0.0 && height > 0.0
+                ) {
+                    DetectedVideoBounds(left.toFloat(), top.toFloat(), width.toFloat(), height.toFloat())
+                } else {
+                    null
+                }
+                updatePipButtonPosition()
                 annotationOverlayController?.setPlaybackState(playing)
             }
         }
