@@ -1688,9 +1688,9 @@ class MainActivity : AppCompatActivity() {
         val logScroll = ScrollView(this).apply {
             isVerticalScrollBarEnabled = true
             setBackgroundColor(Color.parseColor("#0E0C20"))
-            addView(logView, ScrollView.LayoutParams(
-                ScrollView.LayoutParams.MATCH_PARENT,
-                ScrollView.LayoutParams.WRAP_CONTENT
+            addView(logView, ViewGroup.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT,
+                ViewGroup.LayoutParams.WRAP_CONTENT
             ))
         }
         card.addView(logScroll, LinearLayout.LayoutParams(
