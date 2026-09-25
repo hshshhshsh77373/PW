@@ -391,6 +391,12 @@ const getDomain = url => {
   catch { return url.replace(/https?:\/\//,'').split('/')[0].replace(/^www\./, ''); }
 };
 const safeName = name => name.trim().replace(/[^a-zA-Z0-9]+/g, '-').replace(/^-|-$/g,'') || 'App';
+const safeUserAgentName = name => safeName(name).replace(/[^a-zA-Z0-9]/g, '') || 'App';
+const kotlinStringLiteral = value => String(value)
+  .replace(/\\/g, '\\\\')
+  .replace(/"/g, '\\"')
+  .replace(/\$/g, '\\$')
+  .replace(/\r?\n/g, ' ');
 
 // ═══════════════════════════════════════════════════════════════════════════
 // GITHUB API — all via server proxy
@@ -417,8 +423,11 @@ async function getFile(path) {
 async function atomicCommit(files, message) {
   // files = [{path, content (utf8 string)}] OR [{path, b64 (base64 string)}]
 
-  // 1. Get HEAD SHA
-  const refData = await ghAPI(`/repos/${S.owner}/${S.repo}/git/ref/heads/main`);
+  // 1. Get HEAD SHA from the repository's configured default branch.
+  // Rebrands should work for repositories whose base branch is master or another name.
+  const repoData = await ghAPI(`/repos/${S.owner}/${S.repo}`);
+  const baseBranch = repoData.default_branch || 'main';
+  const refData = await ghAPI(`/repos/${S.owner}/${S.repo}/git/ref/heads/${encodeURIComponent(baseBranch)}`);
   const headSha = refData.object.sha;
 
   // 2. Get base tree SHA
@@ -469,37 +478,57 @@ function patchMainActivity(content, domain, appName) {
   // 1. HOME_URL
   content = content.replace(
     /private const val HOME_URL\s*=\s*"[^"]*"/,
-    `private const val HOME_URL          = "https://${domain}/"`
+    `private const val HOME_URL          = "https://${domain}/"\n` +
+    `        private const val HOME_HOST        = "${domain}"\n` +
+    `\n` +
+    `        private fun isHomeDomainUrl(url: String): Boolean {\n` +
+    `            val host = Uri.parse(url).host ?: return false\n` +
+    `            return host == HOME_HOST || host.endsWith(".${domain}")\n` +
+    `        }`
   );
 
-  // 2. URL whitelist — match the whole pw.live block up to -> false
+  // 2. URL whitelist — keep the target domain and all of its subdomains in-app.
   content = content.replace(
     /url\.startsWith\("https:\/\/www\.pw\.live"\)\s*\|\|\s*\n(\s*url\.startsWith\("[^"]*"\)\s*\|\|\s*\n)*\s*url\.startsWith\("[^"]*"\)\s*->\s*false/,
-    `url.startsWith("https://${domain}") ||\n                    url.startsWith("https://www.${domain}") -> false`
+    `isHomeDomainUrl(url) -> false`
   );
 
   // Fallback: simpler single-line replace if multiline didn't match
   if (content.includes('url.startsWith("https://www.pw.live")')) {
     content = content.replace(
       /url\.startsWith\("https:\/\/www\.pw\.live"\)[\s\S]*?->\s*false/,
-      `url.startsWith("https://${domain}") ||\n                    url.startsWith("https://www.${domain}") -> false`
+      `isHomeDomainUrl(url) -> false`
     );
   }
 
-  // 3. Second URL whitelist block — the `isPwUrl` variable (no `-> false` suffix)
+  // 3. Second URL whitelist block — the popup/window routing check.
   content = content.replace(
     /val isPwUrl\s*=\s*\n(\s*url\.startsWith\("[^"]*"\)\s*\|\|\s*\n)*\s*url\.startsWith\("[^"]*"\)/,
-    (match) => {
-      // Preserve the leading indentation from the first line of the original block
-      const indent = match.match(/\n(\s*)/)?.[1] || '                                ';
-      return `val isPwUrl =\n${indent}url.startsWith("https://${domain}") ||\n${indent}url.startsWith("https://www.${domain}")`;
-    }
+    `val isTargetDomainUrl = isHomeDomainUrl(url)`
   );
+  content = content.replace(/\bisPwUrl\s*->/g, 'isTargetDomainUrl ->');
+  content = content.replace(/Always load pw\.live URLs/g, 'Always load target-domain URLs');
 
   // 4. Toast message
   content = content.replace(
     /Toast\.makeText\(this,\s*"Reset to [^"]*"/,
     `Toast.makeText(this, "Reset to ${domain} home"`
+  );
+
+  // 5. AI provider metadata
+  content = content.replace(
+    /setRequestProperty\("HTTP-Referer",\s*"[^"]*"\)/,
+    `setRequestProperty("HTTP-Referer", "https://${domain}")`
+  );
+  content = content.replace(
+    /setRequestProperty\("X-Title",\s*"[^"]*"\)/,
+    `setRequestProperty("X-Title", "${kotlinStringLiteral(appName)}")`
+  );
+
+  // 6. Cosmetic example shown in the script-domain editor
+  content = content.replace(
+    /e\.g\. pw\.live, youtube\.com/g,
+    `e.g. ${domain}, youtube.com`
   );
 
   return content;
@@ -509,6 +538,21 @@ function patchDownloadService(content, domain) {
   return content.replace(
     /setRequestProperty\("Referer",\s*"[^"]*"\)/,
     `setRequestProperty("Referer",     "https://${domain}/")`
+  );
+}
+
+function patchAnnotationOverlayController(content, appName) {
+  const folderName = safeName(appName);
+  return content
+    .replace(/PW_Annotation_/g, `${folderName}_Annotation_`)
+    .replace(/Pictures\/PW\b/g, `Pictures/${folderName}`);
+}
+
+function patchAdBlockEngine(content, appName) {
+  const agentName = safeUserAgentName(appName);
+  return content.replace(
+    /USER_AGENT\s*=\s*"PWLive\/1\.0\s*\([^"]*\)"/,
+    `USER_AGENT = "${agentName}/1.0 (Android; WebView filter-list updater)"`
   );
 }
 
@@ -614,6 +658,7 @@ function patchBuildYml(content, domain, appName, branch) {
 // ═══════════════════════════════════════════════════════════════════════════
 function buildChanges(domain, appName) {
   const sName = safeName(appName);
+  const agentName = safeUserAgentName(appName);
   return [
     {
       file: 'app/src/main/java/com/pwlive/app/MainActivity.kt',
@@ -623,6 +668,8 @@ function buildChanges(domain, appName) {
         { del: `HOME_URL = "https://www.pw.live/"`,         add: `HOME_URL = "https://${domain}/"` },
         { del: `url.startsWith("https://www.pw.live") || …`, add: `url.startsWith("https://${domain}") || url.startsWith("https://www.${domain}")` },
         { del: `"Reset to pw.live home"`,                    add: `"Reset to ${domain} home"` },
+        { del: `"HTTP-Referer", "https://pw.live"`,          add: `"HTTP-Referer", "https://${domain}"` },
+        { del: `"X-Title", "PW Browser"`,                    add: `"X-Title", "${appName}"` },
       ]
     },
     {
@@ -631,6 +678,23 @@ function buildChanges(domain, appName) {
       severity: '🔴',
       diffs: [
         { del: `Referer: "https://www.pw.live/"`, add: `Referer: "https://${domain}/"` },
+      ]
+    },
+    {
+      file: 'app/src/main/java/com/pwlive/app/AnnotationOverlayController.kt',
+      desc: 'Annotation screenshot filename, folder and confirmation message',
+      severity: '🟡',
+      diffs: [
+        { del: `PW_Annotation_…`,                    add: `${sName}_Annotation_…` },
+        { del: `Pictures/PW`,                        add: `Pictures/${sName}` },
+      ]
+    },
+    {
+      file: 'app/src/main/java/com/pwlive/app/AdBlockEngine.kt',
+      desc: 'Filter-list updater user agent',
+      severity: '🟡',
+      diffs: [
+        { del: `PWLive/1.0 (…)`,                      add: `${agentName}/1.0 (…)` },
       ]
     },
     {
@@ -656,7 +720,6 @@ function buildChanges(domain, appName) {
       desc: 'Application ID (package name) — makes this APK independent from all others',
       severity: '🔴',
       diffs: [
-        { del: `namespace 'com.pwlive.app'`,      add: `namespace '${S.appId}'` },
         { del: `applicationId "com.pwlive.app"`,  add: `applicationId "${S.appId}"` },
       ]
     },
@@ -1040,6 +1103,8 @@ async function renderPreview() {
   const FILE_META = [
     { name:'MainActivity.kt',   path:'app/src/main/java/com/pwlive/app/MainActivity.kt',   sev:'🔴', desc:'Startup URL, whitelist & reset toast' },
     { name:'DownloadService.kt',path:'app/src/main/java/com/pwlive/app/DownloadService.kt',sev:'🔴', desc:'HTTP Referer header (prevents 403 on downloads)' },
+    { name:'AnnotationOverlayController.kt', path:'app/src/main/java/com/pwlive/app/AnnotationOverlayController.kt', sev:'🟡', desc:'Annotation screenshot filename, folder & toast' },
+    { name:'AdBlockEngine.kt', path:'app/src/main/java/com/pwlive/app/AdBlockEngine.kt', sev:'🟡', desc:'Filter-list updater user agent' },
     { name:'strings.xml',       path:'app/src/main/res/values/strings.xml',                sev:'🟡', desc:'App name shown under the launcher icon' },
     { name:'build.yml',         path:'.github/workflows/build.yml',                         sev:'🟡', desc:'CI icon-fetch URLs, APK name & release title' },
     { name:'build.gradle',      path:'app/build.gradle',                                    sev:'🔴', desc:'Application ID — makes this APK independent from all others' },
@@ -1111,6 +1176,8 @@ async function renderPreview() {
     Promise.all([
       getFile('app/src/main/java/com/pwlive/app/MainActivity.kt'),
       getFile('app/src/main/java/com/pwlive/app/DownloadService.kt'),
+      getFile('app/src/main/java/com/pwlive/app/AnnotationOverlayController.kt'),
+      getFile('app/src/main/java/com/pwlive/app/AdBlockEngine.kt'),
       getFile('app/src/main/res/values/strings.xml'),
       getFile('.github/workflows/build.yml'),
       getFile('app/build.gradle'),
@@ -1142,13 +1209,15 @@ async function renderPreview() {
   if (loadBadge) loadBadge.remove();
 
   if (filesResult.status === 'fulfilled') {
-    const [maFile, dsFile, sxFile, wfFile, bgFile] = filesResult.value;
+    const [maFile, dsFile, aoFile, abFile, sxFile, wfFile, bgFile] = filesResult.value;
     // Cache for the apply step — avoids re-fetching the same files
-    S._previewFiles = { maFile, dsFile, sxFile, wfFile, bgFile };
+    S._previewFiles = { maFile, dsFile, aoFile, abFile, sxFile, wfFile, bgFile };
 
     // Apply patches
     const pMA = patchMainActivity(maFile.content, domain, S.appName);
     const pDS = patchDownloadService(dsFile.content, domain);
+    const pAO = patchAnnotationOverlayController(aoFile.content, S.appName);
+    const pAB = patchAdBlockEngine(abFile.content, S.appName);
     const pSX = patchStringsXml(sxFile.content, S.appName);
     const pWF = patchBuildYml(wfFile.content, domain, S.appName, S.branch);
     const pBG = patchBuildGradle(bgFile.content, S.appId);
@@ -1156,9 +1225,11 @@ async function renderPreview() {
     const patches = [
       { ...FILE_META[0], old: maFile.content, patched: pMA },
       { ...FILE_META[1], old: dsFile.content, patched: pDS },
-      { ...FILE_META[2], old: sxFile.content, patched: pSX },
-      { ...FILE_META[3], old: wfFile.content, patched: pWF },
-      { ...FILE_META[4], old: bgFile.content, patched: pBG },
+      { ...FILE_META[2], old: aoFile.content, patched: pAO },
+      { ...FILE_META[3], old: abFile.content, patched: pAB },
+      { ...FILE_META[4], old: sxFile.content, patched: pSX },
+      { ...FILE_META[5], old: wfFile.content, patched: pWF },
+      { ...FILE_META[6], old: bgFile.content, patched: pBG },
     ];
 
     if (diffArea) {
@@ -1273,20 +1344,22 @@ async function runApply() {
   try {
     // ── 1. Fetch all files (use preview cache when available) ───────────
     setProgressItem('fetch', 'running',
-      S._previewFiles ? 'Using cached files from preview…' : 'Downloading 5 source files from GitHub…');
-    let maFile, dsFile, sxFile, wfFile, bgFile;
+      S._previewFiles ? 'Using cached files from preview…' : 'Downloading 7 source files from GitHub…');
+    let maFile, dsFile, aoFile, abFile, sxFile, wfFile, bgFile;
     if (S._previewFiles) {
-      ({maFile, dsFile, sxFile, wfFile, bgFile} = S._previewFiles);
-      setProgressItem('fetch', 'done', '5 files loaded (preview cache — no extra API calls)');
+      ({maFile, dsFile, aoFile, abFile, sxFile, wfFile, bgFile} = S._previewFiles);
+      setProgressItem('fetch', 'done', '7 files loaded (preview cache — no extra API calls)');
     } else {
-      [maFile, dsFile, sxFile, wfFile, bgFile] = await Promise.all([
+      [maFile, dsFile, aoFile, abFile, sxFile, wfFile, bgFile] = await Promise.all([
         getFile('app/src/main/java/com/pwlive/app/MainActivity.kt'),
         getFile('app/src/main/java/com/pwlive/app/DownloadService.kt'),
+        getFile('app/src/main/java/com/pwlive/app/AnnotationOverlayController.kt'),
+        getFile('app/src/main/java/com/pwlive/app/AdBlockEngine.kt'),
         getFile('app/src/main/res/values/strings.xml'),
         getFile('.github/workflows/build.yml'),
         getFile('app/build.gradle'),
       ]);
-      setProgressItem('fetch', 'done', '5 files downloaded from GitHub');
+      setProgressItem('fetch', 'done', '7 files downloaded from GitHub');
     }
 
     // ── 2. Patch & generate icons ───────────────────────────────────────
@@ -1294,6 +1367,8 @@ async function runApply() {
 
     const patchedMA = patchMainActivity(maFile.content, domain, S.appName);
     const patchedDS = patchDownloadService(dsFile.content, domain);
+    const patchedAO = patchAnnotationOverlayController(aoFile.content, S.appName);
+    const patchedAB = patchAdBlockEngine(abFile.content, S.appName);
     const patchedSX = patchStringsXml(sxFile.content, S.appName);
     const patchedWF = patchBuildYml(wfFile.content, domain, S.appName, S.branch);
     const patchedBG = patchBuildGradle(bgFile.content, S.appId);
@@ -1313,15 +1388,17 @@ async function runApply() {
       iconFiles.push({ path:`app/src/main/res/mipmap-${density}/ic_launcher.png`,       b64:sqB64 });
       iconFiles.push({ path:`app/src/main/res/mipmap-${density}/ic_launcher_round.png`, b64:rdB64 });
     }
-    setProgressItem('patch', 'done', `4 files patched + ${iconFiles.length} icons generated`);
+    setProgressItem('patch', 'done', `7 source files patched + ${iconFiles.length} icons generated`);
 
     // ── 3. Atomic commit ────────────────────────────────────────────────
     setProgressItem('commit', 'running', `Creating blobs & tree → branch: ${S.branch}…`);
-    const commitMsg = `feat: rebrand to ${S.appName} (${domain})\n\n- Update home URL, whitelist & Referer\n- Update app name in strings.xml\n- Update applicationId to ${S.appId}\n- Update CI icon URLs & release name\n- Replace all ${ICON_DEFS.length * 2} launcher icons`;
+    const commitMsg = `feat: rebrand to ${S.appName} (${domain})\n\n- Update home URL, domain routing & Referer\n- Update app metadata, screenshot storage & filter-list user agent\n- Update app name in strings.xml\n- Update applicationId to ${S.appId}\n- Update CI icon URLs & release name\n- Replace all ${ICON_DEFS.length * 2} launcher icons`;
 
     const allFiles = [
       { path:'app/src/main/java/com/pwlive/app/MainActivity.kt',  content:patchedMA },
       { path:'app/src/main/java/com/pwlive/app/DownloadService.kt', content:patchedDS },
+      { path:'app/src/main/java/com/pwlive/app/AnnotationOverlayController.kt', content:patchedAO },
+      { path:'app/src/main/java/com/pwlive/app/AdBlockEngine.kt', content:patchedAB },
       { path:'app/src/main/res/values/strings.xml',                content:patchedSX },
       { path:'.github/workflows/build.yml',                        content:patchedWF },
       { path:'app/build.gradle',                                   content:patchedBG },
@@ -1363,6 +1440,8 @@ async function runApply() {
     const textPatches = [
       { label:'MainActivity.kt',    icon:'🔴', desc:'Startup URL, whitelist & toast',       old: maFile.content, patched: patchedMA },
       { label:'DownloadService.kt', icon:'🔴', desc:'HTTP Referer header',                  old: dsFile.content, patched: patchedDS },
+      { label:'AnnotationOverlayController.kt', icon:'🟡', desc:'Screenshot storage branding', old: aoFile.content, patched: patchedAO },
+      { label:'AdBlockEngine.kt',  icon:'🟡', desc:'Filter-list updater user agent',        old: abFile.content, patched: patchedAB },
       { label:'strings.xml',        icon:'🟡', desc:'App name string',                      old: sxFile.content, patched: patchedSX },
       { label:'build.yml',          icon:'🟡', desc:'CI icon URLs, APK name, release title', old: wfFile.content, patched: patchedWF },
       { label:'build.gradle',       icon:'🔴', desc:'Application ID (package name)',         old: bgFile.content, patched: patchedBG },
@@ -1397,7 +1476,7 @@ async function runApply() {
           </div>
           <div class="cb-row">
             <span class="cb-key">Files</span>
-            <span class="cb-val">${allFiles.length} total &nbsp;·&nbsp; 5 source files + ${iconFiles.length} icons</span>
+          <span class="cb-val">${allFiles.length} total &nbsp;·&nbsp; 7 source files + ${iconFiles.length} icons</span>
           </div>
         </div>
 

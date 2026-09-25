@@ -305,6 +305,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                             listOf(
                                 client.getFile(owner, repo, PatchUtils.PATH_MAIN_ACTIVITY),
                                 client.getFile(owner, repo, PatchUtils.PATH_DOWNLOAD_SERVICE),
+                                client.getFile(owner, repo, PatchUtils.PATH_ANNOTATION),
+                                client.getFile(owner, repo, PatchUtils.PATH_ADBLOCK),
                                 client.getFile(owner, repo, PatchUtils.PATH_STRINGS),
                                 client.getFile(owner, repo, PatchUtils.PATH_WORKFLOW),
                                 client.getFile(owner, repo, PatchUtils.PATH_BUILD_GRADLE)
@@ -318,15 +320,21 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 // Compute real line-by-line diffs for each file
-                val diffs = if (files != null && files.size == 5) {
-                    val (maFile, dsFile, sxFile, wfFile, bgFile) = files
+                val diffs = if (files != null && files.size == 7) {
+                    val (maFile, dsFile, aoFile, abFile, sxFile, wfFile, bgFile) = files
                     listOf(
                         buildFileDiff("MainActivity.kt",    PatchUtils.PATH_MAIN_ACTIVITY,    "🔴",
                             "Startup URL, whitelist & toast",
-                            maFile.content, PatchUtils.patchMainActivity(maFile.content, domain)),
+                            maFile.content, PatchUtils.patchMainActivity(maFile.content, domain, form.appName)),
                         buildFileDiff("DownloadService.kt", PatchUtils.PATH_DOWNLOAD_SERVICE,  "🔴",
                             "HTTP Referer header",
                             dsFile.content, PatchUtils.patchDownloadService(dsFile.content, domain)),
+                        buildFileDiff("AnnotationOverlayController.kt", PatchUtils.PATH_ANNOTATION, "🟡",
+                            "Screenshot storage branding",
+                            aoFile.content, PatchUtils.patchAnnotationOverlayController(aoFile.content, form.appName)),
+                        buildFileDiff("AdBlockEngine.kt", PatchUtils.PATH_ADBLOCK, "🟡",
+                            "Filter-list updater user agent",
+                            abFile.content, PatchUtils.patchAdBlockEngine(abFile.content, form.appName)),
                         buildFileDiff("strings.xml",        PatchUtils.PATH_STRINGS,           "🟡",
                             "App name",
                             sxFile.content, PatchUtils.patchStrings(sxFile.content, form.appName)),
@@ -387,13 +395,17 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 step(1, "Fetching source files…", 0.0f)
                 val mainActivity = client.getFile(owner, repo, PatchUtils.PATH_MAIN_ACTIVITY)
                 val downloadService = client.getFile(owner, repo, PatchUtils.PATH_DOWNLOAD_SERVICE)
+                val annotationController = client.getFile(owner, repo, PatchUtils.PATH_ANNOTATION)
+                val adBlockEngine = client.getFile(owner, repo, PatchUtils.PATH_ADBLOCK)
                 val strings = client.getFile(owner, repo, PatchUtils.PATH_STRINGS)
                 val buildGradle = client.getFile(owner, repo, PatchUtils.PATH_BUILD_GRADLE)
                 val workflow = client.getFile(owner, repo, PatchUtils.PATH_WORKFLOW)
 
                 // Patch files (PatchUtils auto-detects the old domain from HOME_URL)
-                val patchedMain = PatchUtils.patchMainActivity(mainActivity.content, domain)
+                val patchedMain = PatchUtils.patchMainActivity(mainActivity.content, domain, form.appName)
                 val patchedService = PatchUtils.patchDownloadService(downloadService.content, domain)
+                val patchedAnnotation = PatchUtils.patchAnnotationOverlayController(annotationController.content, form.appName)
+                val patchedAdBlock = PatchUtils.patchAdBlockEngine(adBlockEngine.content, form.appName)
                 val patchedStrings = PatchUtils.patchStrings(strings.content, form.appName)
                 val patchedGradle = PatchUtils.patchBuildGradle(buildGradle.content, form.appId)
                 val patchedWorkflow = PatchUtils.patchWorkflow(workflow.content, form.branch, form.appName, domain)
@@ -411,6 +423,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 val textBlobs = mapOf(
                     PatchUtils.PATH_MAIN_ACTIVITY to client.createBlob(owner, repo, Base64.encodeToString(patchedMain.toByteArray(), Base64.NO_WRAP), "base64"),
                     PatchUtils.PATH_DOWNLOAD_SERVICE to client.createBlob(owner, repo, Base64.encodeToString(patchedService.toByteArray(), Base64.NO_WRAP), "base64"),
+                    PatchUtils.PATH_ANNOTATION to client.createBlob(owner, repo, Base64.encodeToString(patchedAnnotation.toByteArray(), Base64.NO_WRAP), "base64"),
+                    PatchUtils.PATH_ADBLOCK to client.createBlob(owner, repo, Base64.encodeToString(patchedAdBlock.toByteArray(), Base64.NO_WRAP), "base64"),
                     PatchUtils.PATH_STRINGS to client.createBlob(owner, repo, Base64.encodeToString(patchedStrings.toByteArray(), Base64.NO_WRAP), "base64"),
                     PatchUtils.PATH_BUILD_GRADLE to client.createBlob(owner, repo, Base64.encodeToString(patchedGradle.toByteArray(), Base64.NO_WRAP), "base64"),
                     PatchUtils.PATH_WORKFLOW to client.createBlob(owner, repo, Base64.encodeToString(patchedWorkflow.toByteArray(), Base64.NO_WRAP), "base64")
@@ -473,6 +487,12 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     )),
                     FilePatch("strings.xml", "xml", listOf(
                         PatchChange("App name", oldAppName.ifEmpty { "—" }, form.appName)
+                    )),
+                    FilePatch("AnnotationOverlayController.kt", "kotlin", listOf(
+                        PatchChange("Screenshot storage branding", "PW", form.appName)
+                    )),
+                    FilePatch("AdBlockEngine.kt", "kotlin", listOf(
+                        PatchChange("Filter-list updater user agent", "PWLive", form.appName)
                     )),
                     FilePatch("build.gradle", "gradle", listOf(
                         PatchChange("Application ID", oldAppId.ifEmpty { "—" }, form.appId)
@@ -645,6 +665,12 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
         )),
         FilePatch("strings.xml", "xml", listOf(
             PatchChange("App name", "—", record.appName)
+        )),
+        FilePatch("AnnotationOverlayController.kt", "kotlin", listOf(
+            PatchChange("Screenshot storage branding", "PW", record.appName)
+        )),
+        FilePatch("AdBlockEngine.kt", "kotlin", listOf(
+            PatchChange("Filter-list updater user agent", "PWLive", record.appName)
         )),
         FilePatch("build.gradle", "gradle", listOf(
             PatchChange("Application ID", "—", record.appId)
