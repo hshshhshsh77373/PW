@@ -67,10 +67,7 @@ class MainActivity : AppCompatActivity() {
     // Four-finger tap → settings panel (kept independent of the volume shortcut).
     private var trackingFourFingerTap = false
     private var capturedFourFingerTap = false
-    private var fourFingerTapValid = false
-    private var fourFingerTapReachedFour = false
     private var fourFingerTapStartMs = 0L
-    private val fourFingerTapStartPositions = mutableMapOf<Int, Pair<Float, Float>>()
 
     // ── Floating panel ────────────────────────────────────────────────────────
     private var floatingPanel: FrameLayout? = null          // outer container in root
@@ -230,9 +227,7 @@ class MainActivity : AppCompatActivity() {
         private const val PERMISSION_REQUEST_CODE = 100
         private const val WEB_PERMISSION_REQUEST_CODE = 101
         private const val GEOLOCATION_PERMISSION_REQUEST_CODE = 102
-        private const val FOUR_FINGER_MAX_DOWN_SPREAD_MS = 350L
-        private const val FOUR_FINGER_MAX_TAP_DURATION_MS = 800L
-        private const val FOUR_FINGER_MOVE_SLOP_DP = 32f
+        private const val FOUR_FINGER_MAX_DOWN_SPREAD_MS = 1000L
     }
 
     // ── File chooser launcher ─────────────────────────────────────────────────
@@ -1386,21 +1381,10 @@ class MainActivity : AppCompatActivity() {
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
         if (capturedFourFingerTap) {
-            if (event.actionMasked == MotionEvent.ACTION_CANCEL) {
+            if (event.actionMasked == MotionEvent.ACTION_CANCEL ||
+                event.actionMasked == MotionEvent.ACTION_UP
+            ) {
                 resetFourFingerTap()
-                return true
-            }
-
-            updateFourFingerTapValidity(event)
-            if (event.actionMasked == MotionEvent.ACTION_UP) {
-                val shouldOpenSettings =
-                    fourFingerTapValid &&
-                    fourFingerTapReachedFour &&
-                    event.eventTime - fourFingerTapStartMs <= FOUR_FINGER_MAX_TAP_DURATION_MS
-                resetFourFingerTap()
-                if (shouldOpenSettings && !isFinishing && !isDestroyed) {
-                    openSettingsPanel()
-                }
             }
             // Once all four fingers are down, keep the rest of that gesture
             // away from the WebView and floating overlays.
@@ -1410,11 +1394,12 @@ class MainActivity : AppCompatActivity() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 resetFourFingerTap()
-                if (canStartFourFingerTap() && areAllPointersFingers(event)) {
+                if (canStartFourFingerTap() &&
+                    event.pointerCount == 1 &&
+                    event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
+                ) {
                     trackingFourFingerTap = true
-                    fourFingerTapValid = true
                     fourFingerTapStartMs = event.eventTime
-                    rememberFourFingerPointer(event, event.actionIndex)
                 }
             }
 
@@ -1427,33 +1412,21 @@ class MainActivity : AppCompatActivity() {
                         !areAllPointersFingers(event)
                     ) {
                         resetFourFingerTap()
-                    } else {
-                        rememberFourFingerPointer(event, event.actionIndex)
-                        updateFourFingerTapValidity(event)
-                        if (fourFingerTapValid && event.pointerCount == 4) {
-                            fourFingerTapReachedFour = true
-                            capturedFourFingerTap = true
+                    } else if (event.pointerCount == 4) {
+                        capturedFourFingerTap = true
 
-                            // Cancel any one-, two-, or three-finger gesture
-                            // already delivered to the WebView.
-                            val cancelEvent = MotionEvent.obtain(event)
-                            cancelEvent.action = MotionEvent.ACTION_CANCEL
-                            try {
-                                super.dispatchTouchEvent(cancelEvent)
-                            } finally {
-                                cancelEvent.recycle()
-                            }
-                            return true
+                        // Cancel any one-, two-, or three-finger gesture
+                        // already delivered to the WebView.
+                        val cancelEvent = MotionEvent.obtain(event)
+                        cancelEvent.action = MotionEvent.ACTION_CANCEL
+                        try {
+                            super.dispatchTouchEvent(cancelEvent)
+                        } finally {
+                            cancelEvent.recycle()
                         }
-                        if (!fourFingerTapValid) resetFourFingerTap()
+                        if (!isFinishing && !isDestroyed) openSettingsPanel()
+                        return true
                     }
-                }
-            }
-
-            MotionEvent.ACTION_MOVE -> {
-                if (trackingFourFingerTap) {
-                    updateFourFingerTapValidity(event)
-                    if (!fourFingerTapValid) resetFourFingerTap()
                 }
             }
 
@@ -1485,44 +1458,10 @@ class MainActivity : AppCompatActivity() {
         return true
     }
 
-    private fun rememberFourFingerPointer(event: MotionEvent, pointerIndex: Int) {
-        fourFingerTapStartPositions[event.getPointerId(pointerIndex)] =
-            event.getX(pointerIndex) to event.getY(pointerIndex)
-    }
-
-    private fun updateFourFingerTapValidity(event: MotionEvent) {
-        if (event.eventTime - fourFingerTapStartMs > FOUR_FINGER_MAX_TAP_DURATION_MS ||
-            event.pointerCount > 4 ||
-            !areAllPointersFingers(event)
-        ) {
-            fourFingerTapValid = false
-            return
-        }
-
-        val slopPx = FOUR_FINGER_MOVE_SLOP_DP * resources.displayMetrics.density
-        val slopSquared = slopPx * slopPx
-        for (index in 0 until event.pointerCount) {
-            val start = fourFingerTapStartPositions[event.getPointerId(index)]
-            if (start == null) {
-                fourFingerTapValid = false
-                return
-            }
-            val dx = event.getX(index) - start.first
-            val dy = event.getY(index) - start.second
-            if (dx * dx + dy * dy > slopSquared) {
-                fourFingerTapValid = false
-                return
-            }
-        }
-    }
-
     private fun resetFourFingerTap() {
         trackingFourFingerTap = false
         capturedFourFingerTap = false
-        fourFingerTapValid = false
-        fourFingerTapReachedFour = false
         fourFingerTapStartMs = 0L
-        fourFingerTapStartPositions.clear()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
