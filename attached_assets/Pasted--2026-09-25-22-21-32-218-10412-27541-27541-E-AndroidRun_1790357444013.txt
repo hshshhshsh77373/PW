@@ -1,0 +1,755 @@
+[ 2026-09-25 22:21:32.218 10412:27541:27541 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.appforge.builder, PID: 27541
+java.lang.OutOfMemoryError: OutOfMemoryError thrown while trying to throw an exception; no stack trace available
+
+[ 2026-09-25 22:23:06.152 10412:27968:27968 D/ActivityThread ]
+startAppLockIfNeeded is called
+
+[ 2026-09-25 22:24:05.310 10412:27968:27968 D/VRI[MainActivity] ]
+visibilityChanged oldVisibility=true newVisibility=false
+
+[ 2026-09-25 22:24:05.348 10412:27968:27968 D/BLASTBufferQueue ]
+[VRI[MainActivity]#0](f:0,a:1) destructor()
+
+[ 2026-09-25 22:24:05.348 10412:27968:27968 D/BufferQueueConsumer ]
+[VRI[MainActivity]#0(BLAST Consumer)0](id:6d4000000000,api:0,p:-1,c:27968) disconnect
+
+[ 2026-09-25 22:21:32.218 10412:27541:27541 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.appforge.builder, PID: 27541
+java.lang.OutOfMemoryError: OutOfMemoryError thrown while trying to throw an exception; no stack trace available
+
+[ 2026-09-25 22:23:06.152 10412:27968:27968 D/ActivityThread ]
+startAppLockIfNeeded is called
+
+[ 2026-09-25 22:24:28.226 10412:27968:27968 I/ppforge.builder ]
+AssetManager2(0xb4000071f7e4a898) locale list changing from [] to [en-IN]
+
+[ 2026-09-25 22:24:28.229 10412:27968:27968 W/WindowOnBackDispatcher ]
+sendCancelIfRunning: isInProgress=false callback=android.view.ViewRootImpl$$ExternalSyntheticLambda12@1a53b43
+
+[ 2026-09-25 22:24:28.229 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.230 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.230 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.230 10412:27968:27968 D/Embedding_ActivityThread ]
+ActivityThread mZuiEmbeddingEnabled true
+
+[ 2026-09-25 22:24:28.230 10412:27968:27968 D/Embedding_ActivityThread ]
+not inject embedding rules with devices of row
+
+[ 2026-09-25 22:24:28.233 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.234 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.234 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.235 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.236 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.247 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.250 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.250 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.271 10412:27968:27968 D/ActivityThread ]
+handleStartActivity will called startAppLockIfNeeded 
+
+[ 2026-09-25 22:24:28.271 10412:27968:27968 D/ActivityThread ]
+startAppLockIfNeeded is called
+
+[ 2026-09-25 22:24:28.272 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.272 10412:27968:27968 D/ViewRootImpl ]
+Skipping stats log for color mode
+
+[ 2026-09-25 22:24:28.328 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.343 10412:27968:27968 D/SystemServiceRegistry ]
+ zuiHandwriting new zuihandwritingmanager
+
+[ 2026-09-25 22:24:28.343 10412:27968:27968 E/ZuiHandWritingManager ]
+Constructor called
+
+[ 2026-09-25 22:24:28.344 10412:27968:27968 D/BufferQueueConsumer ]
+[](id:6d4000000001,api:0,p:-1,c:27968) connect: controlledByApp=false
+
+[ 2026-09-25 22:24:28.344 10412:27968:27968 D/BLASTBufferQueue ]
+[VRI[MainActivity]#1](f:0,a:0) constructor()
+
+[ 2026-09-25 22:24:28.344 10412:27968:27968 D/BLASTBufferQueue ]
+[VRI[MainActivity]#1](f:0,a:0) update width=791 height=1280 format=-1 mTransformHint=3
+
+[ 2026-09-25 22:24:28.348 10412:27968:27968 D/OvcWinDecorInset ]
+makeCustomeInsetsForPcMode=0
+
+[ 2026-09-25 22:24:28.415 10412:27968:27985 D/BLASTBufferQueue ]
+[VRI[MainActivity]#1](f:0,a:1) acquireNextBufferLocked size=791x1280 mFrameNumber=1 applyTransaction=true mTimestamp=31928812835440(auto) mPendingTransactions.size=0 graphicBufferId=120121645334539 transform=3
+
+[ 2026-09-25 22:24:28.566 10412:27968:27968 D/InsetsController ]
+hide(ime(), fromIme=false)
+
+[ 2026-09-25 22:24:28.566 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:e0627eba: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
+[ 2026-09-25 22:24:32.089 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=573.9004, y[0]=1158.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31932486, downTime=31932486, deviceId=5, source=0x1002, displayId=0, eventId=564144857 }
+
+[ 2026-09-25 22:24:32.174 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=573.9004, y[0]=1158.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31932570, downTime=31932486, deviceId=5, source=0x1002, displayId=0, eventId=63624645 }
+
+[ 2026-09-25 22:24:32.188 10412:27968:27968 D/InsetsController ]
+hide(ime(), fromIme=false)
+
+[ 2026-09-25 22:24:32.188 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:996db6be: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
+[ 2026-09-25 22:24:32.202 10412:27968:27968 W/WindowOnBackDispatcher ]
+OnBackInvokedCallback is not enabled for the application.
+Set 'android:enableOnBackInvokedCallback="true"' in the application manifest.
+
+[ 2026-09-25 22:24:32.243 10412:27968:27968 D/CompatChangeReporter ]
+Compat change id reported: 289878283; UID 10412; state: ENABLED
+
+[ 2026-09-25 22:24:34.173 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=161.90039, y[0]=304.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31934569, downTime=31934569, deviceId=5, source=0x1002, displayId=0, eventId=905686662 }
+
+[ 2026-09-25 22:24:34.241 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=161.90039, y[0]=304.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31934638, downTime=31934569, deviceId=5, source=0x1002, displayId=0, eventId=977901964 }
+
+[ 2026-09-25 22:24:34.243 10412:27968:27968 D/Compose Focus ]
+Owner FocusChanged(true)
+
+[ 2026-09-25 22:24:34.265 10412:27968:27968 V/RemoteInputConnectionImpl ]
+Calling View.onInputConnectionClosed: view=androidx.compose.ui.platform.AndroidComposeView{6004774 VFED..... .F....ID 0,0-791,1202 aid=1073741824}
+
+[ 2026-09-25 22:24:34.268 10412:27968:27968 D/InsetsController ]
+show(ime(), fromIme=false)
+
+[ 2026-09-25 22:24:34.269 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:25a13c88: onRequestShow at ORIGIN_CLIENT reason SHOW_SOFT_INPUT_BY_INSETS_API fromUser false
+
+[ 2026-09-25 22:24:34.270 10412:27968:27968 D/InsetsController ]
+Setting requestedVisibleTypes to -1 (was -9)
+
+[ 2026-09-25 22:24:34.287 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:22e407af: onRequestShow at ORIGIN_CLIENT reason SHOW_SOFT_INPUT fromUser false
+
+[ 2026-09-25 22:24:34.287 10412:27968:27968 D/InsetsController ]
+show(ime(), fromIme=false)
+
+[ 2026-09-25 22:24:34.288 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:22e407af: onCancelled at PHASE_CLIENT_REPORT_REQUESTED_VISIBLE_TYPES
+
+[ 2026-09-25 22:24:35.618 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=655.9004, y[0]=373.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31936013, downTime=31936013, deviceId=5, source=0x1002, displayId=0, eventId=839542296 }
+
+[ 2026-09-25 22:24:35.684 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=655.9004, y[0]=373.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31936081, downTime=31936013, deviceId=5, source=0x1002, displayId=0, eventId=286795634 }
+
+[ 2026-09-25 22:24:35.697 10412:27968:27968 V/RemoteInputConnectionImpl ]
+Calling View.onInputConnectionClosed: view=androidx.compose.ui.platform.AndroidComposeView{6004774 VFED..... .F....ID 0,0-791,1202 aid=1073741824}
+
+[ 2026-09-25 22:24:35.770 10412:27968:27968 D/HandwritingInitiator ]
+onInputConnectionCreated view = androidx.compose.ui.platform.AndroidComposeView{6004774 VFED..... .F...... 0,0-791,1202 aid=1073741824}
+
+[ 2026-09-25 22:24:35.771 10412:27968:27968 D/InputMethodManager ]
+view androidx.compose.ui.platform.AndroidComposeView, supportHandwriting = false
+
+[ 2026-09-25 22:24:38.686 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=607.9004, y[0]=925.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31939082, downTime=31939082, deviceId=5, source=0x1002, displayId=0, eventId=882376714 }
+
+[ 2026-09-25 22:24:38.823 10412:27968:29277 I/PowerHalMgrImpl ]
+hdl:148100, pid:27968 
+
+[ 2026-09-25 22:24:38.825 10412:27968:29277 I/PowerHalMgrImpl ]
+hdl:148101, pid:27968 
+
+[ 2026-09-25 22:24:38.831 10412:27968:27985 E/ppforge.builder ]
+legacy_receive_flag: 0
+
+[ 2026-09-25 22:24:38.831 10412:27968:27985 D/ppforge.builder ]
+/proc/perfmgr_sbe/sbe_ioctl not exists: No such file or directory
+
+[ 2026-09-25 22:24:39.707 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=543.2002, y[0]=1000.2998, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31940104, downTime=31939082, deviceId=5, source=0x1002, displayId=0, eventId=985479925 }
+
+[ 2026-09-25 22:24:39.708 10412:27968:27968 I/ScrollIdentify ]
+on fling
+
+[ 2026-09-25 22:24:39.713 10412:27968:29277 I/PowerHalMgrImpl ]
+hdl:148115, pid:27968 
+
+[ 2026-09-25 22:24:40.755 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=211.90039, y[0]=529.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31941152, downTime=31941152, deviceId=5, source=0x1002, displayId=0, eventId=928290017 }
+
+[ 2026-09-25 22:24:40.807 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=211.90039, y[0]=529.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31941204, downTime=31941152, deviceId=5, source=0x1002, displayId=0, eventId=514828304 }
+
+[ 2026-09-25 22:24:40.832 10412:27968:27968 V/RemoteInputConnectionImpl ]
+Calling View.onInputConnectionClosed: view=androidx.compose.ui.platform.AndroidComposeView{6004774 VFED..... .F....ID 0,0-791,1202 aid=1073741824}
+
+[ 2026-09-25 22:24:40.834 10412:27968:27968 D/InsetsController ]
+show(ime(), fromIme=false)
+
+[ 2026-09-25 22:24:40.835 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:33b9ceee: onRequestShow at ORIGIN_CLIENT reason SHOW_SOFT_INPUT_BY_INSETS_API fromUser false
+
+[ 2026-09-25 22:24:40.835 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:33b9ceee: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+
+[ 2026-09-25 22:24:40.859 10412:27968:27968 D/WindowManager ]
+_DEBUG_  ultra-wide feature from packageName: com.appforge.builder View: androidx.compose.ui.window.PopupLayout{197a248 V.E...... ......I. 0,0-0,0 #1020002 android:id/content} windowingMode: 5
+
+[ 2026-09-25 22:24:40.861 10412:27968:27968 D/VRI[Pop-up window] ]
+hardware acceleration = true, forceHwAccelerated = false
+
+[ 2026-09-25 22:24:40.874 10412:27968:27968 D/InputEventReceiver ]
+Input log is disabled in InputEventReceiver.
+
+[ 2026-09-25 22:24:40.907 10412:27968:27968 D/BufferQueueConsumer ]
+[](id:6d4000000002,api:0,p:-1,c:27968) connect: controlledByApp=false
+
+[ 2026-09-25 22:24:40.907 10412:27968:27968 D/BLASTBufferQueue ]
+[VRI[Pop-up window]#2](f:0,a:0) constructor()
+
+[ 2026-09-25 22:24:40.907 10412:27968:27968 D/BLASTBufferQueue ]
+[VRI[Pop-up window]#2](f:0,a:0) update width=105 height=114 format=-3 mTransformHint=3
+
+[ 2026-09-25 22:24:40.914 10412:27968:27985 D/BLASTBufferQueue ]
+[VRI[Pop-up window]#2](f:0,a:1) acquireNextBufferLocked size=105x114 mFrameNumber=1 applyTransaction=true mTimestamp=31941312640672(auto) mPendingTransactions.size=0 graphicBufferId=120121645334542 transform=3
+
+[ 2026-09-25 22:24:40.915 10412:27968:27968 W/RemoteInputConnectionImpl ]
+getTextBeforeCursor on inactive InputConnection
+
+[ 2026-09-25 22:24:40.917 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:5c8fe4d: onRequestShow at ORIGIN_CLIENT reason SHOW_SOFT_INPUT fromUser false
+
+[ 2026-09-25 22:24:40.917 10412:27968:27968 D/InsetsController ]
+show(ime(), fromIme=false)
+
+[ 2026-09-25 22:24:40.918 10412:27968:27968 I/ImeTracker ]
+com.appforge.builder:5c8fe4d: onCancelled at PHASE_CLIENT_APPLY_ANIMATION
+
+[ 2026-09-25 22:24:40.918 10412:27968:27968 D/HandwritingInitiator ]
+onInputConnectionCreated view = androidx.compose.ui.platform.AndroidComposeView{6004774 VFED..... .F...... 0,0-791,1202 aid=1073741824}
+
+[ 2026-09-25 22:24:40.918 10412:27968:27968 D/InputMethodManager ]
+view androidx.compose.ui.platform.AndroidComposeView, supportHandwriting = false
+
+[ 2026-09-25 22:24:41.467 10412:27968:27968 V/ViewRootImpl ]
+title = Pop-up window enqueue motion: MotionEvent { action=ACTION_OUTSIDE, actionButton=0, id[0]=0, x[0]=0.0, y[0]=0.0, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31941863, downTime=31941863, deviceId=5, source=0x1002, displayId=0, eventId=2045712226 }
+
+[ 2026-09-25 22:24:41.596 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue key {KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DEL, scanCode=0, metaState=0, flags=0x6, repeatCount=0, eventTime=1000000, downTime=1000000, deviceId=-1, source=0x0, displayId=-1 }}
+
+[ 2026-09-25 22:24:41.611 10412:27968:27968 V/VRI[MainActivity] ]
+[ANR Warning]Input routeing takes more than 6000ms since 1970-01-01 05:30:00.000, this = com.mediatek.view.impl.ViewDebugManagerImpl@65b6d4c
+
+[ 2026-09-25 22:24:41.612 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$NativePostImeInputStage@3ec39b at 2026-09-25 22:24:41.597
+
+[ 2026-09-25 22:24:41.612 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$EarlyPostImeInputStage@7cd1baa at 2026-09-25 22:24:41.596
+
+[ 2026-09-25 22:24:41.612 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$SyntheticInputStage@d5b8f11 at 2026-09-25 22:24:41.608
+
+[ 2026-09-25 22:24:41.613 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$ViewPostImeInputStage@f34b338 at 2026-09-25 22:24:41.597
+
+[ 2026-09-25 22:24:41.614 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue key {KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DEL, scanCode=0, metaState=0, flags=0x6, repeatCount=0, eventTime=1000000, downTime=1000000, deviceId=-1, source=0x0, displayId=-1 }}
+
+[ 2026-09-25 22:24:41.619 10412:27968:27968 V/VRI[MainActivity] ]
+[ANR Warning]Input routeing takes more than 6000ms since 1970-01-01 05:30:00.000, this = com.mediatek.view.impl.ViewDebugManagerImpl@65b6d4c
+
+[ 2026-09-25 22:24:41.619 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$NativePostImeInputStage@3ec39b at 2026-09-25 22:24:41.614
+
+[ 2026-09-25 22:24:41.619 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$EarlyPostImeInputStage@7cd1baa at 2026-09-25 22:24:41.614
+
+[ 2026-09-25 22:24:41.619 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$SyntheticInputStage@d5b8f11 at 2026-09-25 22:24:41.616
+
+[ 2026-09-25 22:24:41.619 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$ViewPostImeInputStage@f34b338 at 2026-09-25 22:24:41.614
+
+[ 2026-09-25 22:24:41.648 10412:27968:27968 W/WindowOnBackDispatcher ]
+sendCancelIfRunning: isInProgress=false callback=android.view.ViewRootImpl$$ExternalSyntheticLambda12@72e6045
+
+[ 2026-09-25 22:24:41.651 10412:27968:27968 D/View     ]
+[Warning] assignParent to null: this = androidx.compose.ui.window.PopupLayout{197a248 V.E...... ......ID 0,0-41,50 #1020002 android:id/content}
+
+[ 2026-09-25 22:24:41.651 10412:27968:27968 D/BLASTBufferQueue ]
+[VRI[Pop-up window]#2](f:0,a:1) destructor()
+
+[ 2026-09-25 22:24:41.651 10412:27968:27968 D/BufferQueueConsumer ]
+[VRI[Pop-up window]#2(BLAST Consumer)2](id:6d4000000002,api:0,p:-1,c:27968) disconnect
+
+[ 2026-09-25 22:24:41.765 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue key {KeyEvent { action=ACTION_DOWN, keyCode=KEYCODE_DEL, scanCode=0, metaState=0, flags=0x6, repeatCount=0, eventTime=1000000, downTime=1000000, deviceId=-1, source=0x0, displayId=-1 }}
+
+[ 2026-09-25 22:24:41.770 10412:27968:27968 V/VRI[MainActivity] ]
+[ANR Warning]Input routeing takes more than 6000ms since 1970-01-01 05:30:00.000, this = com.mediatek.view.impl.ViewDebugManagerImpl@65b6d4c
+
+[ 2026-09-25 22:24:41.771 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$NativePostImeInputStage@3ec39b at 2026-09-25 22:24:41.765
+
+[ 2026-09-25 22:24:41.771 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$EarlyPostImeInputStage@7cd1baa at 2026-09-25 22:24:41.765
+
+[ 2026-09-25 22:24:41.771 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$SyntheticInputStage@d5b8f11 at 2026-09-25 22:24:41.767
+
+[ 2026-09-25 22:24:41.771 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$ViewPostImeInputStage@f34b338 at 2026-09-25 22:24:41.765
+
+[ 2026-09-25 22:24:41.771 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue key {KeyEvent { action=ACTION_UP, keyCode=KEYCODE_DEL, scanCode=0, metaState=0, flags=0x6, repeatCount=0, eventTime=1000000, downTime=1000000, deviceId=-1, source=0x0, displayId=-1 }}
+
+[ 2026-09-25 22:24:41.773 10412:27968:27968 V/VRI[MainActivity] ]
+[ANR Warning]Input routeing takes more than 6000ms since 1970-01-01 05:30:00.000, this = com.mediatek.view.impl.ViewDebugManagerImpl@65b6d4c
+
+[ 2026-09-25 22:24:41.773 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$NativePostImeInputStage@3ec39b at 2026-09-25 22:24:41.771
+
+[ 2026-09-25 22:24:41.774 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$EarlyPostImeInputStage@7cd1baa at 2026-09-25 22:24:41.771
+
+[ 2026-09-25 22:24:41.774 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$SyntheticInputStage@d5b8f11 at 2026-09-25 22:24:41.772
+
+[ 2026-09-25 22:24:41.774 10412:27968:27968 V/VRI[MainActivity] ]
+Input event delivered to android.view.ViewRootImpl$ViewPostImeInputStage@f34b338 at 2026-09-25 22:24:41.771
+
+[ 2026-09-25 22:24:42.717 10412:27968:29277 I/PowerHalMgrImpl ]
+hdl:148142, pid:27968 
+
+[ 2026-09-25 22:24:43.114 10412:27968:27973 W/ppforge.builder ]
+Cleared Reference was only reachable from finalizer (only reported once)
+
+[ 2026-09-25 22:24:43.117 10412:27968:27973 I/ppforge.builder ]
+Background concurrent copying GC freed 1707KB AllocSpace bytes, 0(0B) LOS objects, 49% free, 4470KB/8941KB, paused 68us,53us total 119.103ms
+
+[ 2026-09-25 22:24:43.778 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=208.90039, y[0]=1032.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31944174, downTime=31944174, deviceId=5, source=0x1002, displayId=0, eventId=1012100901 }
+
+[ 2026-09-25 22:24:43.860 10412:27968:27968 V/ViewRootImpl ]
+title = com.appforge.builder/com.appforge.builder.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=208.90039, y[0]=1032.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=31944255, downTime=31944174, deviceId=5, source=0x1002, displayId=0, eventId=593857414 }
+
+[ 2026-09-25 22:24:44.151 10412:27968:27968 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-25 22:24:50.244 10412:27968:27968 D/CompatChangeReporter ]
+Compat change id reported: 247079863; UID 10412; state: ENABLED
+
+[ 2026-09-25 22:24:50.312 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.332 10412:27968:27973 I/ppforge.builder ]
+Clamp target GC heap from 264MB to 256MB
+
+[ 2026-09-25 22:24:50.332 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 19.915ms
+
+[ 2026-09-25 22:24:50.335 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.350 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 15.253ms
+
+[ 2026-09-25 22:24:50.350 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.376 10412:27968:27973 I/ppforge.builder ]
+Clamp target GC heap from 278MB to 256MB
+
+[ 2026-09-25 22:24:50.376 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 26.135ms
+
+[ 2026-09-25 22:24:50.377 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.389 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 12.128ms
+
+[ 2026-09-25 22:24:50.389 10412:27968:27968 I/ppforge.builder ]
+Starting a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.389 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.389 10412:27968:27975 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.418 10412:27968:27973 I/ppforge.builder ]
+Clamp target GC heap from 280MB to 256MB
+
+[ 2026-09-25 22:24:50.418 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 29.246ms
+
+[ 2026-09-25 22:24:50.418 10412:27968:27968 I/ppforge.builder ]
+Forcing collection of SoftReferences for 33KB allocation
+
+[ 2026-09-25 22:24:50.424 10412:27968:27975 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 34.427ms
+
+[ 2026-09-25 22:24:50.424 10412:27968:27975 I/ppforge.builder ]
+Forcing collection of SoftReferences for 24B allocation
+
+[ 2026-09-25 22:24:50.424 10412:27968:27975 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.460 10412:27968:27968 I/ppforge.builder ]
+Clamp target GC heap from 279MB to 256MB
+
+[ 2026-09-25 22:24:50.460 10412:27968:27968 I/ppforge.builder ]
+Alloc concurrent copying GC freed 273KB AllocSpace bytes, 1(52KB) LOS objects, 0% free, 255MB/256MB, paused 158us,30us total 41.812ms
+
+[ 2026-09-25 22:24:50.461 10412:27968:27975 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 36.823ms
+
+[ 2026-09-25 22:24:50.461 10412:27968:27968 W/ppforge.builder ]
+Throwing OutOfMemoryError "Failed to allocate a 34024 byte allocation with 331616 free bytes and 323KB until OOM, target footprint 268435456, growth limit 268435456" (VmSize 15755844 kB)
+
+[ 2026-09-25 22:24:50.461 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.497 10412:27968:27975 I/ppforge.builder ]
+Clamp target GC heap from 279MB to 256MB
+
+[ 2026-09-25 22:24:50.497 10412:27968:27975 I/ppforge.builder ]
+Alloc concurrent copying GC freed 16KB AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 110us,33us total 36.705ms
+
+[ 2026-09-25 22:24:50.498 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 36.623ms
+
+[ 2026-09-25 22:24:50.498 10412:27968:27975 W/ppforge.builder ]
+Throwing OutOfMemoryError "Failed to allocate a 24 byte allocation with 39672 free bytes and 38KB until OOM, target footprint 268435456, growth limit 268435456; giving up on allocation because <1% of heap free after GC." (VmSize 15755844 kB)
+
+[ 2026-09-25 22:24:50.498 10412:27968:27968 I/ppforge.builder ]
+Starting a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.498 10412:27968:27973 I/ppforge.builder ]
+WaitForGcToComplete blocked Background on Alloc for 36.777ms
+
+[ 2026-09-25 22:24:50.498 10412:27968:27975 E/System   ]
+Uncaught exception thrown by finalizer
+
+[ 2026-09-25 22:24:50.502 10412:27968:27975 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.514 10412:27968:27968 I/ppforge.builder ]
+Alloc young concurrent copying GC freed 656B AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 82us,28us total 16.287ms
+
+[ 2026-09-25 22:24:50.514 10412:27968:27968 I/ppforge.builder ]
+Forcing collection of SoftReferences for 33KB allocation
+
+[ 2026-09-25 22:24:50.514 10412:27968:27973 I/ppforge.builder ]
+WaitForGcToComplete blocked Background on Alloc for 16.450ms
+
+[ 2026-09-25 22:24:50.514 10412:27968:27975 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 12.387ms
+
+[ 2026-09-25 22:24:50.515 10412:27968:27975 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.541 10412:27968:27968 I/ppforge.builder ]
+Clamp target GC heap from 279MB to 256MB
+
+[ 2026-09-25 22:24:50.541 10412:27968:27968 I/ppforge.builder ]
+Alloc concurrent copying GC freed 632B AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 46us,29us total 27.001ms
+
+[ 2026-09-25 22:24:50.541 10412:27968:27973 I/ppforge.builder ]
+WaitForGcToComplete blocked Background on Alloc for 26.622ms
+
+[ 2026-09-25 22:24:50.541 10412:27968:27968 W/ppforge.builder ]
+Throwing OutOfMemoryError "Failed to allocate a 34024 byte allocation with 648 free bytes and 648B until OOM, target footprint 268435456, growth limit 268435456" (VmSize 15755844 kB)
+
+[ 2026-09-25 22:24:50.541 10412:27968:27975 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 26.588ms
+
+[ 2026-09-25 22:24:50.542 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.542 10412:27968:27975 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.552 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 10.622ms
+
+[ 2026-09-25 22:24:50.552 10412:27968:27968 I/ppforge.builder ]
+Starting a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.553 10412:27968:27975 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 10.828ms
+
+[ 2026-09-25 22:24:50.553 10412:27968:27975 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.580 10412:27968:27968 I/ppforge.builder ]
+Clamp target GC heap from 279MB to 256MB
+
+[ 2026-09-25 22:24:50.580 10412:27968:27968 I/ppforge.builder ]
+Alloc concurrent copying GC freed 200B AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 45us,28us total 27.168ms
+
+[ 2026-09-25 22:24:50.580 10412:27968:27968 I/ppforge.builder ]
+Forcing collection of SoftReferences for 432B allocation
+
+[ 2026-09-25 22:24:50.580 10412:27968:27975 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 27.119ms
+
+[ 2026-09-25 22:24:50.580 10412:27968:27973 I/ppforge.builder ]
+WaitForGcToComplete blocked Background on Alloc for 27.372ms
+
+[ 2026-09-25 22:24:50.580 10412:27968:27975 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.606 10412:27968:27968 I/ppforge.builder ]
+Clamp target GC heap from 279MB to 256MB
+
+[ 2026-09-25 22:24:50.606 10412:27968:27968 I/ppforge.builder ]
+Alloc concurrent copying GC freed 288B AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 39us,28us total 26.414ms
+
+[ 2026-09-25 22:24:50.606 10412:27968:27968 W/ppforge.builder ]
+Throwing OutOfMemoryError "Failed to allocate a 432 byte allocation with 328 free bytes and 328B until OOM, target footprint 268435456, growth limit 268435456" (VmSize 15751288 kB, recursive case)
+
+[ 2026-09-25 22:24:50.606 10412:27968:27973 I/ppforge.builder ]
+WaitForGcToComplete blocked Background on Alloc for 25.969ms
+
+[ 2026-09-25 22:24:50.606 10412:27968:27975 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 26.060ms
+
+[ 2026-09-25 22:24:50.607 10412:27968:27975 I/ppforge.builder ]
+Starting a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.714 10412:27968:27968 W/ppforge.builder ]
+"main" prio=5 tid=1 Runnable
+  | group="main" sCount=0 ucsCount=0 flags=0 obj=0x72134f88 self=0xb4000072d7e3a7b0
+  | sysTid=27968 nice=-10 cgrp=top-app sched=1073741824/0 handle=0x73b875c098
+  | state=R schedstat=( 5539983114 582566404 5330 ) utm=487 stm=66 core=6 HZ=100
+  | stack=0x7fcebbb000-0x7fcebbd000 stackSize=8188KB
+  | held mutexes= "mutator lock"(shared held)
+  native: #00 pc 005aeb50  /apex/com.android.art/lib64/libart.so (art::DumpNativeStack+112) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #01 pc 005b11f0  /apex/com.android.art/lib64/libart.so (art::Thread::DumpStack const+400) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #02 pc 0065bb0c  /apex/com.android.art/lib64/libart.so (art::Thread::DumpStack const+108) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #03 pc 004a962c  /apex/com.android.art/lib64/libart.so (art::Thread::ThrowOutOfMemoryError+420) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #04 pc 004a97e8  /apex/com.android.art/lib64/libart.so (art::gc::Heap::ThrowOutOfMemoryError+384) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #05 pc 0031e5f0  /apex/com.android.art/lib64/libart.so (art::gc::Heap::AllocateInternalWithGc+1696) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #06 pc 0031c748  /apex/com.android.art/lib64/libart.so (art::mirror::Object* art::gc::Heap::AllocObjectWithAllocator<true, true, art::mirror::SetLengthVisitor>+4716) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #07 pc 0031b254  /apex/com.android.art/lib64/libart.so (art::BuildInternalStackTraceVisitor::Init+352) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #08 pc 0063a410  /apex/com.android.art/lib64/libart.so (art::Thread::CreateInternalStackTrace const+808) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #09 pc 0063a014  /apex/com.android.art/lib64/libart.so (art::Throwable_nativeFillInStackTrace +56) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #10 pc 00fb6ef4  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (art_jni_trampoline+84)
+  native: #11 pc 00370a64  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (java.lang.Throwable.fillInStackTrace+84)
+  native: #12 pc 0037142c  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat ([DEDUPED] ?.<init>+108)
+  native: #13 pc 0072b8dc  /apex/com.android.art/lib64/libart.so (nterp_helper+2124) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #14 pc 0011fe42  /apex/com.android.art/javalib/core-oj.jar (java.lang.VirtualMachineError.<init>+6)
+  native: #15 pc 0072b884  /apex/com.android.art/lib64/libart.so (nterp_helper+2036) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #16 pc 0010a784  /apex/com.android.art/javalib/core-oj.jar (java.lang.OutOfMemoryError.<init>)
+  native: #17 pc 002aaf94  /apex/com.android.art/lib64/libart.so (art_quick_invoke_stub+612) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #18 pc 002a01b4  /apex/com.android.art/lib64/libart.so (art::JValue art::InvokeWithJValues<art::ArtMethod*>+564) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #19 pc 00256c00  /apex/com.android.art/lib64/libart.so (art::Thread::ThrowNewWrappedException+1288) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #20 pc 004a95b8  /apex/com.android.art/lib64/libart.so (art::Thread::ThrowOutOfMemoryError+304) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #21 pc 004a97e8  /apex/com.android.art/lib64/libart.so (art::gc::Heap::ThrowOutOfMemoryError+384) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #22 pc 0031e5f0  /apex/com.android.art/lib64/libart.so (art::gc::Heap::AllocateInternalWithGc+1696) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #23 pc 002999dc  /apex/com.android.art/lib64/libart.so (art::mirror::Object* art::gc::Heap::AllocLargeObject<false, art::mirror::SetLengthVisitor>+876) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+
+[ 2026-09-25 22:24:50.714 10412:27968:27968 W/ppforge.builder ]
+  native: #24 pc 009ad1e4  /apex/com.android.art/lib64/libart.so (artAllocArrayFromCodeResolvedRegionTLAB+736) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #25 pc 002c06c0  /apex/com.android.art/lib64/libart.so (art_quick_alloc_array_resolved_region_tlab+144) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #26 pc 007178e8  /apex/com.android.art/lib64/libart.so (nterp0_op_new_array+40) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #27 pc 01e31872  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #28 pc 00718dec  /apex/com.android.art/lib64/libart.so (nterp0_op_invoke_static_range+44) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #29 pc 01e2b292  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #30 pc 02015774  /memfd:jit-cache (deleted) (offset 2000000) (kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith+180)
+  native: #31 pc 0072b910  /apex/com.android.art/lib64/libart.so (nterp_helper+2176) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #32 pc 01f244f0  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #33 pc 0072b884  /apex/com.android.art/lib64/libart.so (nterp_helper+2036) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #34 pc 01e69e44  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #35 pc 020158e0  /memfd:jit-cache (deleted) (offset 2000000) (kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith+544)
+  native: #36 pc 0202eae4  /memfd:jit-cache (deleted) (offset 2000000) (j1.T.b+772)
+  native: #37 pc 020131e8  /memfd:jit-cache (deleted) (offset 2000000) (j1.i.r+632)
+  native: #38 pc 0202bce0  /memfd:jit-cache (deleted) (offset 2000000) (j1.i.B+512)
+  native: #39 pc 02039060  /memfd:jit-cache (deleted) (offset 2000000) (j1.i.resumeWith+192)
+  native: #40 pc 0072b8dc  /apex/com.android.art/lib64/libart.so (nterp_helper+2124) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #41 pc 01e6f5d4  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #42 pc 0072b884  /apex/com.android.art/lib64/libart.so (nterp_helper+2036) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #43 pc 01e72534  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #44 pc 0072b884  /apex/com.android.art/lib64/libart.so (nterp_helper+2036) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #45 pc 01e71b10  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #46 pc 0072b884  /apex/com.android.art/lib64/libart.so (nterp_helper+2036) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #47 pc 01e71e9c  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #48 pc 0072b884  /apex/com.android.art/lib64/libart.so (nterp_helper+2036) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #49 pc 01e71c54  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #50 pc 0072b884  /apex/com.android.art/lib64/libart.so (nterp_helper+2036) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #51 pc 01e69e32  /data/app/~~WpauDr42w9QeP97_RirVWA==/com.appforge.builder-5_r7jMBb7z3vIQrSdqyNSQ==/oat/arm64/base.vdex.tgvqy2.tmp (deleted) (???)
+  native: #52 pc 020158e0  /memfd:jit-cache (deleted) (offset 2000000) (kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith+544)
+
+[ 2026-09-25 22:24:50.714 10412:27968:27968 W/ppforge.builder ]
+  native: #53 pc 020064bc  /memfd:jit-cache (deleted) (offset 2000000) (j1.S.run+1516)
+  native: #54 pc 009bd67c  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (android.os.Handler.dispatchMessage+76)
+  native: #55 pc 00a0119c  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (android.os.Looper.loopOnce+1340)
+  native: #56 pc 00a00bdc  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (android.os.Looper.loop+252)
+  native: #57 pc 006c2f80  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (android.app.ActivityThread.main+1616)
+  native: #58 pc 002ab260  /apex/com.android.art/lib64/libart.so (art_quick_invoke_static_stub+640) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #59 pc 0029c070  /apex/com.android.art/lib64/libart.so (_jobject* art::InvokeMethod<8>+552) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #60 pc 00635ed4  /apex/com.android.art/lib64/libart.so (art::Method_invoke +36) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #61 pc 00fb8b34  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (art_jni_trampoline+116)
+  native: #62 pc 00d63f44  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run+132)
+  native: #63 pc 00d6d6e8  /data/misc/apexdata/com.android.art/dalvik-cache/arm64/boot.oat (com.android.internal.os.ZygoteInit.main+3480)
+  native: #64 pc 002ab260  /apex/com.android.art/lib64/libart.so (art_quick_invoke_static_stub+640) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #65 pc 002a8b8c  /apex/com.android.art/lib64/libart.so (art::JValue art::InvokeWithVarArgs<_jmethodID*>+760) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #66 pc 006a44b4  /apex/com.android.art/lib64/libart.so (art::JNI<true>::CallStaticVoidMethodV+164) (BuildId: cecb684d19b4f44ee3cbd66142c315f4)
+  native: #67 pc 00103568  /system/lib64/libandroid_runtime.so (_JNIEnv::CallStaticVoidMethod+104) (BuildId: 1deb430c8c92fca4341e8e888fcd5a53)
+  native: #68 pc 0012f12c  /system/lib64/libandroid_runtime.so (android::AndroidRuntime::start+988) (BuildId: 1deb430c8c92fca4341e8e888fcd5a53)
+  native: #69 pc 0000459c  /system/bin/app_process64 (main+1212) (BuildId: db632c68ddb58598fdff25de1e648f56)
+  native: #70 pc 0006bc18  /apex/com.android.runtime/lib64/bionic/libc.so (__libc_init+120) (BuildId: 8d3e912b5df82ae01bb1e4fd3a02b3c1)
+  at java.lang.Throwable.nativeFillInStackTrace(Native method)
+  at java.lang.Throwable.fillInStackTrace(Throwable.java:819)
+  at java.lang.Throwable.<init>(Throwable.java:286)
+  at java.lang.Error.<init>(Error.java:71)
+  at java.lang.VirtualMachineError.<init>(VirtualMachineError.java:54)
+  at java.lang.OutOfMemoryError.<init>(OutOfMemoryError.java:58)
+  at P0.x.e(unavailable:45)
+  at P0.p.invokeSuspend(unavailable:299)
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(unavailable:11)
+  at o1.t.o(unavailable:6)
+  at j1.a.resumeWith(unavailable:22)
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(unavailable:47)
+  at j1.T.b(unavailable:61)
+  at j1.i.r(unavailable:75)
+  at j1.i.B(unavailable:32)
+  at j1.i.resumeWith(unavailable:16)
+  at j1.X.i(unavailable:65)
+  at j1.A0.v(unavailable:106)
+  at j1.A0.x(unavailable:158)
+  at j1.A0.W(unavailable:230)
+  at j1.A0.M(unavailable:4)
+  at j1.a.resumeWith(unavailable:13)
+  at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(unavailable:47)
+  at j1.S.run(unavailable:130)
+  at android.os.Handler.handleCallback(Handler.java:1012)
+  at android.os.Handler.dispatchMessage(Handler.java:113)
+  at android.os.Looper.loopOnce(Looper.java:249)
+  at android.os.Looper.loop(Looper.java:339)
+  at android.app.ActivityThread.main(ActivityThread.java:9785)
+  at java.lang.reflect.Method.invoke(Native method)
+  at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:618)
+  at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1022)
+
+[ 2026-09-25 22:24:50.714 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.730 10412:27968:27975 I/ppforge.builder ]
+Alloc young concurrent copying GC freed 0B AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 118us,28us total 123.040ms
+
+[ 2026-09-25 22:24:50.730 10412:27968:27975 I/ppforge.builder ]
+Forcing collection of SoftReferences for 904B allocation
+
+[ 2026-09-25 22:24:50.730 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 16.160ms
+
+[ 2026-09-25 22:24:50.730 10412:27968:27968 I/ppforge.builder ]
+Starting a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.730 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.730 10412:27968:27973 I/ppforge.builder ]
+WaitForGcToComplete blocked Background on Alloc for 123.304ms
+
+[ 2026-09-25 22:24:50.756 10412:27968:27975 I/ppforge.builder ]
+Clamp target GC heap from 279MB to 256MB
+
+[ 2026-09-25 22:24:50.756 10412:27968:27975 I/ppforge.builder ]
+Alloc concurrent copying GC freed 536B AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 39us,29us total 26.269ms
+
+[ 2026-09-25 22:24:50.756 10412:27968:27975 W/ppforge.builder ]
+Throwing OutOfMemoryError "Failed to allocate a 904 byte allocation with 688 free bytes and 688B until OOM, target footprint 268435456, growth limit 268435456" (VmSize 15745644 kB)
+
+[ 2026-09-25 22:24:50.756 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Alloc for 26.333ms
+
+[ 2026-09-25 22:24:50.756 10412:27968:27968 I/ppforge.builder ]
+Forcing collection of SoftReferences for 33KB allocation
+
+[ 2026-09-25 22:24:50.757 10412:27968:27975 E/System   ]
+java.lang.OutOfMemoryError: Failed to allocate a 24 byte allocation with 39672 free bytes and 38KB until OOM, target footprint 268435456, growth limit 268435456; giving up on allocation because <1% of heap free after GC.
+
+[ 2026-09-25 22:24:50.783 10412:27968:27968 I/ppforge.builder ]
+Clamp target GC heap from 279MB to 256MB
+
+[ 2026-09-25 22:24:50.783 10412:27968:27968 I/ppforge.builder ]
+Alloc concurrent copying GC freed 3112B AllocSpace bytes, 0(0B) LOS objects, 0% free, 255MB/256MB, paused 38us,30us total 26.609ms
+
+[ 2026-09-25 22:24:50.783 10412:27968:27968 W/ppforge.builder ]
+Throwing OutOfMemoryError "Failed to allocate a 34024 byte allocation with 3200 free bytes and 3200B until OOM, target footprint 268435456, growth limit 268435456" (VmSize 15745644 kB)
+
+[ 2026-09-25 22:24:50.783 10412:27968:27973 I/ppforge.builder ]
+WaitForGcToComplete blocked Background on Alloc for 26.740ms
+
+[ 2026-09-25 22:24:50.784 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.792 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 8.358ms
+
+[ 2026-09-25 22:24:50.793 10412:27968:27968 I/ppforge.builder ]
+Waiting for a blocking GC Alloc
+
+[ 2026-09-25 22:24:50.827 10412:27968:27968 I/ppforge.builder ]
+WaitForGcToComplete blocked Alloc on Background for 34.207ms
+
+[ 2026-09-25 22:24:50.828 10412:27968:27968 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.appforge.builder, PID: 27968
+java.lang.OutOfMemoryError: Failed to allocate a 34024 byte allocation with 3200 free bytes and 3200B until OOM, target footprint 268435456, growth limit 268435456
+	at P0.x.e(SourceFile:45)
+	at P0.p.invokeSuspend(SourceFile:299)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(SourceFile:11)
+	at o1.t.o(SourceFile:6)
+	at j1.a.resumeWith(SourceFile:22)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(SourceFile:47)
+	at j1.T.b(SourceFile:61)
+	at j1.i.r(SourceFile:75)
+	at j1.i.B(SourceFile:32)
+	at j1.i.resumeWith(SourceFile:16)
+	at j1.X.i(SourceFile:65)
+	at j1.A0.v(SourceFile:106)
+	at j1.A0.x(SourceFile:158)
+	at j1.A0.W(SourceFile:230)
+	at j1.A0.M(SourceFile:4)
+	at j1.a.resumeWith(SourceFile:13)
+	at kotlin.coroutines.jvm.internal.BaseContinuationImpl.resumeWith(SourceFile:47)
+	at j1.S.run(SourceFile:130)
+	at android.os.Handler.handleCallback(Handler.java:1012)
+	at android.os.Handler.dispatchMessage(Handler.java:113)
+	at android.os.Looper.loopOnce(Looper.java:249)
+	at android.os.Looper.loop(Looper.java:339)
+	at android.app.ActivityThread.main(ActivityThread.java:9785)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:618)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1022)
+	Suppressed: kotlinx.coroutines.internal.DiagnosticCoroutineContextException: [H0{Cancelling}@aed9a82, Dispatchers.Main.immediate]
+

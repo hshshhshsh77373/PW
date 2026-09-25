@@ -16,6 +16,7 @@ import com.appforge.builder.github.WorkflowJob
 import com.appforge.builder.util.IconUtils
 import com.appforge.builder.util.PatchUtils
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
 import kotlinx.coroutines.async
 import kotlinx.coroutines.coroutineScope
@@ -27,6 +28,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.isActive
 import kotlinx.coroutines.launch
+import kotlinx.coroutines.withContext
 import java.net.URL
 import java.text.SimpleDateFormat
 import java.util.Date
@@ -193,14 +195,30 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
     // ─── Diff Engine (for real file-change preview) ───────────────────────────
 
+    private companion object {
+        // A full LCS matrix is quadratic in the number of lines. The target
+        // project's MainActivity.kt is large enough that the matrix alone can
+        // exceed a phone's entire app heap.
+        private const val MAX_EXACT_DIFF_CELLS = 1_000_000L
+        private const val LARGE_DIFF_LOOKAHEAD = 96
+        private const val MAX_LARGE_DIFF_CHANGES = 600
+    }
+
     /**
-     * Myers-style line diff using a suffix-LCS table.
-     * Returns list of DiffLine objects with type ADD/DEL/CTX.
+     * Computes a line diff without allowing a large source file to allocate a
+     * quadratic LCS matrix. Small files retain the exact diff; large files use
+     * a bounded, resynchronising diff that is enough for the preview while
+     * keeping memory proportional to the file size.
      */
     private fun computeLineDiff(oldText: String, newText: String): List<DiffLine> {
         val a = oldText.split('\n')
         val b = newText.split('\n')
         val m = a.size; val n = b.size
+
+        if (m.toLong() * n.toLong() > MAX_EXACT_DIFF_CELLS) {
+            return computeBoundedLineDiff(a, b)
+        }
+
         // Suffix LCS: dp[i][j] = LCS of a[i..m-1] and b[j..n-1]
         val dp = Array(m + 1) { IntArray(n + 1) }
         for (i in m - 1 downTo 0) {
@@ -225,6 +243,102 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
             }
         }
         return ops
+    }
+
+    /**
+     * Produces a useful preview for large files without building an
+     * old-lines × new-lines matrix. At each mismatch it looks for a nearby
+     * unchanged anchor, emits the changed window, and then resumes from that
+     * anchor. If a generated file has an unusually large changed region, the
+     * preview is truncated rather than consuming the app heap.
+     */
+    private fun computeBoundedLineDiff(a: List<String>, b: List<String>): List<DiffLine> {
+        val result = ArrayList<DiffLine>()
+        var i = 0
+        var j = 0
+        var oldNo = 1
+        var newNo = 1
+        var changedLines = 0
+
+        while (i < a.size || j < b.size) {
+            if (i < a.size && j < b.size && a[i] == b[j]) {
+                result += DiffLine(DiffLineType.CTX, oldNo++, newNo++, a[i])
+                i++
+                j++
+                continue
+            }
+
+            if (changedLines >= MAX_LARGE_DIFF_CHANGES) {
+                result += DiffLine(
+                    DiffLineType.HUNK_HEADER,
+                    null,
+                    null,
+                    "··· large-file diff truncated to keep preview safe ···"
+                )
+                break
+            }
+
+            val anchor = findNearbyAnchor(a, b, i, j)
+            if (anchor != null) {
+                while (i < anchor.first) {
+                    result += DiffLine(DiffLineType.DEL, oldNo++, null, a[i++])
+                    changedLines++
+                }
+                while (j < anchor.second) {
+                    result += DiffLine(DiffLineType.ADD, null, newNo++, b[j++])
+                    changedLines++
+                }
+            } else {
+                // No nearby stable line means the remaining region is too
+                // different to render safely as individual rows.
+                if (i < a.size) {
+                    result += DiffLine(DiffLineType.DEL, oldNo++, null, a[i++])
+                    changedLines++
+                }
+                if (j < b.size && changedLines < MAX_LARGE_DIFF_CHANGES) {
+                    result += DiffLine(DiffLineType.ADD, null, newNo++, b[j++])
+                    changedLines++
+                }
+            }
+        }
+        return result
+    }
+
+    /**
+     * Finds the closest matching line in a small window around the mismatch.
+     * Ignoring blank/punctuation-only lines avoids synchronising on common
+     * braces when a patch inserted a block.
+     */
+    private fun findNearbyAnchor(
+        a: List<String>,
+        b: List<String>,
+        oldStart: Int,
+        newStart: Int
+    ): Pair<Int, Int>? {
+        var best: Pair<Int, Int>? = null
+        var bestDistance = Int.MAX_VALUE
+        val oldEnd = minOf(a.size, oldStart + LARGE_DIFF_LOOKAHEAD)
+        val newEnd = minOf(b.size, newStart + LARGE_DIFF_LOOKAHEAD)
+
+        for (oldIndex in oldStart until oldEnd) {
+            if (!isStableAnchor(a[oldIndex])) continue
+            for (newIndex in newStart until newEnd) {
+                if (a[oldIndex] != b[newIndex] || !isStableAnchor(b[newIndex])) continue
+                val distance = (oldIndex - oldStart) + (newIndex - newStart)
+                if (distance < bestDistance) {
+                    bestDistance = distance
+                    best = oldIndex to newIndex
+                }
+            }
+        }
+        return best
+    }
+
+    private fun isStableAnchor(line: String): Boolean {
+        val trimmed = line.trim()
+        return trimmed.length >= 8 &&
+            trimmed.any { it.isLetterOrDigit() } &&
+            trimmed !in setOf("else -> {", "else ->", "return false")
     }
 
     /** Collapse unchanged runs into HUNK_HEADER entries (±3 context lines). */
@@ -319,39 +433,43 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     Pair(faviconJob.await(), filesJob.await())
                 }
 
-                // Compute real line-by-line diffs for each file
-                val diffs = if (files != null && files.size == 7) {
-                    val maFile = files[0]
-                    val dsFile = files[1]
-                    val aoFile = files[2]
-                    val abFile = files[3]
-                    val sxFile = files[4]
-                    val wfFile = files[5]
-                    val bgFile = files[6]
-                    listOf(
-                        buildFileDiff("MainActivity.kt",    PatchUtils.PATH_MAIN_ACTIVITY,    "🔴",
-                            "Startup URL, whitelist & toast",
-                            maFile.content, PatchUtils.patchMainActivity(maFile.content, domain, form.appName)),
-                        buildFileDiff("DownloadService.kt", PatchUtils.PATH_DOWNLOAD_SERVICE,  "🔴",
-                            "HTTP Referer header",
-                            dsFile.content, PatchUtils.patchDownloadService(dsFile.content, domain)),
-                        buildFileDiff("AnnotationOverlayController.kt", PatchUtils.PATH_ANNOTATION, "🟡",
-                            "Screenshot storage branding",
-                            aoFile.content, PatchUtils.patchAnnotationOverlayController(aoFile.content, form.appName)),
-                        buildFileDiff("AdBlockEngine.kt", PatchUtils.PATH_ADBLOCK, "🟡",
-                            "Filter-list updater user agent",
-                            abFile.content, PatchUtils.patchAdBlockEngine(abFile.content, form.appName)),
-                        buildFileDiff("strings.xml",        PatchUtils.PATH_STRINGS,           "🟡",
-                            "App name",
-                            sxFile.content, PatchUtils.patchStrings(sxFile.content, form.appName)),
-                        buildFileDiff("build.yml",          PatchUtils.PATH_WORKFLOW,          "🟡",
-                            "CI icon URLs, APK name, release title",
-                            wfFile.content, PatchUtils.patchWorkflow(wfFile.content, form.branch, form.appName, domain)),
-                        buildFileDiff("build.gradle",       PatchUtils.PATH_BUILD_GRADLE,      "🔴",
-                            "Application ID (package name)",
-                            bgFile.content, PatchUtils.patchBuildGradle(bgFile.content, form.appId))
-                    )
-                } else emptyList()
+                // Diffing the large Kotlin source must not run on the main
+                // thread. The large-file path is bounded, but it still does
+                // enough string work that Compose should remain responsive.
+                val diffs = withContext(Dispatchers.Default) {
+                    if (files != null && files.size == 7) {
+                        val maFile = files[0]
+                        val dsFile = files[1]
+                        val aoFile = files[2]
+                        val abFile = files[3]
+                        val sxFile = files[4]
+                        val wfFile = files[5]
+                        val bgFile = files[6]
+                        listOf(
+                            buildFileDiff("MainActivity.kt",    PatchUtils.PATH_MAIN_ACTIVITY,    "🔴",
+                                "Startup URL, whitelist & toast",
+                                maFile.content, PatchUtils.patchMainActivity(maFile.content, domain, form.appName)),
+                            buildFileDiff("DownloadService.kt", PatchUtils.PATH_DOWNLOAD_SERVICE,  "🔴",
+                                "HTTP Referer header",
+                                dsFile.content, PatchUtils.patchDownloadService(dsFile.content, domain)),
+                            buildFileDiff("AnnotationOverlayController.kt", PatchUtils.PATH_ANNOTATION, "🟡",
+                                "Screenshot storage branding",
+                                aoFile.content, PatchUtils.patchAnnotationOverlayController(aoFile.content, form.appName)),
+                            buildFileDiff("AdBlockEngine.kt", PatchUtils.PATH_ADBLOCK, "🟡",
+                                "Filter-list updater user agent",
+                                abFile.content, PatchUtils.patchAdBlockEngine(abFile.content, form.appName)),
+                            buildFileDiff("strings.xml",        PatchUtils.PATH_STRINGS,           "🟡",
+                                "App name",
+                                sxFile.content, PatchUtils.patchStrings(sxFile.content, form.appName)),
+                            buildFileDiff("build.yml",          PatchUtils.PATH_WORKFLOW,          "🟡",
+                                "CI icon URLs, APK name, release title",
+                                wfFile.content, PatchUtils.patchWorkflow(wfFile.content, form.branch, form.appName, domain)),
+                            buildFileDiff("build.gradle",       PatchUtils.PATH_BUILD_GRADLE,      "🔴",
+                                "Application ID (package name)",
+                                bgFile.content, PatchUtils.patchBuildGradle(bgFile.content, form.appId))
+                        )
+                    } else emptyList()
+                }
 
                 _uiState.update {
                     it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap, previewDiffs = diffs)
