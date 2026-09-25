@@ -6717,7 +6717,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     override fun onUserLeaveHint() {
         super.onUserLeaveHint()
-        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O &&
+        if (Build.VERSION.SDK_INT < Build.VERSION_CODES.S &&
             pipFeatureEnabled && videoPlaybackActive && isPictureInPictureSupported()
         ) {
             enterVideoPictureInPicture(showMessage = false)

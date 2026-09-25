@@ -73,8 +73,10 @@
         android:usesCleartextTraffic="true" >
         <activity
             android:name="com.pwlive.app.MainActivity"
-            android:configChanges="orientation|screenSize|keyboardHidden|screenLayout|uiMode"
+            android:configChanges="orientation|screenSize|smallestScreenSize|keyboardHidden|screenLayout|uiMode"
             android:exported="true"
+            android:resizeableActivity="true"
+            android:supportsPictureInPicture="true"
             android:theme="@style/Theme.PW.Fullscreen"
             android:windowSoftInputMode="adjustResize" >
             <intent-filter>
