@@ -207,13 +207,8 @@ internal class AnnotationOverlayController(
 
     private fun createFloatingIcon() {
         val icon = ImageView(context).apply {
-            contentDescription =
-                if (annotationVisible) "Open annotation tools"
-                else "Enable annotation tools"
-            setImageResource(
-                if (annotationVisible) R.drawable.annotation_pencil
-                else R.drawable.ic_annotation_visibility_off
-            )
+            contentDescription = "Open annotation tools"
+            setImageResource(R.drawable.annotation_pencil)
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = FrameLayout.LayoutParams(dp(82f), dp(82f)).apply {
                 leftMargin = dp(26f)
@@ -249,12 +244,7 @@ internal class AnnotationOverlayController(
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
                         view.performClick()
-                        if (annotationVisible) {
-                            openToolbar()
-                        } else {
-                            setAnnotationVisible(true)
-                            openToolbar()
-                        }
+                        openToolbar()
                     }
                     true
                 }
@@ -281,7 +271,6 @@ internal class AnnotationOverlayController(
 
         if (externalHost == null) {
             if (floatingIcon == null) createFloatingIcon()
-            updateFloatingIcon()
         } else {
             floatingIcon?.visibility = View.GONE
             notifyExternalFloatingIcon()
@@ -289,9 +278,11 @@ internal class AnnotationOverlayController(
         overlay.visibility = View.VISIBLE
         if (externalHost == null) {
             floatingIcon?.visibility = if (toolbarExpanded) View.GONE else View.VISIBLE
+            stylusView.annotationEnabled = true
+        } else {
+            stylusView.annotationEnabled = annotationVisible
+            stylusView.inkVisible = annotationVisible
         }
-        stylusView.annotationEnabled = annotationVisible
-        stylusView.inkVisible = annotationVisible
         updateStylus()
         overlay.bringToFront()
         notifyExternalInputRegion()
@@ -321,7 +312,6 @@ internal class AnnotationOverlayController(
         floatingIcon?.translationY = 0f
         selectedTool = AnnotationTool.LASER
         annotationVisible = true
-        updateFloatingIcon()
         dropperArmed = false
         stylusIndicator = StylusIndicator.WAITING
         showFadeSlider = false
@@ -630,21 +620,6 @@ internal class AnnotationOverlayController(
         }
     }
 
-    private fun updateFloatingIcon() {
-        floatingIcon?.let {
-            it.setImageResource(
-                if (annotationVisible) {
-                    R.drawable.annotation_pencil
-                } else {
-                    R.drawable.ic_annotation_visibility_off
-                }
-            )
-            it.contentDescription =
-                if (annotationVisible) "Open annotation tools"
-                else "Enable annotation tools"
-        }
-    }
-
     private fun notifyExternalFloatingIcon() {
         val host = externalHost ?: return
         host.setFloatingIconVisible(
@@ -664,13 +639,12 @@ internal class AnnotationOverlayController(
             stylusView.dropperArmed = false
             // The disabled state is represented by the floating eye icon, not
             // by an untouchable full-screen layer. This keeps the icon usable.
-            if (toolbarExpanded) closeToolbar()
+            if (externalHost != null && toolbarExpanded) closeToolbar()
         }
         stylusView.annotationEnabled = isAnnotationAvailable() && visible
         stylusView.inkVisible = visible
         updateEyeButton()
-        updateFloatingIcon()
-        notifyExternalFloatingIcon()
+        if (externalHost != null) notifyExternalFloatingIcon()
         notifyExternalInputRegion()
     }
 
@@ -678,7 +652,7 @@ internal class AnnotationOverlayController(
         val host = externalHost ?: return
         val bar = toolbar
         if (!toolbarExpanded) {
-            host.setInputEnabled(false, Rect())
+            host.setInputEnabled(annotationVisible, Rect())
             return
         }
         if (bar == null) {

@@ -120,7 +120,7 @@ class AnnotationOverlayService : Service() {
         }
 
         override fun setInputEnabled(enabled: Boolean, toolbarBounds: Rect) {
-            setOverlayInputMode(enabled && !toolbarBounds.isEmpty)
+            setOverlayInputMode(enabled || !toolbarBounds.isEmpty)
         }
     }
 
@@ -286,13 +286,12 @@ class AnnotationOverlayService : Service() {
     private fun ensureFloatingIconWindow() {
         if (floatingIconRoot != null) return
 
-        val size = dp(58f)
+        val size = dp(82f)
         val iconRoot = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
         }
         val icon = ImageView(this).apply {
-            scaleType = ImageView.ScaleType.CENTER_INSIDE
-            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
+            scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.MATCH_PARENT,
                 FrameLayout.LayoutParams.MATCH_PARENT
@@ -369,11 +368,24 @@ class AnnotationOverlayService : Service() {
     }
 
     private fun styleFloatingIcon(icon: ImageView, disabled: Boolean) {
-        val accent = if (disabled) Color.rgb(255, 177, 76) else Color.rgb(99, 230, 190)
+        if (!disabled) {
+            // The active global control must be the same transparent pencil
+            // asset used by Video Annotation and Always Show.
+            icon.setPadding(0, 0, 0, 0)
+            icon.background = null
+            icon.scaleType = ImageView.ScaleType.FIT_CENTER
+            return
+        }
+        val accent = Color.rgb(255, 177, 76)
+        icon.scaleType = ImageView.ScaleType.CENTER_INSIDE
+        icon.setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
         icon.background = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
             setColor(Color.argb(242, 22, 26, 38))
-            setStroke(dp(2f), Color.argb(235, Color.red(accent), Color.green(accent), Color.blue(accent)))
+            setStroke(
+                dp(2f),
+                Color.argb(235, Color.red(accent), Color.green(accent), Color.blue(accent))
+            )
         }
     }
 
