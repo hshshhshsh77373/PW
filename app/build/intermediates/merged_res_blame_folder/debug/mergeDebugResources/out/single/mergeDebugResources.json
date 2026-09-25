@@ -1,5 +1,9 @@
 [
     {
+        "merged": "com.pwlive.app-debug-35:/drawable_ic_annotation_colorize.xml.flat",
+        "source": "com.pwlive.app-main-37:/drawable/ic_annotation_colorize.xml"
+    },
+    {
         "merged": "com.pwlive.app-debug-35:/mipmap-xxxhdpi_ic_launcher.png.flat",
         "source": "com.pwlive.app-main-37:/mipmap-xxxhdpi/ic_launcher.png"
     },
@@ -10,6 +14,10 @@
     {
         "merged": "com.pwlive.app-debug-35:/mipmap-xxhdpi_ic_launcher.png.flat",
         "source": "com.pwlive.app-main-37:/mipmap-xxhdpi/ic_launcher.png"
+    },
+    {
+        "merged": "com.pwlive.app-debug-35:/drawable_ic_annotation_content_paste.xml.flat",
+        "source": "com.pwlive.app-main-37:/drawable/ic_annotation_content_paste.xml"
     },
     {
         "merged": "com.pwlive.app-debug-35:/mipmap-xxhdpi_ic_launcher_round.png.flat",
@@ -26,6 +34,10 @@
     {
         "merged": "com.pwlive.app-debug-35:/mipmap-xxxhdpi_ic_launcher_round.png.flat",
         "source": "com.pwlive.app-main-37:/mipmap-xxxhdpi/ic_launcher_round.png"
+    },
+    {
+        "merged": "com.pwlive.app-debug-35:/drawable_ic_annotation_brush.xml.flat",
+        "source": "com.pwlive.app-main-37:/drawable/ic_annotation_brush.xml"
     },
     {
         "merged": "com.pwlive.app-debug-35:/mipmap-mdpi_ic_launcher.png.flat",
@@ -86,6 +98,10 @@
     {
         "merged": "com.pwlive.app-debug-35:/drawable_ic_annotation_tune.xml.flat",
         "source": "com.pwlive.app-main-37:/drawable/ic_annotation_tune.xml"
+    },
+    {
+        "merged": "com.pwlive.app-debug-35:/drawable_ic_annotation_add.xml.flat",
+        "source": "com.pwlive.app-main-37:/drawable/ic_annotation_add.xml"
     },
     {
         "merged": "com.pwlive.app-debug-35:/drawable-nodpi_laser_pointer.png.flat",
