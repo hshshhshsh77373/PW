@@ -1727,6 +1727,20 @@ class MainActivity : AppCompatActivity() {
             logView.text = "No events yet."
             updateFourFingerDebugStatus("Waiting for touch events…", Color.parseColor("#FBBF24"))
         })
+        buttonRow.addView(testButton("Copy log") {
+            if (fourFingerDebugLines.isEmpty()) {
+                Toast.makeText(this@MainActivity, "No touch log to copy yet", Toast.LENGTH_SHORT).show()
+            } else {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(
+                    ClipData.newPlainText(
+                        "Four-finger touch log",
+                        fourFingerDebugLines.joinToString("\n")
+                    )
+                )
+                Toast.makeText(this@MainActivity, "Touch log copied", Toast.LENGTH_SHORT).show()
+            }
+        })
         buttonRow.addView(testButton("Open Settings") {
             addFourFingerDebugLine("MANUAL: Open Settings button pressed")
             openSettingsPanel()
