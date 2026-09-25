@@ -210,6 +210,7 @@ class MainActivity : AppCompatActivity() {
     // Native annotation overlay shared by WebView videos and fullscreen custom views.
     private var annotationOverlayController: AnnotationOverlayController? = null
     private var pendingGlobalAnnotationStart = false
+    private var globalAnnotationEnabled = false
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
     private var refreshChipStates: (() -> Unit)? = null
 
@@ -249,6 +250,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CHAT_TIMESTAMP         = "ai_chat_first_msg_ts"  // 24h auto-clear
         const val PREF_VIDEO_PLAYBACK_RATE    = "video_playback_rate"
         const val PREF_PIP_ENABLED             = "picture_in_picture_enabled"
+        const val PREF_GLOBAL_ANNOTATION       = "global_annotation_enabled"
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
@@ -348,6 +350,7 @@ class MainActivity : AppCompatActivity() {
         activeAiProvider      = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
         videoPlaybackRate     = prefs.getFloat(PREF_VIDEO_PLAYBACK_RATE, 1.0f).coerceIn(0.25f, 5.0f)
         pipFeatureEnabled     = prefs.getBoolean(PREF_PIP_ENABLED, false)
+        globalAnnotationEnabled = prefs.getBoolean(PREF_GLOBAL_ANNOTATION, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -3496,15 +3499,26 @@ class MainActivity : AppCompatActivity() {
                 annotationOverlayController?.setAnnotationAlwaysVisible(isOn)
                 binding.root.post { refreshPanelContent() }
             })
-            container.addView(actionRow(
-                icon = "▣", title = "Global Annotation Overlay",
-                sub = "Show the annotation toolbar over other apps",
+            container.addView(toggleRow(
+                icon = "✎",
+                title = "Global Annotation Overlay",
+                sub = if (globalAnnotationEnabled) {
+                    "Floating annotation icon is available over other apps"
+                } else {
+                    "Show the same floating annotation icon over other apps"
+                },
                 iconColor = Color.parseColor("#63E6BE"),
-                btnLabel = "Open",
-                btnColor = Color.argb(56, 99, 230, 190),
-                btnTextColor = Color.parseColor("#63E6BE")
-            ) {
-                startGlobalAnnotationOverlay()
+                checked = globalAnnotationEnabled
+            ) { isOn ->
+                if (isOn) {
+                    globalAnnotationEnabled = startGlobalAnnotationOverlay()
+                    prefs.edit().putBoolean(PREF_GLOBAL_ANNOTATION, globalAnnotationEnabled).apply()
+                } else {
+                    stopGlobalAnnotationOverlay()
+                    globalAnnotationEnabled = false
+                    prefs.edit().putBoolean(PREF_GLOBAL_ANNOTATION, false).apply()
+                }
+                binding.root.post { refreshPanelContent() }
             })
             container.addView(div())
 
@@ -7072,7 +7086,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
     }
 
-    private fun startGlobalAnnotationOverlay() {
+    private fun startGlobalAnnotationOverlay(): Boolean {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
             !Settings.canDrawOverlays(this)
         ) {
@@ -7088,7 +7102,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 "Allow Display over other apps, then return to PW",
                 Toast.LENGTH_LONG
             ).show()
-            return
+            return false
         }
         pendingGlobalAnnotationStart = false
         ContextCompat.startForegroundService(
@@ -7097,7 +7111,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 action = AnnotationOverlayService.ACTION_START
             }
         )
-        Toast.makeText(this, "Global annotation toolbar opened", Toast.LENGTH_SHORT).show()
+        Toast.makeText(this, "Global annotation enabled", Toast.LENGTH_SHORT).show()
+        return true
+    }
+
+    private fun stopGlobalAnnotationOverlay() {
+        pendingGlobalAnnotationStart = false
+        stopService(Intent(this, AnnotationOverlayService::class.java))
+        Toast.makeText(this, "Global annotation disabled", Toast.LENGTH_SHORT).show()
     }
 
     override fun onSaveInstanceState(outState: Bundle) {
@@ -7113,7 +7134,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         if (pendingGlobalAnnotationStart &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
         ) {
-            startGlobalAnnotationOverlay()
+            globalAnnotationEnabled = startGlobalAnnotationOverlay()
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit().putBoolean(PREF_GLOBAL_ANNOTATION, globalAnnotationEnabled).apply()
+            binding.root.post { refreshPanelContent() }
         }
     }
 

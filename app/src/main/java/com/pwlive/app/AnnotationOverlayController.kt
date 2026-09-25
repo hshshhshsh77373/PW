@@ -196,13 +196,12 @@ internal class AnnotationOverlayController(
         root.removeView(overlay)
     }
 
-    fun showGlobalToolbar() {
+    fun showGlobalOverlay() {
         if (externalHost == null) return
         context.runOnUiThreadCompat {
             annotationFeatureEnabled = true
             annotationAlwaysVisible = true
             updateOverlayAvailability()
-            openToolbar()
         }
     }
 

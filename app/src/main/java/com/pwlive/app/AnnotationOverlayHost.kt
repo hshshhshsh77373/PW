@@ -11,6 +11,10 @@ internal interface AnnotationOverlayHost {
     fun syncPlaybackState(onStateChanged: (Boolean) -> Unit)
     fun sampleColor(x: Float, y: Float, onSampled: (Int) -> Unit)
     fun captureScreenshot()
+    /**
+     * Collapse the global toolbar back to its floating icon. The host remains
+     * active so the icon follows the same open/close flow as the in-app mode.
+     */
     fun closeOverlay()
 
     /**

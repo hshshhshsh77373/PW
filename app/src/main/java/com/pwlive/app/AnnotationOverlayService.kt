@@ -97,7 +97,9 @@ class AnnotationOverlayService : Service() {
         }
 
         override fun closeOverlay() {
-            stopSelf()
+            // AnnotationOverlayController has already collapsed the toolbar and
+            // restored the floating icon. Keep the global host alive so X has
+            // the same meaning as it does in the in-app annotation flow.
         }
 
         override fun setInputEnabled(enabled: Boolean, toolbarBounds: Rect) {
@@ -197,7 +199,7 @@ class AnnotationOverlayService : Service() {
             null,
             annotationHost
         )
-        controller?.showGlobalToolbar()
+        controller?.showGlobalOverlay()
     }
 
     private fun baseWindowFlags(): Int =
