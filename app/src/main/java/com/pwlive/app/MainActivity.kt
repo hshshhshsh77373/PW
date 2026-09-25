@@ -69,6 +69,14 @@ class MainActivity : AppCompatActivity() {
     private var capturedFourFingerTap = false
     private var fourFingerTapStartMs = 0L
 
+    // ── Four-finger diagnostic tool (temporary, intentionally isolated) ───────
+    // Set to false to remove the debug button and diagnostic overlay later.
+    private var fourFingerDebugOverlay: FrameLayout? = null
+    private var fourFingerDebugLogView: TextView? = null
+    private var fourFingerDebugStatusView: TextView? = null
+    private var fourFingerDebugEnabled = false
+    private val fourFingerDebugLines = mutableListOf<String>()
+
     // ── Floating panel ────────────────────────────────────────────────────────
     private var floatingPanel: FrameLayout? = null          // outer container in root
     private var panelCard: LinearLayout? = null             // the actual card
@@ -156,8 +164,8 @@ class MainActivity : AppCompatActivity() {
     private var videoPlayerLocked    = false
     private var dtSeekEnabled        = false
     private var videoPlaybackRate    = 1.0f
-    // One-shot gate used to fire a video-detection JS call before the panel opens.
-    private var videoDetectDone      = false
+    // Prevent duplicate video-detection calls while the panel is being opened.
+    private var videoDetectInFlight  = false
     // Native annotation overlay shared by WebView videos and fullscreen custom views.
     private var annotationOverlayController: AnnotationOverlayController? = null
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
@@ -227,7 +235,8 @@ class MainActivity : AppCompatActivity() {
         private const val PERMISSION_REQUEST_CODE = 100
         private const val WEB_PERMISSION_REQUEST_CODE = 101
         private const val GEOLOCATION_PERMISSION_REQUEST_CODE = 102
-        private const val FOUR_FINGER_MAX_DOWN_SPREAD_MS = 1000L
+        private const val FOUR_FINGER_MAX_DOWN_SPREAD_MS = 1500L
+        private const val ENABLE_FOUR_FINGER_TEST_TOOLS = true
     }
 
     // ── File chooser launcher ─────────────────────────────────────────────────
@@ -1380,6 +1389,8 @@ class MainActivity : AppCompatActivity() {
     // ── Volume key handling ───────────────────────────────────────────────────
 
     override fun dispatchTouchEvent(event: MotionEvent): Boolean {
+        recordFourFingerEvent(event)
+
         if (capturedFourFingerTap) {
             if (event.actionMasked == MotionEvent.ACTION_CANCEL ||
                 event.actionMasked == MotionEvent.ACTION_UP
@@ -1394,38 +1405,35 @@ class MainActivity : AppCompatActivity() {
         when (event.actionMasked) {
             MotionEvent.ACTION_DOWN -> {
                 resetFourFingerTap()
-                if (canStartFourFingerTap() &&
-                    event.pointerCount == 1 &&
-                    event.getToolType(0) == MotionEvent.TOOL_TYPE_FINGER
-                ) {
+                if (::binding.isInitialized) {
                     trackingFourFingerTap = true
                     fourFingerTapStartMs = event.eventTime
+                    addFourFingerDebugLine(
+                        "START: Activity received ACTION_DOWN with ${event.pointerCount} pointer(s)"
+                    )
+                    if (event.pointerCount >= 4) {
+                        triggerFourFingerTap(event)
+                    }
                 }
             }
 
-            MotionEvent.ACTION_POINTER_DOWN -> {
+            MotionEvent.ACTION_POINTER_DOWN, MotionEvent.ACTION_MOVE -> {
                 if (trackingFourFingerTap) {
-                    val withinDownWindow =
-                        event.eventTime - fourFingerTapStartMs <= FOUR_FINGER_MAX_DOWN_SPREAD_MS
-                    if (!withinDownWindow ||
-                        event.pointerCount > 4 ||
-                        !areAllPointersFingers(event)
-                    ) {
-                        resetFourFingerTap()
-                    } else if (event.pointerCount == 4) {
-                        capturedFourFingerTap = true
-
-                        // Cancel any one-, two-, or three-finger gesture
-                        // already delivered to the WebView.
-                        val cancelEvent = MotionEvent.obtain(event)
-                        cancelEvent.action = MotionEvent.ACTION_CANCEL
-                        try {
-                            super.dispatchTouchEvent(cancelEvent)
-                        } finally {
-                            cancelEvent.recycle()
-                        }
-                        if (!isFinishing && !isDestroyed) openSettingsPanel()
-                        return true
+                    val elapsedMs = event.eventTime - fourFingerTapStartMs
+                    when {
+                        event.pointerCount > 4 ->
+                            rejectFourFingerTap(event, "Rejected: more than 4 pointers")
+                        elapsedMs > FOUR_FINGER_MAX_DOWN_SPREAD_MS ->
+                            rejectFourFingerTap(
+                                event,
+                                "Rejected: 4th pointer arrived after ${elapsedMs} ms"
+                            )
+                        event.pointerCount >= 4 ->
+                            triggerFourFingerTap(event)
+                        event.actionMasked == MotionEvent.ACTION_POINTER_DOWN ->
+                            addFourFingerDebugLine(
+                                "POINTER_DOWN: ${event.pointerCount}/4 after ${elapsedMs} ms"
+                            )
                     }
                 }
             }
@@ -1433,35 +1441,308 @@ class MainActivity : AppCompatActivity() {
             MotionEvent.ACTION_POINTER_UP -> {
                 // Before all four fingers are down, lifting any finger ends
                 // the candidate gesture.
-                if (trackingFourFingerTap) resetFourFingerTap()
+                if (trackingFourFingerTap) {
+                    rejectFourFingerTap(event, "Rejected: a pointer lifted before 4 arrived")
+                }
             }
 
             MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
-                if (trackingFourFingerTap) resetFourFingerTap()
+                if (trackingFourFingerTap) {
+                    addFourFingerDebugLine(
+                        "END: ${touchActionName(event)} with only ${event.pointerCount} pointer(s)"
+                    )
+                    resetFourFingerTap()
+                }
             }
         }
 
+        if (capturedFourFingerTap) return true
         return super.dispatchTouchEvent(event)
     }
 
-    private fun canStartFourFingerTap(): Boolean {
-        if (!::binding.isInitialized) return false
-        // Avoid refreshing/rebuilding a settings panel the user is already
-        // touching. A minimized panel can still be restored with the gesture.
-        return !(floatingPanel?.isShown == true && panelCard?.visibility == View.VISIBLE)
+    private fun triggerFourFingerTap(event: MotionEvent) {
+        if (capturedFourFingerTap) return
+
+        capturedFourFingerTap = true
+        trackingFourFingerTap = false
+        addFourFingerDebugLine(
+            "SUCCESS: detected ${event.pointerCount} pointers after " +
+                "${event.eventTime - fourFingerTapStartMs} ms; opening App Settings"
+        )
+        updateFourFingerDebugStatus("Detected 4 pointers — opening App Settings", Color.parseColor("#4ADE80"))
+
+        // Cancel the one-, two-, or three-finger stream already delivered to
+        // the WebView before the settings overlay is added.
+        val cancelEvent = MotionEvent.obtain(event)
+        cancelEvent.action = MotionEvent.ACTION_CANCEL
+        try {
+            super.dispatchTouchEvent(cancelEvent)
+        } finally {
+            cancelEvent.recycle()
+        }
+
+        if (!isFinishing && !isDestroyed) {
+            openSettingsPanel()
+        } else {
+            addFourFingerDebugLine("FAILED: Activity is finishing or destroyed")
+        }
     }
 
-    private fun areAllPointersFingers(event: MotionEvent): Boolean {
-        for (index in 0 until event.pointerCount) {
-            if (event.getToolType(index) != MotionEvent.TOOL_TYPE_FINGER) return false
+    private fun rejectFourFingerTap(event: MotionEvent, reason: String) {
+        addFourFingerDebugLine(
+            "$reason (${touchActionName(event)}, ${event.pointerCount} pointer(s))"
+        )
+        updateFourFingerDebugStatus(reason, Color.parseColor("#FBBF24"))
+        resetFourFingerTap()
+    }
+
+    private fun touchActionName(event: MotionEvent): String =
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN -> "DOWN"
+            MotionEvent.ACTION_POINTER_DOWN -> "POINTER_DOWN"
+            MotionEvent.ACTION_MOVE -> "MOVE"
+            MotionEvent.ACTION_POINTER_UP -> "POINTER_UP"
+            MotionEvent.ACTION_UP -> "UP"
+            MotionEvent.ACTION_CANCEL -> "CANCEL"
+            else -> "ACTION_${event.actionMasked}"
         }
-        return true
+
+    private fun pointerToolSummary(event: MotionEvent): String {
+        val tools = StringBuilder()
+        for (index in 0 until event.pointerCount) {
+            if (index > 0) tools.append(',')
+            tools.append(
+                when (event.getToolType(index)) {
+                    MotionEvent.TOOL_TYPE_FINGER -> "F"
+                    MotionEvent.TOOL_TYPE_STYLUS -> "S"
+                    MotionEvent.TOOL_TYPE_MOUSE -> "M"
+                    MotionEvent.TOOL_TYPE_ERASER -> "E"
+                    else -> "?"
+                }
+            )
+        }
+        return tools.toString()
+    }
+
+    private fun recordFourFingerEvent(event: MotionEvent) {
+        if (!fourFingerDebugEnabled) return
+        when (event.actionMasked) {
+            MotionEvent.ACTION_DOWN,
+            MotionEvent.ACTION_POINTER_DOWN,
+            MotionEvent.ACTION_POINTER_UP,
+            MotionEvent.ACTION_UP,
+            MotionEvent.ACTION_CANCEL -> {
+                addFourFingerDebugLine(
+                    "${touchActionName(event)}: pointers=${event.pointerCount}, " +
+                        "tools=[${pointerToolSummary(event)}], " +
+                        "index=${event.actionIndex}"
+                )
+            }
+        }
+    }
+
+    private fun addFourFingerDebugLine(message: String) {
+        if (!fourFingerDebugEnabled) return
+        fourFingerDebugLines += message
+        if (fourFingerDebugLines.size > 120) {
+            fourFingerDebugLines.removeAt(0)
+        }
+        fourFingerDebugLogView?.text = fourFingerDebugLines.joinToString("\n")
+        fourFingerDebugLogView?.post {
+            (fourFingerDebugLogView?.parent as? ScrollView)?.fullScroll(View.FOCUS_DOWN)
+        }
+    }
+
+    private fun updateFourFingerDebugStatus(text: String, color: Int) {
+        fourFingerDebugStatusView?.text = text
+        fourFingerDebugStatusView?.setTextColor(color)
     }
 
     private fun resetFourFingerTap() {
         trackingFourFingerTap = false
         capturedFourFingerTap = false
         fourFingerTapStartMs = 0L
+    }
+
+    /**
+     * Temporary non-modal diagnostic panel for the four-finger gesture.
+     *
+     * It is deliberately a small child of the activity root instead of a
+     * full-screen AlertDialog. Touches outside the panel continue to reach the
+     * WebView, so the gesture can be tested while the event stream is visible.
+     * Remove this method and the related fields/button when the gesture is
+     * stable.
+     */
+    @SuppressLint("SetTextI18n")
+    private fun showFourFingerDebugDialog() {
+        if (!ENABLE_FOUR_FINGER_TEST_TOOLS || !::binding.isInitialized) return
+
+        fourFingerDebugEnabled = true
+        fourFingerDebugOverlay?.let {
+            it.visibility = View.VISIBLE
+            it.bringToFront()
+            return
+        }
+
+        val rootView = binding.root as? FrameLayout ?: return
+        val dm = resources.displayMetrics
+        val density = dm.density
+        fun dp(value: Int) = (value * density + 0.5f).toInt()
+
+        val card = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(14), dp(12), dp(14), dp(10))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#17152F"))
+                cornerRadius = dp(16).toFloat()
+                setStroke(dp(1), Color.parseColor("#5E55B8"))
+            }
+            elevation = dp(12).toFloat()
+        }
+
+        val overlay = FrameLayout(this).apply {
+            setPadding(0, 0, 0, 0)
+            clipChildren = false
+            clipToPadding = false
+        }
+        overlay.addView(card, FrameLayout.LayoutParams(
+            FrameLayout.LayoutParams.MATCH_PARENT,
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        ))
+
+        val titleRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        titleRow.addView(TextView(this).apply {
+            text = "4F"
+            textSize = 16f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#A89CF8"))
+            gravity = Gravity.CENTER
+            layoutParams = LinearLayout.LayoutParams(dp(38), dp(32))
+        })
+        titleRow.addView(TextView(this).apply {
+            text = "Four-Finger Touch Test"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#EDE9FF"))
+            layoutParams = LinearLayout.LayoutParams(0, dp(32), 1f).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                leftMargin = dp(8)
+            }
+        })
+        val closeButton = TextView(this).apply {
+            text = "✕"
+            textSize = 17f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#FF8B8B"))
+            layoutParams = LinearLayout.LayoutParams(dp(34), dp(32))
+            setOnClickListener {
+                fourFingerDebugEnabled = false
+                fourFingerDebugOverlay?.let { rootView.removeView(it) }
+                fourFingerDebugOverlay = null
+                fourFingerDebugLogView = null
+                fourFingerDebugStatusView = null
+            }
+        }
+        titleRow.addView(closeButton)
+        card.addView(titleRow)
+
+        card.addView(TextView(this).apply {
+            text = "Leave this panel open, then place four fingers in the WebView area. " +
+                "The App Settings panel should open as soon as pointer 4 arrives."
+            textSize = 11f
+            setTextColor(Color.parseColor("#B5AFD8"))
+            setLineSpacing(dp(2).toFloat(), 1f)
+            setPadding(dp(4), dp(6), dp(4), dp(8))
+        })
+
+        val status = TextView(this).apply {
+            text = "Waiting for touch events…"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#FBBF24"))
+            setPadding(dp(8), dp(7), dp(8), dp(7))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#2B2648"))
+                cornerRadius = dp(8).toFloat()
+            }
+        }
+        fourFingerDebugStatusView = status
+        card.addView(status)
+
+        val logView = TextView(this).apply {
+            text = if (fourFingerDebugLines.isEmpty()) {
+                "No events yet."
+            } else {
+                fourFingerDebugLines.joinToString("\n")
+            }
+            textSize = 10f
+            typeface = Typeface.MONOSPACE
+            setTextColor(Color.parseColor("#D9D5F4"))
+            setPadding(dp(8), dp(8), dp(8), dp(8))
+            setTextIsSelectable(true)
+        }
+        fourFingerDebugLogView = logView
+        val logScroll = ScrollView(this).apply {
+            isVerticalScrollBarEnabled = true
+            setBackgroundColor(Color.parseColor("#0E0C20"))
+            addView(logView, ScrollView.LayoutParams(
+                ScrollView.LayoutParams.MATCH_PARENT,
+                ScrollView.LayoutParams.WRAP_CONTENT
+            ))
+        }
+        card.addView(logScroll, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            dp(210)
+        ).apply { topMargin = dp(8) })
+
+        val buttonRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            setPadding(0, dp(8), 0, 0)
+        }
+        fun testButton(label: String, action: () -> Unit): TextView =
+            TextView(this).apply {
+                text = label
+                textSize = 11f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(Color.parseColor("#C8C0FF"))
+                setPadding(dp(10), dp(8), dp(10), dp(8))
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#342E68"))
+                    cornerRadius = dp(8).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = dp(6) }
+                setOnClickListener { action() }
+            }
+
+        buttonRow.addView(testButton("Clear log") {
+            fourFingerDebugLines.clear()
+            logView.text = "No events yet."
+            updateFourFingerDebugStatus("Waiting for touch events…", Color.parseColor("#FBBF24"))
+        })
+        buttonRow.addView(testButton("Open Settings") {
+            addFourFingerDebugLine("MANUAL: Open Settings button pressed")
+            openSettingsPanel()
+        })
+        card.addView(buttonRow)
+
+        fourFingerDebugOverlay = overlay
+        rootView.addView(overlay, FrameLayout.LayoutParams(
+            dp(344),
+            FrameLayout.LayoutParams.WRAP_CONTENT
+        ).apply {
+            gravity = Gravity.TOP or Gravity.END
+            topMargin = dp(16)
+            rightMargin = dp(12)
+        })
+        overlay.bringToFront()
     }
 
     override fun onKeyDown(keyCode: Int, event: KeyEvent): Boolean {
@@ -1505,11 +1786,12 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun openSettingsPanel() {
-        // ── Auto-detect video, switch chip, then open ──────────────────────────
-        // On the first call we fire a JS query and return; the callback re-invokes
-        // this function with videoDetectDone=true so the panel actually opens.
-        if (!videoDetectDone) {
-            videoDetectDone = true
+        // ── Auto-detect video without blocking panel creation ──────────────────
+        // The native panel must open even if the WebView is busy or its
+        // evaluateJavascript callback is delayed. The callback only updates the
+        // selected chip after the panel is already visible.
+        if (!videoDetectInFlight) {
+            videoDetectInFlight = true
             binding.webView.evaluateJavascript("!!document.querySelector('video')") { res ->
                 runOnUiThread {
                     if (res?.trim() == "true" && activeFilterChip != "videoplayer") {
@@ -1517,12 +1799,11 @@ class MainActivity : AppCompatActivity() {
                         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                             .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
                     }
-                    openSettingsPanel()   // second call — videoDetectDone is true
+                    refreshChipStates?.invoke()
+                    videoDetectInFlight = false
                 }
             }
-            return
         }
-        videoDetectDone = false   // reset for the next Vol-combo press
 
         val rootView = binding.root as FrameLayout
         val dm = resources.displayMetrics
@@ -1622,7 +1903,7 @@ class MainActivity : AppCompatActivity() {
                 setTextColor(C_TEXT)
             })
             addView(TextView(this@MainActivity).apply {
-                text = "Vol ↑ + Vol ↓  to open"
+                text = "4 fingers or Vol ↑ + Vol ↓"
                 textSize = 10f
                 setTextColor(C_SUB)
                 setPadding(0, 1.dp(), 0, 0)
@@ -1827,6 +2108,15 @@ class MainActivity : AppCompatActivity() {
             setOnClickListener { openConsoleMode() }
         }
 
+        // Temporary four-finger diagnostic entry point. The actual test panel
+        // is non-modal so the WebView can still receive the four touch points.
+        val fourFingerDebugBtn = headerBtn("4F", C_WARN) {
+            showFourFingerDebugDialog()
+        }.apply {
+            contentDescription = "Open four-finger touch test"
+            textSize = 11f
+        }
+
         // ── AI provider switcher button (shown only when AI tab is active) ──────
         val aiSwitchBtn = TextView(this).apply {
             textSize = 13f
@@ -1846,6 +2136,7 @@ class MainActivity : AppCompatActivity() {
 
         header.addView(aiSwitchBtn)
         header.addView(consoleHeaderBtn)
+        if (ENABLE_FOUR_FINGER_TEST_TOOLS) header.addView(fourFingerDebugBtn)
         header.addView(pencilBtn)
         header.addView(refreshBtn)
         header.addView(goHomeHeaderBtn)
