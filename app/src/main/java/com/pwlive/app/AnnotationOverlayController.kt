@@ -104,6 +104,7 @@ internal class AnnotationOverlayController(
         "highlighter",
         DrawingSettings(color = 0xFFFFD54F.toInt(), width = 14f, opacity = 0.42f)
     )
+    private var eraserSettings = loadEraserSettings()
     private var fastLaserColors = loadFastColors()
     private var dropperArmed = false
     private var dropperSampleRequestId = 0L
@@ -324,9 +325,10 @@ internal class AnnotationOverlayController(
             updateToolbarSelection()
         })
         row.addView(toolButton(R.drawable.ic_annotation_eraser, "Eraser") {
+            val wasSelected = selectedTool == AnnotationTool.ERASER
             selectedTool = AnnotationTool.ERASER
-            closeSettingsPanel()
             updateStylus()
+            toggleToolSettings(AnnotationTool.ERASER, wasSelected)
             updateToolbarSelection()
         })
         row.addView(divider())
@@ -531,7 +533,7 @@ internal class AnnotationOverlayController(
         val panel = when (tool) {
             AnnotationTool.LASER -> buildLaserPanel()
             AnnotationTool.PEN, AnnotationTool.HIGHLIGHTER -> buildDrawingPanel(tool)
-            AnnotationTool.ERASER -> return
+            AnnotationTool.ERASER -> buildEraserPanel()
         }
         val scrollablePanel = ScrollView(context).apply {
             isVerticalScrollBarEnabled = false
@@ -572,6 +574,7 @@ internal class AnnotationOverlayController(
             selectedTool == AnnotationTool.LASER && settingsPanel != null -> AnnotationTool.LASER
             selectedTool == AnnotationTool.PEN && settingsPanel != null -> AnnotationTool.PEN
             selectedTool == AnnotationTool.HIGHLIGHTER && settingsPanel != null -> AnnotationTool.HIGHLIGHTER
+            selectedTool == AnnotationTool.ERASER && settingsPanel != null -> AnnotationTool.ERASER
             else -> null
         }
         current?.let { showSettingsPanel(it) }
@@ -1077,7 +1080,65 @@ internal class AnnotationOverlayController(
             updateDrawing(tool, currentDrawing(tool).copy(opacity = it))
             headerValue.text = drawingHeaderValue(currentDrawing(tool))
         })
+        val straightRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(8f), 0, 0)
+        }
+        straightRow.addView(TextView(context).apply {
+            text = "Straight line"
+            textSize = 11f
+            setTextColor(Color.WHITE.withAlpha(0.72f))
+            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+        })
+        straightRow.addView(togglePill("Straight", settings.straightLine) {
+            updateDrawing(tool, currentDrawing(tool).copy(straightLine = !currentDrawing(tool).straightLine))
+            refreshSettingsPanel()
+        })
+        panel.addView(straightRow)
         panel.addView(description("Choose a color, then tune the stroke feel for the active tool."))
+        return panel
+    }
+
+    private fun buildEraserPanel(): View {
+        val panel = panelBase()
+        val sizeValue = addHeader(
+            panel,
+            R.drawable.ic_annotation_eraser,
+            "Eraser",
+            "${eraserSettings.size.roundToInt()} px"
+        )
+        panel.addView(label("Erase mode"))
+        val modeRow = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(0, dp(4f), 0, 0)
+        }
+        modeRow.addView(togglePill("Stroke", eraserSettings.mode == EraserMode.STROKE) {
+            updateEraser(eraserSettings.copy(mode = EraserMode.STROKE))
+            refreshSettingsPanel()
+        })
+        modeRow.addView(togglePill("Partial", eraserSettings.mode == EraserMode.PARTIAL) {
+            updateEraser(eraserSettings.copy(mode = EraserMode.PARTIAL))
+            refreshSettingsPanel()
+        })
+        panel.addView(modeRow)
+        panel.addView(label("Eraser size"))
+        panel.addView(slider(6f, 80f, eraserSettings.size, Color.rgb(255, 200, 87)) {
+            eraserSettings = eraserSettings.copy(size = it)
+            saveEraserSettings()
+            updateStylus()
+            sizeValue.text = "${eraserSettings.size.roundToInt()} px"
+        })
+        panel.addView(
+            description(
+                if (eraserSettings.mode == EraserMode.STROKE) {
+                    "Stroke removes a complete annotation when the eraser touches it."
+                } else {
+                    "Partial removes only the portions of annotation beneath the eraser."
+                }
+            )
+        )
         return panel
     }
 
@@ -1270,6 +1331,12 @@ internal class AnnotationOverlayController(
         updateStylus()
     }
 
+    private fun updateEraser(settings: EraserSettings) {
+        eraserSettings = settings
+        saveEraserSettings()
+        updateStylus()
+    }
+
     private fun applyToolColor(tool: AnnotationTool, color: Int) {
         when (tool) {
             AnnotationTool.LASER -> {
@@ -1290,6 +1357,7 @@ internal class AnnotationOverlayController(
         stylusView.laserSettings = laserSettings
         stylusView.penSettings = penSettings
         stylusView.highlighterSettings = highlighterSettings
+        stylusView.eraserSettings = eraserSettings
         stylusView.dropperArmed = dropperArmed
     }
 
@@ -1537,7 +1605,8 @@ internal class AnnotationOverlayController(
         DrawingSettings(
             color = intPref("${prefix}_color", defaults.color),
             width = floatPref("${prefix}_width", defaults.width).coerceIn(2f, 42f),
-            opacity = floatPref("${prefix}_opacity", defaults.opacity).coerceIn(0.1f, 1f)
+            opacity = floatPref("${prefix}_opacity", defaults.opacity).coerceIn(0.1f, 1f),
+            straightLine = booleanPref("${prefix}_straight_line", defaults.straightLine)
         )
 
     private fun saveDrawingSettings(prefix: String, settings: DrawingSettings) {
@@ -1545,6 +1614,26 @@ internal class AnnotationOverlayController(
             .putInt("${prefix}_color", settings.color)
             .putFloat("${prefix}_width", settings.width)
             .putFloat("${prefix}_opacity", settings.opacity)
+            .putBoolean("${prefix}_straight_line", settings.straightLine)
+            .apply()
+    }
+
+    private fun loadEraserSettings(): EraserSettings {
+        val defaults = EraserSettings()
+        return EraserSettings(
+            mode = if (stringPref("eraser_mode", defaults.mode.name) == EraserMode.PARTIAL.name) {
+                EraserMode.PARTIAL
+            } else {
+                EraserMode.STROKE
+            },
+            size = floatPref("eraser_size", defaults.size).coerceIn(6f, 80f)
+        )
+    }
+
+    private fun saveEraserSettings() {
+        prefs.edit()
+            .putString("eraser_mode", eraserSettings.mode.name)
+            .putFloat("eraser_size", eraserSettings.size)
             .apply()
     }
 

@@ -10,6 +10,7 @@ import android.view.MotionEvent
 import android.view.View
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.sqrt
 
 /**
  * Native ink layer copied from the reference player behavior.
@@ -52,6 +53,11 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             field = value
             invalidate()
         }
+    var eraserSettings: EraserSettings = EraserSettings()
+        set(value) {
+            field = value
+            invalidate()
+        }
     var dropperArmed: Boolean = false
     var onStylusIndicatorChanged: ((StylusIndicator) -> Unit)? = null
     var onDropperSampleRequested: ((Float, Float) -> Unit)? = null
@@ -64,11 +70,12 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     )
 
     private data class NativeStroke(
-        val points: MutableList<InkPoint>,
+        val paths: MutableList<MutableList<InkPoint>>,
         val color: Int,
         val width: Float,
         val alpha: Int,
         val tool: AnnotationTool,
+        val straightLine: Boolean,
         val createdAt: Long,
         val temporary: Boolean,
         val fadeDelayMs: Long
@@ -78,6 +85,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private val redoStrokes = mutableListOf<NativeStroke>()
     private val activeStroke = mutableListOf<InkPoint>()
     private var laserDot: PointF? = null
+    private var previousEraserPoint: InkPoint? = null
     private var dropperSamplingThisStroke = false
     private var stylusContact = false
     private var lastStylusIndicatorEventAt = 0L
@@ -224,7 +232,10 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             return
         }
         when {
-            selectedTool == AnnotationTool.ERASER -> eraseAt(point)
+            selectedTool == AnnotationTool.ERASER -> {
+                previousEraserPoint = point
+                eraseAt(point)
+            }
             selectedTool == AnnotationTool.LASER && !laserSettings.tail ->
                 laserDot = PointF(point.x, point.y)
             else -> activeStroke += point
@@ -239,7 +250,10 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             return
         }
         when {
-            selectedTool == AnnotationTool.ERASER -> eraseAt(point)
+            selectedTool == AnnotationTool.ERASER -> {
+                eraseBetween(previousEraserPoint, point)
+                previousEraserPoint = point
+            }
             selectedTool == AnnotationTool.LASER && !laserSettings.tail ->
                 laserDot = PointF(point.x, point.y)
             else -> {
@@ -253,6 +267,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             dropperSamplingThisStroke = false
             activeStroke.clear()
             laserDot = null
+            previousEraserPoint = null
             return
         }
         if (selectedTool != AnnotationTool.ERASER && activeStroke.isNotEmpty()) {
@@ -269,29 +284,200 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             } else {
                 (drawingSettings.opacity * 255f).toInt().coerceIn(0, 255)
             }
+            val straightLine = !isLaser && drawingSettings.straightLine
+            val savedPoints = if (straightLine && activeStroke.size > 1) {
+                mutableListOf(activeStroke.first(), activeStroke.last())
+            } else {
+                activeStroke.toMutableList()
+            }
             strokes += NativeStroke(
-                activeStroke.toMutableList(),
-                color,
-                width,
-                alpha,
-                selectedTool,
-                System.currentTimeMillis(),
-                isLaser,
-                laserSettings.fadeDelayMs
+                paths = mutableListOf(savedPoints),
+                color = color,
+                width = width,
+                alpha = alpha,
+                tool = selectedTool,
+                straightLine = straightLine,
+                createdAt = System.currentTimeMillis(),
+                temporary = isLaser,
+                fadeDelayMs = laserSettings.fadeDelayMs
             )
             redoStrokes.clear()
         }
         activeStroke.clear()
         laserDot = null
+        previousEraserPoint = null
     }
 
     private fun eraseAt(point: InkPoint) {
-        val radius = laserSettings.size * 2.4f
+        val eraserRadius = eraserSettings.size.coerceAtLeast(1f) / 2f
         strokes.removeAll { stroke ->
-            stroke.points.any {
-                hypot((it.x - point.x).toDouble(), (it.y - point.y).toDouble()) <= radius
+            if (eraserSettings.mode == EraserMode.STROKE) {
+                stroke.paths.any { path ->
+                    pathTouchesPoint(path, point, eraserRadius + visibleStrokeHalfWidth(stroke))
+                }
+            } else {
+                val radius = eraserRadius + visibleStrokeHalfWidth(stroke)
+                val remainingPaths = stroke.paths.flatMap { path ->
+                    eraseCircleFromPath(path, point, radius)
+                }
+                stroke.paths.clear()
+                stroke.paths.addAll(remainingPaths)
+                stroke.paths.isEmpty()
             }
         }
+    }
+
+    private fun eraseBetween(start: InkPoint?, end: InkPoint) {
+        if (start == null) {
+            eraseAt(end)
+            return
+        }
+        val dx = end.x - start.x
+        val dy = end.y - start.y
+        val distance = hypot(dx.toDouble(), dy.toDouble()).toFloat()
+        val spacing = (eraserSettings.size * 0.3f).coerceAtLeast(1f)
+        val steps = (distance / spacing).toInt().coerceAtLeast(1)
+        for (step in 1..steps) {
+            val fraction = step.toFloat() / steps
+            eraseAt(
+                InkPoint(
+                    start.x + dx * fraction,
+                    start.y + dy * fraction,
+                    end.pressure,
+                    end.eventTimeMs
+                )
+            )
+        }
+    }
+
+    private fun pathTouchesPoint(path: List<InkPoint>, point: InkPoint, radius: Float): Boolean {
+        if (path.isEmpty()) return false
+        val radiusSquared = radius * radius
+        if (path.size == 1) return distanceSquared(path.first(), point) <= radiusSquared
+        return path.zipWithNext().any { (start, end) ->
+            distanceToSegmentSquared(point.x, point.y, start, end) <= radiusSquared
+        }
+    }
+
+    private fun eraseCircleFromPath(
+        path: List<InkPoint>,
+        center: InkPoint,
+        radius: Float
+    ): List<MutableList<InkPoint>> {
+        if (path.isEmpty()) return emptyList()
+        val radiusSquared = radius * radius
+        if (path.size == 1) {
+            return if (distanceSquared(path.first(), center) <= radiusSquared) {
+                emptyList()
+            } else {
+                listOf(path.toMutableList())
+            }
+        }
+
+        val result = mutableListOf<MutableList<InkPoint>>()
+        var fragment = mutableListOf<InkPoint>()
+
+        fun flushFragment() {
+            if (fragment.isNotEmpty()) result += fragment
+            fragment = mutableListOf()
+        }
+
+        fun pointAt(start: InkPoint, end: InkPoint, fraction: Float): InkPoint =
+            InkPoint(
+                start.x + (end.x - start.x) * fraction,
+                start.y + (end.y - start.y) * fraction,
+                start.pressure + (end.pressure - start.pressure) * fraction,
+                (start.eventTimeMs + (end.eventTimeMs - start.eventTimeMs) * fraction).toLong()
+            )
+
+        for ((start, end) in path.zipWithNext()) {
+            val dx = end.x - start.x
+            val dy = end.y - start.y
+            val lengthSquared = dx * dx + dy * dy
+            if (lengthSquared <= 0.0001f) {
+                if (distanceSquared(start, center) <= radiusSquared) {
+                    flushFragment()
+                } else {
+                    if (fragment.isEmpty()) fragment += start
+                    fragment += end
+                }
+                continue
+            }
+
+            val offsetX = start.x - center.x
+            val offsetY = start.y - center.y
+            val projection = 2f * (offsetX * dx + offsetY * dy)
+            val constant = offsetX * offsetX + offsetY * offsetY - radiusSquared
+            val discriminant = projection * projection - 4f * lengthSquared * constant
+            val breakpoints = mutableListOf(0f, 1f)
+            if (discriminant >= 0f) {
+                val root = sqrt(discriminant)
+                val firstRoot = (-projection - root) / (2f * lengthSquared)
+                val secondRoot = (-projection + root) / (2f * lengthSquared)
+                if (firstRoot > 0f && firstRoot < 1f) breakpoints += firstRoot
+                if (secondRoot > 0f && secondRoot < 1f) breakpoints += secondRoot
+            }
+            val sortedBreakpoints = breakpoints.distinct().sorted()
+            for (index in 0 until sortedBreakpoints.lastIndex) {
+                val from = sortedBreakpoints[index]
+                val to = sortedBreakpoints[index + 1]
+                val middle = pointAt(start, end, (from + to) * 0.5f)
+                val outsideCircle = distanceSquared(middle, center) > radiusSquared
+                if (!outsideCircle) {
+                    flushFragment()
+                    continue
+                }
+                if (from > 0.0001f) flushFragment()
+                val fragmentStart = pointAt(start, end, from)
+                val fragmentEnd = pointAt(start, end, to)
+                if (fragment.isEmpty()) {
+                    fragment += fragmentStart
+                } else if (distanceSquared(fragment.last(), fragmentStart) > 0.01f) {
+                    flushFragment()
+                    fragment += fragmentStart
+                }
+                fragment += fragmentEnd
+                if (to < 0.9999f) flushFragment()
+            }
+        }
+        flushFragment()
+        return result
+    }
+
+    private fun visibleStrokeHalfWidth(stroke: NativeStroke): Float =
+        when (stroke.tool) {
+            AnnotationTool.HIGHLIGHTER -> stroke.width * 1.3f
+            AnnotationTool.LASER -> stroke.width * 2.4f
+            else -> stroke.width / 2f
+        }
+
+    private fun distanceSquared(first: InkPoint, second: InkPoint): Float {
+        val dx = first.x - second.x
+        val dy = first.y - second.y
+        return dx * dx + dy * dy
+    }
+
+    private fun distanceToSegmentSquared(
+        x: Float,
+        y: Float,
+        start: InkPoint,
+        end: InkPoint
+    ): Float {
+        val dx = end.x - start.x
+        val dy = end.y - start.y
+        val lengthSquared = dx * dx + dy * dy
+        if (lengthSquared <= 0.0001f) {
+            val px = x - start.x
+            val py = y - start.y
+            return px * px + py * py
+        }
+        val fraction = (((x - start.x) * dx + (y - start.y) * dy) / lengthSquared)
+            .coerceIn(0f, 1f)
+        val px = start.x + dx * fraction
+        val py = start.y + dy * fraction
+        val offsetX = x - px
+        val offsetY = y - py
+        return offsetX * offsetX + offsetY * offsetY
     }
 
     override fun onDraw(canvas: Canvas) {
@@ -317,7 +503,17 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             } else {
                 1f
             }
-            drawStroke(canvas, stroke.points, stroke.color, (stroke.alpha * fade).toInt(), stroke.width, stroke.tool)
+            stroke.paths.forEach { path ->
+                drawStroke(
+                    canvas,
+                    path,
+                    stroke.color,
+                    (stroke.alpha * fade).toInt(),
+                    stroke.width,
+                    stroke.tool,
+                    stroke.straightLine
+                )
+            }
         }
         if (activeStroke.isNotEmpty()) {
             val drawingSettings = when (selectedTool) {
@@ -325,7 +521,12 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 AnnotationTool.HIGHLIGHTER -> highlighterSettings
                 else -> DrawingSettings()
             }
-            val renderPoints = predictedStrokePoints(activeStroke)
+            val straightLine = selectedTool != AnnotationTool.LASER && drawingSettings.straightLine
+            val renderPoints = if (straightLine && activeStroke.size > 1) {
+                listOf(activeStroke.first(), activeStroke.last())
+            } else {
+                predictedStrokePoints(activeStroke)
+            }
             drawStroke(
                 canvas,
                 renderPoints,
@@ -333,7 +534,8 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 if (selectedTool == AnnotationTool.LASER) (laserSettings.opacity * 255f).toInt()
                 else (drawingSettings.opacity * 255f).toInt(),
                 if (selectedTool == AnnotationTool.LASER) laserSettings.size else drawingSettings.width,
-                selectedTool
+                selectedTool,
+                straightLine
             )
         }
         laserDot?.let {
@@ -356,7 +558,8 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         color: Int,
         alpha: Int,
         width: Float,
-        tool: AnnotationTool
+        tool: AnnotationTool,
+        straightLine: Boolean = false
     ) {
         if (points.isEmpty()) return
         if (tool == AnnotationTool.LASER) {
@@ -380,7 +583,19 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         // with the translucent highlighter.
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = strokeWidth
-        canvas.drawPath(buildSmoothPath(points), paint)
+        canvas.drawPath(
+            if (straightLine) buildStraightPath(points) else buildSmoothPath(points),
+            paint
+        )
+    }
+
+    private fun buildStraightPath(points: List<InkPoint>): Path = Path().apply {
+        val first = points.first()
+        moveTo(first.x, first.y)
+        if (points.size > 1) {
+            val last = points.last()
+            lineTo(last.x, last.y)
+        }
     }
 
     private fun drawNeonStroke(canvas: Canvas, points: List<InkPoint>, color: Int, alpha: Int, width: Float) {
@@ -505,6 +720,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     fun clearAnnotations() {
         activeStroke.clear()
         laserDot = null
+        previousEraserPoint = null
         redoStrokes.clear()
         strokes.clear()
         invalidate()
