@@ -3,3 +3,4 @@
 - [Android release build prerequisites](android-release-build.md) — Java, SDK discovery, and a usable Gradle wrapper may need explicit setup before release builds.
 - [Annotation renderer parity](annotation-renderer-parity.md) — Native StylusAnnotationView is the reference; hover/wait count as laser-idle, separate from its indicator timeout.
 - [YouTube WebView ad filtering](youtube-webview-ad-blocking.md) — YouTube shares video delivery with ad playback; never block googlevideo.com wholesale.
+- [Nested web builder dependencies](nested-web-builder-dependencies.md) — When installing for `/web`, match its declared Express 4 version; Express 5 breaks the existing wildcard route.

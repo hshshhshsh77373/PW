@@ -1,0 +1,15 @@
+{
+  "name": "workspace",
+  "version": "1.0.0",
+  "description": "A full-featured Android WebView app wrapping [pw.live](https://www.pw.live/) — Bharat's trusted educational platform. Built for serious learners who want a distraction-free, feature-rich experience beyond the stock browser.",
+  "main": "index.js",
+  "scripts": {
+    "test": "echo \"Error: no test specified\" && exit 1"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "ISC",
+  "dependencies": {
+    "express": "^4.22.2"
+  }
+}
