@@ -1000,6 +1000,7 @@ function clearRun() {
 function renderConfigure() {
   clearRun(); // leaving monitor/complete → clear saved run
   const cfg = (() => { try { return JSON.parse(localStorage.getItem('apkb_cfg')||'{}'); } catch { return {}; } })();
+  if (cfg.targetUrl === 'https://sciencelesson.in/') cfg.targetUrl = '';
   const savedRepoIsOldDefault = cfg.owner === 'neet-ctrl' && cfg.repo === 'PW';
   const defaultOwner = savedRepoIsOldDefault ? 'shakti-shakti' : (cfg.owner || 'shakti-shakti');
   const el = $('#step-configure');
@@ -1009,7 +1010,7 @@ function renderConfigure() {
       <div class="field">
         <label>Target Website URL</label>
         <div class="url-input-wrap">
-          <input id="f-url" type="url" placeholder="https://sciencelesson.in/" value="${esc(cfg.targetUrl||'https://sciencelesson.in/')}" autocomplete="off"/>
+          <input id="f-url" type="url" placeholder="https://example.com/" value="${esc(cfg.targetUrl||'')}" autocomplete="off"/>
           <button type="button" class="url-paste-btn" id="btn-paste-url">Paste</button>
         </div>
         <div class="field-hint">The site the app will open. Used as home URL, link whitelist &amp; download Referer header.</div>
@@ -1029,12 +1030,12 @@ function renderConfigure() {
       <div class="field-row">
         <div class="field">
           <label>New Branch Name</label>
-          <input id="f-branch" type="text" placeholder="build/my-app" value="${esc(cfg.branch||suggestBranch(cfg.targetUrl||'https://sciencelesson.in/'))}" autocomplete="off"/>
+          <input id="f-branch" type="text" placeholder="build/my-app" value="${esc(cfg.branch||suggestBranch(cfg.targetUrl||''))}" autocomplete="off"/>
           <div class="field-hint">A fresh branch is created — <strong>main is never touched.</strong> Suggested from your URL.</div>
         </div>
         <div class="field">
           <label>Application ID (Package Name)</label>
-          <input id="f-appid" type="text" placeholder="com.myapp.app" value="${esc(cfg.appId||suggestAppId(cfg.targetUrl||'https://sciencelesson.in/'))}" autocomplete="off"/>
+          <input id="f-appid" type="text" placeholder="com.myapp.app" value="${esc(cfg.appId||suggestAppId(cfg.targetUrl||''))}" autocomplete="off"/>
           <div class="field-hint">Unique Android identity — lets multiple rebrands coexist on the same device. Auto-suggested from URL.</div>
         </div>
       </div>
@@ -1061,8 +1062,8 @@ function renderConfigure() {
     const url = $('#f-url').value.trim();
     const branchEl = $('#f-branch');
     const appIdEl  = $('#f-appid');
-    const suggested_branch = suggestBranch(cfg.targetUrl || 'https://sciencelesson.in/');
-    const suggested_appid  = suggestAppId(cfg.targetUrl  || 'https://sciencelesson.in/');
+    const suggested_branch = suggestBranch(cfg.targetUrl || '');
+    const suggested_appid  = suggestAppId(cfg.targetUrl  || '');
     if (!branchEl._manualEdit || branchEl.value === suggested_branch) {
       branchEl.value = suggestBranch(url);
     }
