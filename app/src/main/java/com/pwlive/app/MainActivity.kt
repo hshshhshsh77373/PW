@@ -6583,7 +6583,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             updatePictureInPictureParams(videoRect)
             @Suppress("DEPRECATION")
             val entered = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
-                enterPictureInPictureMode(pictureInPictureParams)
+                enterPictureInPictureMode()
+                true
             } else {
                 false
             }
