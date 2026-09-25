@@ -1446,12 +1446,36 @@ class MainActivity : AppCompatActivity() {
                 }
             }
 
-            MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+            MotionEvent.ACTION_UP -> {
                 if (trackingFourFingerTap) {
                     addFourFingerDebugLine(
                         "END: ${touchActionName(event)} with only ${event.pointerCount} pointer(s)"
                     )
                     resetFourFingerTap()
+                }
+            }
+
+            MotionEvent.ACTION_CANCEL -> {
+                if (event.pointerCount >= 4) {
+                    // Some WebView/parent combinations cancel the child stream
+                    // while the fingers are still physically down. The log
+                    // can therefore arrive as CANCEL with all four pointers
+                    // instead of POINTER_DOWN for pointer 3 or 4.
+                    if (!trackingFourFingerTap) {
+                        trackingFourFingerTap = true
+                        fourFingerTapStartMs = event.eventTime
+                        addFourFingerDebugLine(
+                            "RECOVER: starting from CANCEL with ${event.pointerCount} pointers"
+                        )
+                    }
+                    triggerFourFingerTap(event, childStreamAlreadyCancelled = true)
+                } else if (trackingFourFingerTap) {
+                    // Do not discard the candidate yet. On affected devices a
+                    // later CANCEL event contains the newer active pointer
+                    // count, including 4.
+                    addFourFingerDebugLine(
+                        "CANCEL: ${event.pointerCount} pointers; keeping candidate for later pointer count"
+                    )
                 }
             }
         }
@@ -1460,7 +1484,10 @@ class MainActivity : AppCompatActivity() {
         return super.dispatchTouchEvent(event)
     }
 
-    private fun triggerFourFingerTap(event: MotionEvent) {
+    private fun triggerFourFingerTap(
+        event: MotionEvent,
+        childStreamAlreadyCancelled: Boolean = false
+    ) {
         if (capturedFourFingerTap) return
 
         capturedFourFingerTap = true
@@ -1473,12 +1500,14 @@ class MainActivity : AppCompatActivity() {
 
         // Cancel the one-, two-, or three-finger stream already delivered to
         // the WebView before the settings overlay is added.
-        val cancelEvent = MotionEvent.obtain(event)
-        cancelEvent.action = MotionEvent.ACTION_CANCEL
-        try {
-            super.dispatchTouchEvent(cancelEvent)
-        } finally {
-            cancelEvent.recycle()
+        if (!childStreamAlreadyCancelled) {
+            val cancelEvent = MotionEvent.obtain(event)
+            cancelEvent.action = MotionEvent.ACTION_CANCEL
+            try {
+                super.dispatchTouchEvent(cancelEvent)
+            } finally {
+                cancelEvent.recycle()
+            }
         }
 
         if (!isFinishing && !isDestroyed) {
