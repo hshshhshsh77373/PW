@@ -14,6 +14,11 @@ internal enum class LaserMode {
     TRAIL
 }
 
+internal enum class EraserMode {
+    STROKE,
+    PARTIAL
+}
+
 internal enum class StylusIndicator {
     WAITING,
     HOVERING,
@@ -33,7 +38,13 @@ internal data class LaserSettings(
 internal data class DrawingSettings(
     val color: Int = Color.WHITE,
     val width: Float = 5f,
-    val opacity: Float = 0.9f
+    val opacity: Float = 0.9f,
+    val straightLine: Boolean = false
+)
+
+internal data class EraserSettings(
+    val mode: EraserMode = EraserMode.STROKE,
+    val size: Float = 24f
 )
 
 internal val annotationPalette: List<Int> = listOf(
