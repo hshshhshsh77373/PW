@@ -84,97 +84,146 @@ The configured Replit workflow runs the equivalent command:
 node web/server.mjs
 ```
 
-## GitHub PAT rotation
+Do this exactly. **Do not send the PAT to me.** These commands will ask for it privately, convert it, and replace the old hardcoded value automatically.
 
-The web builder and AppForge Android builder use the same GitHub API permissions
-but keep their PAT fallback in different places. Do not paste a real PAT into
-this document, commit messages, or terminal output. If a PAT has ever been
-committed to the repository, revoke it in GitHub and create a replacement.
+## 1. Replace the web PAT
 
-### Web builder (`web/server.mjs`)
-
-The web builder resolves its PAT in this order:
-
-1. `GITHUB_PAT` environment variable (recommended for Render/Replit)
-2. `web/.pat` local override file (created by the web UI after using the
-   **Set PAT** flow)
-3. The obfuscated fallback stored in the `_x` character-code array near the top
-   of `web/server.mjs`
-
-To change the hardcoded fallback, edit only the `_x` array and replace it with
-the character codes for the new token. This command prints only the numeric
-array, not the token:
+Open the Replit Shell at the project root and paste this whole command:
 
 ```bash
-read -rsp "New web PAT: " NEW_PAT
+read -rsp "Paste new web ghp PAT: " NEW_PAT
+printf '\n'
 export NEW_PAT
+
 python3 - <<'PY'
 import os
-pat = os.environ["NEW_PAT"]
-print(", ".join(str(ord(char)) for char in pat))
+import re
+from pathlib import Path
+
+pat = os.environ["NEW_PAT"].strip()
+if not pat:
+    raise SystemExit("PAT was empty")
+
+path = Path("web/server.mjs")
+text = path.read_text()
+
+new_value = "const _x = [" + ", ".join(str(ord(c)) for c in pat) + "];"
+updated, count = re.subn(
+    r"const _x = \[[^\]]*\];",
+    new_value,
+    text,
+    count=1,
+    flags=re.DOTALL,
+)
+
+if count != 1:
+    raise SystemExit("Could not find the web _x PAT array")
+
+path.write_text(updated)
+print("Web PAT replaced in web/server.mjs")
 PY
+
 unset NEW_PAT
 ```
 
-Copy the numeric output into `_x` in `web/server.mjs`. Prefer setting
-`GITHUB_PAT` as a deployment/workspace secret instead; it takes precedence over
-the hardcoded fallback and does not require a source change. Restart the web
-server after changing the environment value.
+This replaces the old value in:
 
-### AppForge Android builder (`android-builder/.../DefaultPat.kt`)
+```text
+web/server.mjs
+```
 
-The AppForge fallback is in:
+Specifically, it replaces the old:
+
+```javascript
+const _x = [ ... ];
+```
+
+## 2. Replace the AppForge PAT
+
+Paste this as a separate command:
+
+```bash
+read -rsp "Paste new AppForge ghp PAT: " NEW_PAT
+printf '\n'
+export NEW_PAT
+
+python3 - <<'PY'
+import os
+import re
+from pathlib import Path
+
+pat = os.environ["NEW_PAT"].strip()
+if not pat:
+    raise SystemExit("PAT was empty")
+
+key = [0x4A, 0x2B, 0x7C, 0x13, 0x5E, 0x82, 0x91, 0xD4]
+encoded = [
+    ord(char) ^ key[index % len(key)]
+    for index, char in enumerate(pat)
+]
+
+rows = []
+for index in range(0, len(encoded), 8):
+    rows.append(", ".join(str(value) for value in encoded[index:index + 8]))
+
+new_value = "private val _e = intArrayOf(\n        "
+new_value += ",\n        ".join(rows)
+new_value += "\n    )"
+
+path = Path(
+    "android-builder/app/src/main/java/com/appforge/builder/DefaultPat.kt"
+)
+text = path.read_text()
+
+updated, count = re.subn(
+    r"private val _e = intArrayOf\([\s\S]*?\n    \)",
+    new_value,
+    text,
+    count=1,
+)
+
+if count != 1:
+    raise SystemExit("Could not find the AppForge _e PAT array")
+
+path.write_text(updated)
+print("AppForge PAT replaced in DefaultPat.kt")
+PY
+
+unset NEW_PAT
+```
+
+This replaces the old value in:
 
 ```text
 android-builder/app/src/main/java/com/appforge/builder/DefaultPat.kt
 ```
 
-Replace the entire `_e = intArrayOf(...)` value. Keep `_k` unchanged. Each
-encoded value is calculated as:
+Specifically, it replaces the old:
 
-```text
-new_character_code XOR _k[index modulo 8]
+```kotlin
+private val _e = intArrayOf(
+    ...
+)
 ```
 
-Generate the replacement values without displaying the PAT:
+Keep the `_k` array unchanged.
+
+## 3. Check the files
+
+Run:
 
 ```bash
-read -rsp "New AppForge PAT: " NEW_PAT
-export NEW_PAT
-python3 - <<'PY'
-import os
-
-pat = os.environ["NEW_PAT"]
-key = [0x4A, 0x2B, 0x7C, 0x13, 0x5E, 0x82, 0x91, 0xD4]
-encoded = [ord(char) ^ key[index % len(key)] for index, char in enumerate(pat)]
-print(", ".join(str(value) for value in encoded))
-PY
-unset NEW_PAT
+git diff --check
 ```
 
-Copy that numeric output into `_e`. The AppForge source fallback is used only
-when the app has no user-supplied token. A token entered through the AppForge
-PAT setup screen is validated and stored in Android DataStore under
-`github_pat`, and takes precedence over `DefaultPat.value`. To force the app
-back to the fallback, clear the saved PAT from the app settings or clear the
-app's data.
+Do not paste the diff here because the numeric arrays can be used to reconstruct the PAT.
 
-After changing `DefaultPat.kt`, rebuild the AppForge APK with:
+## Important
 
-```bash
-./android-builder/AppForgeBuild.sh
-```
-
-### GitHub Actions
-
-The release workflow uses GitHub's built-in `${{ secrets.GITHUB_TOKEN }}` for
-publishing releases. It is separate from the PAT used by the web builder and
-AppForge app; do not replace it with a hardcoded PAT.
-
-### Recommended long-term setup
-
-- Store `GITHUB_PAT` in the deployment/workspace secret manager.
-- Use the AppForge in-app PAT setup instead of relying on the bundled fallback.
-- Give the token only the repository and workflow permissions required by the
-  builder.
-- Revoke the old token immediately after rotation.
+- For the **web builder**, restart the web server after changing the file.
+- For **AppForge**, a new APK must be built before the replacement is included:
+  ```bash
+  ./android-builder/AppForgeBuild.sh
+  ```
+- If AppForge already has an old PAT saved in its app settings, that saved value overrides the hardcoded fallback. Clear the saved PAT or clear the app data if you want it to use the new hardcoded value.
+- Revoke the old PAT in GitHub after confirming the new one works.
