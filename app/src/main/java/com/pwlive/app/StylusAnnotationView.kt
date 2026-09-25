@@ -30,6 +30,12 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             }
         }
 
+    var inkVisible: Boolean = true
+        set(value) {
+            field = value
+            invalidate()
+        }
+
     var selectedTool: AnnotationTool = AnnotationTool.LASER
         set(value) {
             field = value
@@ -579,6 +585,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     override fun onDraw(canvas: Canvas) {
         super.onDraw(canvas)
+        if (!inkVisible) return
         val now = System.currentTimeMillis()
         val iterator = strokes.iterator()
         while (iterator.hasNext()) {

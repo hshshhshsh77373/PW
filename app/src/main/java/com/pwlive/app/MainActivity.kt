@@ -26,6 +26,7 @@ import android.os.Build
 import android.os.Bundle
 import android.os.Environment
 import android.os.Message
+import android.provider.Settings
 import android.util.Base64
 import android.util.Rational
 import android.view.Gravity
@@ -208,6 +209,7 @@ class MainActivity : AppCompatActivity() {
     private var pipResumeRunnable: Runnable? = null
     // Native annotation overlay shared by WebView videos and fullscreen custom views.
     private var annotationOverlayController: AnnotationOverlayController? = null
+    private var pendingGlobalAnnotationStart = false
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
     private var refreshChipStates: (() -> Unit)? = null
 
@@ -3493,6 +3495,16 @@ class MainActivity : AppCompatActivity() {
             ) { isOn ->
                 annotationOverlayController?.setAnnotationAlwaysVisible(isOn)
                 binding.root.post { refreshPanelContent() }
+            })
+            container.addView(actionRow(
+                icon = "▣", title = "Global Annotation Overlay",
+                sub = "Show the annotation toolbar over other apps",
+                iconColor = Color.parseColor("#63E6BE"),
+                btnLabel = "Open",
+                btnColor = Color.argb(56, 99, 230, 190),
+                btnTextColor = Color.parseColor("#63E6BE")
+            ) {
+                startGlobalAnnotationOverlay()
             })
             container.addView(div())
 
@@ -7060,6 +7072,34 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
     }
 
+    private fun startGlobalAnnotationOverlay() {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this)
+        ) {
+            pendingGlobalAnnotationStart = true
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+            )
+            Toast.makeText(
+                this,
+                "Allow Display over other apps, then return to PW",
+                Toast.LENGTH_LONG
+            ).show()
+            return
+        }
+        pendingGlobalAnnotationStart = false
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, AnnotationOverlayService::class.java).apply {
+                action = AnnotationOverlayService.ACTION_START
+            }
+        )
+        Toast.makeText(this, "Global annotation toolbar opened", Toast.LENGTH_SHORT).show()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         binding.webView.saveState(outState)
@@ -7070,6 +7110,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         binding.webView.onResume()
         makeFullScreen()
         DownloadService.errorCallback = { report -> showDownloadErrorDialog(report) }
+        if (pendingGlobalAnnotationStart &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+        ) {
+            startGlobalAnnotationOverlay()
+        }
     }
 
     override fun onPause() {

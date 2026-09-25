@@ -30,6 +30,9 @@
     <uses-permission android:name="android.permission.DOWNLOAD_WITHOUT_NOTIFICATION" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE" />
     <uses-permission android:name="android.permission.FOREGROUND_SERVICE_DATA_SYNC" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_SPECIAL_USE" />
+    <uses-permission android:name="android.permission.FOREGROUND_SERVICE_MEDIA_PROJECTION" />
+    <uses-permission android:name="android.permission.SYSTEM_ALERT_WINDOW" />
     <uses-permission android:name="android.permission.RECEIVE_BOOT_COMPLETED" />
     <uses-permission android:name="android.permission.POST_NOTIFICATIONS" />
 
@@ -63,11 +66,27 @@
             </intent-filter>
         </activity>
 
+        <!-- One-shot MediaProjection consent used by the global dropper/screenshot actions. -->
+        <activity
+            android:name=".GlobalAnnotationCapturePermissionActivity"
+            android:exported="false"
+            android:theme="@style/Theme.PW.Fullscreen" />
+
         <!-- Download foreground service -->
         <service
             android:name=".DownloadService"
             android:exported="false"
             android:foregroundServiceType="dataSync" />
+
+        <!-- System-wide annotation toolbar and native ink surface. -->
+        <service
+            android:name=".AnnotationOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse|mediaProjection">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="system-wide annotation toolbar" />
+        </service>
 
         <!-- Notification action buttons (Pause / Resume / Cancel) -->
         <receiver

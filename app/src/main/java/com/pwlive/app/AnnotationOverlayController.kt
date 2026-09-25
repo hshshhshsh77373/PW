@@ -47,7 +47,8 @@ import kotlin.math.roundToInt
 internal class AnnotationOverlayController(
     private val context: Context,
     private val root: FrameLayout,
-    private val webView: WebView
+    private val webView: WebView?,
+    private val externalHost: AnnotationOverlayHost? = null
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
@@ -100,8 +101,10 @@ internal class AnnotationOverlayController(
     private var toolbarExpanded = false
     private var floatingIcon: ImageView? = null
     private var toolbar: LinearLayout? = null
+    private var eyeButton: ImageButton? = null
     private var settingsPanel: View? = null
     private var selectedTool = AnnotationTool.LASER
+    private var annotationVisible = true
     private var stylusIndicator = StylusIndicator.WAITING
     private var laserSettings = loadLaserSettings()
     private var penSettings = loadDrawingSettings("pen", DrawingSettings())
@@ -193,6 +196,16 @@ internal class AnnotationOverlayController(
         root.removeView(overlay)
     }
 
+    fun showGlobalToolbar() {
+        if (externalHost == null) return
+        context.runOnUiThreadCompat {
+            annotationFeatureEnabled = true
+            annotationAlwaysVisible = true
+            updateOverlayAvailability()
+            openToolbar()
+        }
+    }
+
     private fun createFloatingIcon() {
         val icon = ImageView(context).apply {
             contentDescription = "Open annotation tools"
@@ -249,6 +262,8 @@ internal class AnnotationOverlayController(
             // GONE removes the full-screen touch layer so stylus input follows
             // the same WebView path it used before annotation was added.
             stylusView.annotationEnabled = false
+            stylusView.inkVisible = false
+            externalHost?.setInputEnabled(false, Rect())
             floatingIcon?.visibility = View.GONE
             overlay.visibility = View.GONE
             return
@@ -257,17 +272,19 @@ internal class AnnotationOverlayController(
         if (floatingIcon == null) createFloatingIcon()
         overlay.visibility = View.VISIBLE
         floatingIcon?.visibility = if (toolbarExpanded) View.GONE else View.VISIBLE
-        stylusView.annotationEnabled = true
+        stylusView.annotationEnabled = annotationVisible
+        stylusView.inkVisible = annotationVisible
         updateStylus()
         overlay.bringToFront()
-        if (toolbarExpanded && videoDetected && annotationFeatureEnabled) {
+        notifyExternalInputRegion()
+        if (webView != null && toolbarExpanded && videoDetected && annotationFeatureEnabled) {
             playbackHandler.removeCallbacks(playbackPoll)
             playbackHandler.postDelayed(playbackPoll, PLAYBACK_POLL_MS)
         }
     }
 
     private fun isAnnotationAvailable(): Boolean =
-        annotationAlwaysVisible || (annotationFeatureEnabled && videoDetected)
+        externalHost != null || annotationAlwaysVisible || (annotationFeatureEnabled && videoDetected)
 
     private fun resetAnnotationUi() {
         toolbarExpanded = false
@@ -276,13 +293,16 @@ internal class AnnotationOverlayController(
         settingsPanel = null
         toolbar?.let { overlay.removeView(it) }
         toolbar = null
+        eyeButton = null
         floatingIcon?.visibility = View.GONE
         stylusView.annotationEnabled = false
+        stylusView.inkVisible = false
         stylusView.dropperArmed = false
         stylusView.clearAnnotations()
         floatingIcon?.translationX = 0f
         floatingIcon?.translationY = 0f
         selectedTool = AnnotationTool.LASER
+        annotationVisible = true
         dropperArmed = false
         stylusIndicator = StylusIndicator.WAITING
         showFadeSlider = false
@@ -295,10 +315,14 @@ internal class AnnotationOverlayController(
         if (toolbar == null) createToolbar()
         toolbar?.visibility = View.VISIBLE
         toolbar?.bringToFront()
-        stylusView.annotationEnabled = isAnnotationAvailable()
+        stylusView.annotationEnabled = isAnnotationAvailable() && annotationVisible
+        stylusView.inkVisible = annotationVisible
         syncPlaybackState()
-        playbackHandler.removeCallbacks(playbackPoll)
-        playbackHandler.postDelayed(playbackPoll, PLAYBACK_POLL_MS)
+        if (webView != null) {
+            playbackHandler.removeCallbacks(playbackPoll)
+            playbackHandler.postDelayed(playbackPoll, PLAYBACK_POLL_MS)
+        }
+        notifyExternalInputRegion()
     }
 
     private fun closeToolbar() {
@@ -311,7 +335,10 @@ internal class AnnotationOverlayController(
         toolbar?.visibility = View.GONE
         floatingIcon?.visibility =
             if (isAnnotationAvailable()) View.VISIBLE else View.GONE
-        stylusView.annotationEnabled = isAnnotationAvailable()
+        stylusView.annotationEnabled = isAnnotationAvailable() && annotationVisible
+        stylusView.inkVisible = annotationVisible
+        notifyExternalInputRegion()
+        externalHost?.closeOverlay()
     }
 
     private fun createToolbar() {
@@ -373,13 +400,25 @@ internal class AnnotationOverlayController(
         row.addView(toolButton(R.drawable.ic_annotation_delete, "Clear annotations") {
             stylusView.clearAnnotations()
         })
+        val eye = toolButton(
+            if (annotationVisible) R.drawable.ic_annotation_visibility
+            else R.drawable.ic_annotation_visibility_off,
+            "Toggle annotation visibility"
+        ) {
+            setAnnotationVisible(!annotationVisible)
+        }
+        row.addView(eye)
         row.addView(statusChip())
         row.addView(toolButton(R.drawable.ic_annotation_close, "Close annotation tools") {
             closeToolbar()
         })
         toolbar = row
+        eyeButton = eye
         overlay.addView(row)
         updateToolbarSelection()
+        updateEyeButton()
+        notifyExternalInputRegion()
+        row.post { notifyExternalInputRegion() }
     }
 
     /**
@@ -431,6 +470,7 @@ internal class AnnotationOverlayController(
                     val minY = -(root.height - dp(112f)).toFloat()
                     translationX = (startX + event.rawX - downRawX).coerceIn(-maxX, maxX)
                     translationY = (startY + event.rawY - downRawY).coerceIn(minY, 0f)
+                    notifyExternalInputRegion()
                     return true
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
@@ -455,6 +495,7 @@ internal class AnnotationOverlayController(
                 "Eraser" -> 21f
                 "Pause or resume video", "Take screenshot", "Clear annotations" -> 21f
                 "Undo annotation", "Redo annotation" -> 20f
+                "Toggle annotation visibility" -> 21f
                 "Close annotation tools" -> 24f
                 else -> 21f
             }
@@ -545,6 +586,59 @@ internal class AnnotationOverlayController(
                 }
             }
         }
+    }
+
+    private fun updateEyeButton() {
+        eyeButton?.let {
+            it.setImageResource(
+                if (annotationVisible) {
+                    R.drawable.ic_annotation_visibility
+                } else {
+                    R.drawable.ic_annotation_visibility_off
+                }
+            )
+            it.contentDescription =
+                if (annotationVisible) "Hide annotation and use the app"
+                else "Show annotation tools on the screen"
+            it.background = rounded(
+                if (annotationVisible) Color.argb(25, 99, 230, 190)
+                else Color.argb(51, 255, 200, 87),
+                dp(12f),
+                0
+            )
+        }
+    }
+
+    private fun setAnnotationVisible(visible: Boolean) {
+        annotationVisible = visible
+        if (!visible) {
+            closeSettingsPanel()
+            dropperArmed = false
+            stylusView.dropperArmed = false
+        }
+        stylusView.annotationEnabled = isAnnotationAvailable() && visible
+        stylusView.inkVisible = visible
+        updateEyeButton()
+        notifyExternalInputRegion()
+    }
+
+    private fun notifyExternalInputRegion() {
+        val host = externalHost ?: return
+        val bar = toolbar
+        if (bar == null) {
+            host.setInputEnabled(annotationVisible, Rect())
+            return
+        }
+        if (root.width <= 0 || root.height <= 0 || !bar.isLaidOut) {
+            root.post { notifyExternalInputRegion() }
+            return
+        }
+        val bounds = Rect()
+        val rootLocation = IntArray(2)
+        root.getLocationOnScreen(rootLocation)
+        bar.getGlobalVisibleRect(bounds)
+        bounds.offset(-rootLocation[0], -rootLocation[1])
+        host.setInputEnabled(annotationVisible, bounds)
     }
 
     private fun toggleToolSettings(tool: AnnotationTool, wasSelected: Boolean) {
@@ -1387,7 +1481,14 @@ internal class AnnotationOverlayController(
     }
 
     private fun toggleVideoPlayback() {
-        webView.evaluateJavascript(
+        externalHost?.let { host ->
+            host.togglePlayback { playing ->
+                playing?.let(::setPlaybackState)
+            }
+            return
+        }
+        val page = webView ?: return
+        page.evaluateJavascript(
             """
             (function(){
               var vs=Array.prototype.slice.call(document.querySelectorAll('video'));
@@ -1413,7 +1514,12 @@ internal class AnnotationOverlayController(
     }
 
     private fun syncPlaybackState() {
-        webView.evaluateJavascript(
+        externalHost?.let { host ->
+            host.syncPlaybackState(::setPlaybackState)
+            return
+        }
+        val page = webView ?: return
+        page.evaluateJavascript(
             """
             (function(){
               var vs=Array.prototype.slice.call(document.querySelectorAll('video'));
@@ -1459,6 +1565,11 @@ internal class AnnotationOverlayController(
                 Toast.makeText(context, "Could not sample this pixel", Toast.LENGTH_SHORT).show()
             }
         }
+
+        externalHost?.sampleColor(x, y) { sampled ->
+            deliver(sampled)
+        }
+        if (externalHost != null) return
 
         val activity = context as? Activity
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O && activity != null) {
@@ -1525,6 +1636,10 @@ internal class AnnotationOverlayController(
     }
 
     private fun captureScreenshot() {
+        externalHost?.let {
+            it.captureScreenshot()
+            return
+        }
         val activity = context as? Activity
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || activity == null) {
             Toast.makeText(
