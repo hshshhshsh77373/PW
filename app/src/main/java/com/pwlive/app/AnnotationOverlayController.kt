@@ -92,6 +92,11 @@ internal class AnnotationOverlayController(
     private var annotationFeatureEnabled = booleanPref(PREF_ANNOTATION_ENABLED, true)
     val isAnnotationFeatureEnabled: Boolean
         get() = annotationFeatureEnabled
+    // Optional mode for showing the same annotation control without waiting for
+    // the page's video detector. Disabled by default for the existing flow.
+    private var annotationAlwaysVisible = booleanPref(PREF_ANNOTATION_ALWAYS_VISIBLE, false)
+    val isAnnotationAlwaysVisible: Boolean
+        get() = annotationAlwaysVisible
     private var toolbarExpanded = false
     private var floatingIcon: ImageView? = null
     private var toolbar: LinearLayout? = null
@@ -154,7 +159,10 @@ internal class AnnotationOverlayController(
         if (videoDetected == detected) return
         videoDetected = detected
         context.runOnUiThreadCompat {
-            if (!detected) resetAnnotationUi()
+            // In always-show mode, video detection must not remove the one
+            // shared annotation control. Keep the existing reset behavior for
+            // the original video-detected-only mode.
+            if (!detected && !annotationAlwaysVisible) resetAnnotationUi()
             updateOverlayAvailability()
         }
     }
@@ -164,7 +172,17 @@ internal class AnnotationOverlayController(
         annotationFeatureEnabled = enabled
         prefs.edit().putBoolean(PREF_ANNOTATION_ENABLED, enabled).apply()
         context.runOnUiThreadCompat {
-            if (!enabled) resetAnnotationUi()
+            if (!enabled && !annotationAlwaysVisible) resetAnnotationUi()
+            updateOverlayAvailability()
+        }
+    }
+
+    fun setAnnotationAlwaysVisible(enabled: Boolean) {
+        if (annotationAlwaysVisible == enabled) return
+        annotationAlwaysVisible = enabled
+        prefs.edit().putBoolean(PREF_ANNOTATION_ALWAYS_VISIBLE, enabled).apply()
+        context.runOnUiThreadCompat {
+            if (!enabled && !isAnnotationAvailable()) resetAnnotationUi()
             updateOverlayAvailability()
         }
     }
@@ -227,7 +245,7 @@ internal class AnnotationOverlayController(
     }
 
     private fun updateOverlayAvailability() {
-        if (!videoDetected || !annotationFeatureEnabled) {
+        if (!isAnnotationAvailable()) {
             // GONE removes the full-screen touch layer so stylus input follows
             // the same WebView path it used before annotation was added.
             stylusView.annotationEnabled = false
@@ -242,7 +260,14 @@ internal class AnnotationOverlayController(
         stylusView.annotationEnabled = true
         updateStylus()
         overlay.bringToFront()
+        if (toolbarExpanded && videoDetected && annotationFeatureEnabled) {
+            playbackHandler.removeCallbacks(playbackPoll)
+            playbackHandler.postDelayed(playbackPoll, PLAYBACK_POLL_MS)
+        }
     }
+
+    private fun isAnnotationAvailable(): Boolean =
+        annotationAlwaysVisible || (annotationFeatureEnabled && videoDetected)
 
     private fun resetAnnotationUi() {
         toolbarExpanded = false
@@ -270,7 +295,7 @@ internal class AnnotationOverlayController(
         if (toolbar == null) createToolbar()
         toolbar?.visibility = View.VISIBLE
         toolbar?.bringToFront()
-        stylusView.annotationEnabled = videoDetected && annotationFeatureEnabled
+        stylusView.annotationEnabled = isAnnotationAvailable()
         syncPlaybackState()
         playbackHandler.removeCallbacks(playbackPoll)
         playbackHandler.postDelayed(playbackPoll, PLAYBACK_POLL_MS)
@@ -285,8 +310,8 @@ internal class AnnotationOverlayController(
         settingsPanel = null
         toolbar?.visibility = View.GONE
         floatingIcon?.visibility =
-            if (videoDetected && annotationFeatureEnabled) View.VISIBLE else View.GONE
-        stylusView.annotationEnabled = videoDetected && annotationFeatureEnabled
+            if (isAnnotationAvailable()) View.VISIBLE else View.GONE
+        stylusView.annotationEnabled = isAnnotationAvailable()
     }
 
     private fun createToolbar() {
@@ -1697,6 +1722,7 @@ internal class AnnotationOverlayController(
         private const val PREFS = "video_annotation_settings"
         private const val LEGACY_PREFS = "pw_video_annotation_settings"
         private const val PREF_ANNOTATION_ENABLED = "annotation_feature_enabled"
+        private const val PREF_ANNOTATION_ALWAYS_VISIBLE = "annotation_always_visible"
         private const val STATUS_TAG = "annotation_status_chip"
         private const val PLAY_TAG = "annotation_play_button"
         private const val PLAYBACK_POLL_MS = 500L

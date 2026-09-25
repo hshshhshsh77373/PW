@@ -3484,6 +3484,18 @@ class MainActivity : AppCompatActivity() {
             })
             container.addView(div())
 
+            // Video Annotation visibility mode
+            container.addView(toggleRow(
+                icon = "✎", title = "Always Show Video Annotation",
+                sub = "Show the same floating stylus tools even without a detected video",
+                iconColor = Color.parseColor("#FF8490"),
+                checked = annotationOverlayController?.isAnnotationAlwaysVisible ?: false
+            ) { isOn ->
+                annotationOverlayController?.setAnnotationAlwaysVisible(isOn)
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
+
             // JS Console
             val errCnt = consoleLog.count { it.type == "error" }
             val conSub = buildString {
