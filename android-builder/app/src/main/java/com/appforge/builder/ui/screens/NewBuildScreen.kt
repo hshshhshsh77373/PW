@@ -16,9 +16,11 @@ import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
@@ -104,6 +106,7 @@ private fun FormSection(
     val phase = uiState.phase
     val isPreview = phase is BuildPhase.Preview
     val error = uiState.error
+    val clipboardManager = LocalClipboardManager.current
 
     // Target URL field
     SectionHeader(title = "Target Website")
@@ -113,6 +116,16 @@ private fun FormSection(
         label = { Text("Website URL") },
         placeholder = { Text("https://example.com/", color = Subtle) },
         leadingIcon = { Icon(Icons.Outlined.Language, null, tint = OnSurfaceVariant) },
+        trailingIcon = {
+            TextButton(
+                onClick = {
+                    clipboardManager.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(buildVm::updateUrl)
+                },
+                enabled = !isPreview
+            ) {
+                Text("Paste")
+            }
+        },
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
         modifier = Modifier.fillMaxWidth(),

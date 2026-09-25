@@ -37,7 +37,7 @@ import java.util.Locale
 data class FormState(
     val homeUrl: String = "https://sciencelesson.in/",
     val appName: String = "PW",
-    val repo: String = "neet-ctrl/PW",
+    val repo: String = "shakti-shakti/PW",
     val branch: String = "build/sciencelesson",
     val appId: String = "com.sciencelesson.app",
     val urlEdited: Boolean = false,

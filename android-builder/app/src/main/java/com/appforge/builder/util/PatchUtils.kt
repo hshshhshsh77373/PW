@@ -6,7 +6,7 @@ package com.appforge.builder.util
  */
 object PatchUtils {
 
-    // ── File paths in the target repo (neet-ctrl/PW) ─────────────────────────
+    // ── File paths in the target repo (shakti-shakti/PW) ─────────────────────
     const val PATH_MAIN_ACTIVITY    = "app/src/main/java/com/pwlive/app/MainActivity.kt"
     const val PATH_DOWNLOAD_SERVICE = "app/src/main/java/com/pwlive/app/DownloadService.kt"
     const val PATH_ANNOTATION       = "app/src/main/java/com/pwlive/app/AnnotationOverlayController.kt"
