@@ -731,10 +731,10 @@ function buildChanges(domain, appName) {
     },
     {
       file: '.github/workflows/build.yml',
-      desc: 'CI icon-fetch URLs, APK name & release title',
+      desc: 'CI workflow, APK name & release title',
       severity: '🟡',
       diffs: [
-        { del: `urls = ['https://www.pw.live/favicon.ico', …]`, add: `urls = ['https://${domain}/favicon.ico', …]` },
+        { del: `Fetch & generate app icons`, add: `Verify committed launcher icons` },
         { del: `APK_NAME="PW-Live-v…"`,                         add: `APK_NAME="${sName}-v…"` },
         { del: `name: "PW Live App v…"`,                        add: `name: "${appName} v…"` },
       ]
@@ -749,7 +749,7 @@ function buildChanges(domain, appName) {
     },
     {
       file: 'App Icons — 10 PNG files',
-      desc: 'mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — from favicon (committed in same push)',
+       desc: 'mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — from selected icon source (committed in same push)',
       severity: '🟡',
       diffs: []
     },
@@ -1302,7 +1302,7 @@ async function renderPreview() {
           <div class="ci-icon">🟡</div>
           <div>
             <div class="ci-file">App Icons — 10 PNG files</div>
-            <div class="ci-desc">mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — generated from favicon</div>
+            <div class="ci-desc">mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — generated from selected icon source</div>
             <div style="font-size:12px;color:var(--muted);margin-top:7px">Generated at apply time · not shown in preview</div>
           </div>
         </div>
@@ -1410,8 +1410,8 @@ async function renderPreview() {
           <div class="ci-icon">🟡</div>
           <div>
             <div class="ci-file">App Icons — 10 PNG files</div>
-            <div class="ci-desc">mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — from favicon (committed in same push)</div>
-            <div style="font-size:12px;color:var(--muted);margin-top:7px">Generated at apply time from the favicon above</div>
+            <div class="ci-desc">mipmap-mdpi/hdpi/xhdpi/xxhdpi/xxxhdpi — from selected icon source (committed in same push)</div>
+            <div style="font-size:12px;color:var(--muted);margin-top:7px">Generated at apply time from the selected icon above</div>
           </div>
         </div>`;
       diffArea.innerHTML = html;
