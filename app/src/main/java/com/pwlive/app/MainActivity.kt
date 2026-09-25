@@ -101,6 +101,12 @@ class MainActivity : AppCompatActivity() {
     private var statusBarHeight         = 0       // real px height captured from window insets
     private var mobileUserAgent         = ""
     private var forceInAppEnabled       = false   // Forces ALL http/https links to open inside WebView
+    private data class PendingAddressSearch(
+        val query: String,
+        val requestedUrl: String,
+        var activeUrl: String? = null
+    )
+    @Volatile private var pendingAddressSearch: PendingAddressSearch? = null
     @Volatile private var adBlockEnabled = false   // Request filtering plus YouTube player ad handling
     @Volatile private var adBlockPageUrl = ""
     private val adBlockEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
@@ -579,6 +585,97 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun navigateFromAddressInput(rawInput: String) {
+        val input = rawInput.trim()
+        if (input.isEmpty()) {
+            pendingAddressSearch = null
+            binding.webView.loadUrl("https://www.google.com/")
+            return
+        }
+
+        val url = resolveAddressInput(input)
+        if (url == null) {
+            pendingAddressSearch = null
+            binding.webView.loadUrl(googleSearchUrl(input))
+            return
+        }
+
+        pendingAddressSearch = PendingAddressSearch(
+            query = input,
+            requestedUrl = url
+        )
+        binding.webView.loadUrl(url)
+    }
+
+    private fun resolveAddressInput(input: String): String? {
+        if (input.any { it.isWhitespace() }) return null
+
+        val hasHttpScheme = Regex("^https?://", RegexOption.IGNORE_CASE).containsMatchIn(input)
+        if (hasHttpScheme) {
+            val uri = try { Uri.parse(input) } catch (_: Exception) { return null }
+            return input.takeIf {
+                (uri.scheme.equals("http", true) || uri.scheme.equals("https", true)) &&
+                    !uri.host.isNullOrBlank()
+            }
+        }
+
+        val candidate = if (input.startsWith("//")) "https:$input" else "https://$input"
+        val host = try {
+            Uri.parse(candidate).host?.lowercase(Locale.ROOT)?.trim('[', ']')
+        } catch (_: Exception) {
+            null
+        } ?: return null
+        val looksLikeHost = host == "localhost" ||
+            host.contains('.') ||
+            host.matches(Regex("\\d{1,3}(\\.\\d{1,3}){3}"))
+        return candidate.takeIf { looksLikeHost }
+    }
+
+    private fun googleSearchUrl(query: String): String =
+        Uri.Builder()
+            .scheme("https")
+            .authority("www.google.com")
+            .appendPath("search")
+            .appendQueryParameter("q", query)
+            .build()
+            .toString()
+
+    private fun addressUrlsMatch(first: String, second: String): Boolean {
+        if (first == second) return true
+        return try {
+            val left = Uri.parse(first)
+            val right = Uri.parse(second)
+            left.scheme.equals(right.scheme, ignoreCase = true) &&
+                left.host.equals(right.host, ignoreCase = true) &&
+                left.port == right.port &&
+                left.encodedPath.orEmpty().trimEnd('/') == right.encodedPath.orEmpty().trimEnd('/') &&
+                left.encodedQuery == right.encodedQuery
+        } catch (_: Exception) {
+            false
+        }
+    }
+
+    private fun fallbackFailedAddressToSearch(view: WebView, failedUrl: String): Boolean {
+        val pending = pendingAddressSearch ?: return false
+        val matchesRequest = addressUrlsMatch(failedUrl, pending.requestedUrl) ||
+            pending.activeUrl?.let { addressUrlsMatch(failedUrl, it) } == true
+        if (!matchesRequest) return false
+
+        pendingAddressSearch = null
+        binding.progressBar.visibility = View.GONE
+        binding.swipeRefresh.isRefreshing = false
+        if (!isNetworkAvailable()) {
+            showNoInternetPage(view)
+        } else {
+            view.post {
+                if (!isFinishing && view === binding.webView) {
+                    view.loadUrl(googleSearchUrl(pending.query))
+                }
+            }
+        }
+        return true
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         val webView = binding.webView
@@ -996,6 +1093,7 @@ class MainActivity : AppCompatActivity() {
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
                 adBlockPageUrl = url
+                pendingAddressSearch?.activeUrl = url
                 binding.progressBar.visibility = View.VISIBLE
                 annotationOverlayController?.setVideoDetected(false)
                 injectBlobHooks(view)
@@ -1008,6 +1106,13 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
+                pendingAddressSearch?.let { pending ->
+                    if (addressUrlsMatch(url, pending.requestedUrl) ||
+                        pending.activeUrl?.let { addressUrlsMatch(url, it) } == true
+                    ) {
+                        pendingAddressSearch = null
+                    }
+                }
 
                 // YouTube serves some ads using first-party player/video
                 // requests, which cannot be safely blocked at the network layer.
@@ -1090,9 +1195,20 @@ class MainActivity : AppCompatActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
+                    if (fallbackFailedAddressToSearch(view, request.url.toString())) return
                     binding.progressBar.visibility = View.GONE
                     binding.swipeRefresh.isRefreshing = false
                     if (!isNetworkAvailable()) showNoInternetPage(view)
+                }
+            }
+
+            override fun onReceivedHttpError(
+                view: WebView,
+                request: WebResourceRequest,
+                errorResponse: WebResourceResponse
+            ) {
+                if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                    fallbackFailedAddressToSearch(view, request.url.toString())
                 }
             }
         }
@@ -1872,7 +1988,7 @@ class MainActivity : AppCompatActivity() {
                     }
                 }
                 dialogLayout.addView(TextView(this@MainActivity).apply {
-                    text = "Navigate to URL"
+                    text = "Open a website or search"
                     textSize = 15f
                     typeface = Typeface.DEFAULT_BOLD
                     setTextColor(Color.parseColor("#EDE9FF"))
@@ -1883,9 +1999,8 @@ class MainActivity : AppCompatActivity() {
                     textSize = 12f
                     setTextColor(Color.parseColor("#EDE9FF"))
                     setHintTextColor(Color.parseColor("#9892C8"))
-                    hint = "https://..."
-                    inputType = android.text.InputType.TYPE_CLASS_TEXT or
-                        android.text.InputType.TYPE_TEXT_VARIATION_URI
+                    hint = "Enter a URL or search Google"
+                    inputType = android.text.InputType.TYPE_CLASS_TEXT
                     setSingleLine(true)
                     imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
                     background = GradientDrawable().apply {
@@ -1931,13 +2046,8 @@ class MainActivity : AppCompatActivity() {
                 dialogLayout.addView(pasteRow)
                 AlertDialog.Builder(this@MainActivity)
                     .setView(dialogLayout)
-                    .setPositiveButton("Go") { _, _ ->
-                        var url = urlInput.text.toString().trim()
-                        if (url.isNotBlank()) {
-                            if (!url.startsWith("http://") && !url.startsWith("https://"))
-                                url = "https://$url"
-                            binding.webView.loadUrl(url)
-                        }
+                    .setPositiveButton("Go / Search") { _, _ ->
+                        navigateFromAddressInput(urlInput.text.toString())
                     }
                     .setNegativeButton("Cancel", null)
                     .create().also { dialog ->
