@@ -97,6 +97,11 @@
             android:name="com.pwlive.app.DownloadReceiver"
             android:exported="false" />
 
+        <!-- System PiP controls for the active WebView video -->
+        <receiver
+            android:name="com.pwlive.app.PipActionReceiver"
+            android:exported="false" />
+
         <!-- Download Provider -->
         <provider
             android:name="androidx.core.content.FileProvider"

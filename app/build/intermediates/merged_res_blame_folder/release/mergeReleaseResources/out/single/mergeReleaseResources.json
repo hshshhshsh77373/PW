@@ -4,16 +4,16 @@
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_annotation_content_paste.xml"
     },
     {
-        "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/mipmap-xxxhdpi_ic_launcher.png.flat",
-        "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/mipmap-xxxhdpi/ic_launcher.png"
+        "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable_ic_annotation_screenshot.xml.flat",
+        "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_annotation_screenshot.xml"
     },
     {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/mipmap-xxhdpi_ic_launcher_round.png.flat",
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/mipmap-xxhdpi/ic_launcher_round.png"
     },
     {
-        "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable_ic_annotation_screenshot.xml.flat",
-        "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_annotation_screenshot.xml"
+        "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/mipmap-xxxhdpi_ic_launcher.png.flat",
+        "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/mipmap-xxxhdpi/ic_launcher.png"
     },
     {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/mipmap-xxhdpi_ic_launcher.png.flat",
@@ -48,20 +48,28 @@
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_annotation_pause.xml"
     },
     {
-        "merged": "com.pwlive.app-release-35:/drawable_ic_picture_in_picture.xml.flat",
-        "source": "com.pwlive.app-main-36:/drawable/ic_picture_in_picture.xml"
-    },
-    {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable-nodpi_laser_pointer.png.flat",
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable-nodpi/laser_pointer.png"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_pip_rewind_10.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_pip_rewind_10.xml"
     },
     {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable_ic_annotation_highlight.xml.flat",
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_annotation_highlight.xml"
     },
     {
+        "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable_ic_picture_in_picture.xml.flat",
+        "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_picture_in_picture.xml"
+    },
+    {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable_ic_annotation_colorize.xml.flat",
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_annotation_colorize.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_pip_play.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_pip_play.xml"
     },
     {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable-nodpi_annotation_pencil.png.flat",
@@ -88,6 +96,10 @@
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/layout/activity_main.xml"
     },
     {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_pip_forward_10.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_pip_forward_10.xml"
+    },
+    {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/mipmap-xhdpi_ic_launcher.png.flat",
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/mipmap-xhdpi/ic_launcher.png"
     },
@@ -98,6 +110,10 @@
     {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable_ic_annotation_delete.xml.flat",
         "source": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-main-36:/drawable/ic_annotation_delete.xml"
+    },
+    {
+        "merged": "com.pwlive.app-release-35:/drawable_ic_pip_pause.xml.flat",
+        "source": "com.pwlive.app-main-36:/drawable/ic_pip_pause.xml"
     },
     {
         "merged": "/home/runner/.gradle/daemon/9.2.1/com.pwlive.app-release-35:/drawable_ic_annotation_undo.xml.flat",

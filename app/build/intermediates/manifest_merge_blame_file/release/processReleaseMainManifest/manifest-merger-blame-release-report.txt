@@ -115,7 +115,7 @@
 59-->[androidx.core:core:1.13.1] /home/runner/.gradle/caches/9.2.1/transforms/80e92a95d75546759a5d6d5b13ed785b/transformed/core-1.13.1/AndroidManifest.xml:26:22-94
 60
 61    <application
-61-->/home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-88:19
+61-->/home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-93:19
 62        android:allowBackup="true"
 62-->/home/runner/workspace/app/src/main/AndroidManifest.xml:41:9-35
 63        android:appComponentFactory="androidx.core.app.CoreComponentFactory"
@@ -185,88 +185,96 @@
 98            android:exported="false" />
 98-->/home/runner/workspace/app/src/main/AndroidManifest.xml:75:13-37
 99
-100        <!-- Download Provider -->
-101        <provider
-102            android:name="androidx.core.content.FileProvider"
-102-->/home/runner/workspace/app/src/main/AndroidManifest.xml:79:13-62
-103            android:authorities="com.pwlive.app.fileprovider"
-103-->/home/runner/workspace/app/src/main/AndroidManifest.xml:80:13-64
-104            android:exported="false"
-104-->/home/runner/workspace/app/src/main/AndroidManifest.xml:81:13-37
-105            android:grantUriPermissions="true" >
-105-->/home/runner/workspace/app/src/main/AndroidManifest.xml:82:13-47
-106            <meta-data
-106-->/home/runner/workspace/app/src/main/AndroidManifest.xml:83:13-85:54
-107                android:name="android.support.FILE_PROVIDER_PATHS"
-107-->/home/runner/workspace/app/src/main/AndroidManifest.xml:84:17-67
-108                android:resource="@xml/file_paths" />
-108-->/home/runner/workspace/app/src/main/AndroidManifest.xml:85:17-51
-109        </provider>
-110        <provider
-110-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:24:9-32:20
-111            android:name="androidx.startup.InitializationProvider"
-111-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:25:13-67
-112            android:authorities="com.pwlive.app.androidx-startup"
-112-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:26:13-68
-113            android:exported="false" >
-113-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:27:13-37
-114            <meta-data
-114-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:29:13-31:52
-115                android:name="androidx.emoji2.text.EmojiCompatInitializer"
-115-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:30:17-75
-116                android:value="androidx.startup" />
-116-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:31:17-49
-117            <meta-data
-117-->[androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:29:13-31:52
-118                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
-118-->[androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:30:17-78
-119                android:value="androidx.startup" />
-119-->[androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:31:17-49
-120            <meta-data
-120-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:29:13-31:52
-121                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
-121-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:30:17-85
-122                android:value="androidx.startup" />
-122-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:31:17-49
-123        </provider>
-124
-125        <receiver
-125-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:34:9-52:20
-126            android:name="androidx.profileinstaller.ProfileInstallReceiver"
-126-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:35:13-76
-127            android:directBootAware="false"
-127-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:36:13-44
-128            android:enabled="true"
-128-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:37:13-35
-129            android:exported="true"
-129-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:38:13-36
-130            android:permission="android.permission.DUMP" >
-130-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:39:13-57
-131            <intent-filter>
-131-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:40:13-42:29
-132                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
-132-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:41:17-91
-132-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:41:25-88
-133            </intent-filter>
-134            <intent-filter>
-134-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:43:13-45:29
-135                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
-135-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:44:17-85
-135-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:44:25-82
-136            </intent-filter>
-137            <intent-filter>
-137-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:46:13-48:29
-138                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
-138-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:47:17-88
-138-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:47:25-85
-139            </intent-filter>
-140            <intent-filter>
-140-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:49:13-51:29
-141                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
-141-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:50:17-95
-141-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:50:25-92
-142            </intent-filter>
-143        </receiver>
-144    </application>
-145
-146</manifest>
+100        <!-- System PiP controls for the active WebView video -->
+101        <receiver
+101-->/home/runner/workspace/app/src/main/AndroidManifest.xml:78:9-80:40
+102            android:name="com.pwlive.app.PipActionReceiver"
+102-->/home/runner/workspace/app/src/main/AndroidManifest.xml:79:13-46
+103            android:exported="false" />
+103-->/home/runner/workspace/app/src/main/AndroidManifest.xml:80:13-37
+104
+105        <!-- Download Provider -->
+106        <provider
+107            android:name="androidx.core.content.FileProvider"
+107-->/home/runner/workspace/app/src/main/AndroidManifest.xml:84:13-62
+108            android:authorities="com.pwlive.app.fileprovider"
+108-->/home/runner/workspace/app/src/main/AndroidManifest.xml:85:13-64
+109            android:exported="false"
+109-->/home/runner/workspace/app/src/main/AndroidManifest.xml:86:13-37
+110            android:grantUriPermissions="true" >
+110-->/home/runner/workspace/app/src/main/AndroidManifest.xml:87:13-47
+111            <meta-data
+111-->/home/runner/workspace/app/src/main/AndroidManifest.xml:88:13-90:54
+112                android:name="android.support.FILE_PROVIDER_PATHS"
+112-->/home/runner/workspace/app/src/main/AndroidManifest.xml:89:17-67
+113                android:resource="@xml/file_paths" />
+113-->/home/runner/workspace/app/src/main/AndroidManifest.xml:90:17-51
+114        </provider>
+115        <provider
+115-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:24:9-32:20
+116            android:name="androidx.startup.InitializationProvider"
+116-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:25:13-67
+117            android:authorities="com.pwlive.app.androidx-startup"
+117-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:26:13-68
+118            android:exported="false" >
+118-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:27:13-37
+119            <meta-data
+119-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:29:13-31:52
+120                android:name="androidx.emoji2.text.EmojiCompatInitializer"
+120-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:30:17-75
+121                android:value="androidx.startup" />
+121-->[androidx.emoji2:emoji2:1.3.0] /home/runner/.gradle/caches/9.2.1/transforms/70d810d41d38813e0f1639a156117bab/transformed/jetified-emoji2-1.3.0/AndroidManifest.xml:31:17-49
+122            <meta-data
+122-->[androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:29:13-31:52
+123                android:name="androidx.lifecycle.ProcessLifecycleInitializer"
+123-->[androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:30:17-78
+124                android:value="androidx.startup" />
+124-->[androidx.lifecycle:lifecycle-process:2.8.3] /home/runner/.gradle/caches/9.2.1/transforms/14fa7f7dac624e2eeec7b571b6b75601/transformed/jetified-lifecycle-process-2.8.3/AndroidManifest.xml:31:17-49
+125            <meta-data
+125-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:29:13-31:52
+126                android:name="androidx.profileinstaller.ProfileInstallerInitializer"
+126-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:30:17-85
+127                android:value="androidx.startup" />
+127-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:31:17-49
+128        </provider>
+129
+130        <receiver
+130-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:34:9-52:20
+131            android:name="androidx.profileinstaller.ProfileInstallReceiver"
+131-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:35:13-76
+132            android:directBootAware="false"
+132-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:36:13-44
+133            android:enabled="true"
+133-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:37:13-35
+134            android:exported="true"
+134-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:38:13-36
+135            android:permission="android.permission.DUMP" >
+135-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:39:13-57
+136            <intent-filter>
+136-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:40:13-42:29
+137                <action android:name="androidx.profileinstaller.action.INSTALL_PROFILE" />
+137-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:41:17-91
+137-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:41:25-88
+138            </intent-filter>
+139            <intent-filter>
+139-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:43:13-45:29
+140                <action android:name="androidx.profileinstaller.action.SKIP_FILE" />
+140-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:44:17-85
+140-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:44:25-82
+141            </intent-filter>
+142            <intent-filter>
+142-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:46:13-48:29
+143                <action android:name="androidx.profileinstaller.action.SAVE_PROFILE" />
+143-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:47:17-88
+143-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:47:25-85
+144            </intent-filter>
+145            <intent-filter>
+145-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:49:13-51:29
+146                <action android:name="androidx.profileinstaller.action.BENCHMARK_OPERATION" />
+146-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:50:17-95
+146-->[androidx.profileinstaller:profileinstaller:1.3.1] /home/runner/.gradle/caches/9.2.1/transforms/3408425bf21b2b2223ceca2088d0e5cb/transformed/jetified-profileinstaller-1.3.1/AndroidManifest.xml:50:25-92
+147            </intent-filter>
+148        </receiver>
+149    </application>
+150
+151</manifest>

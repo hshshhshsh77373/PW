@@ -1,20 +1,20 @@
 -- Merging decision tree log ---
 provider#androidx.core.content.FileProvider
-INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:78:9-86:20
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:83:9-91:20
 	android:grantUriPermissions
-		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:82:13-47
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:87:13-47
 	android:authorities
 		INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
-		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:80:13-64
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:85:13-64
 	android:exported
-		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:81:13-37
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:86:13-37
 	android:name
-		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:79:13-62
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:84:13-62
 manifest
-ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-90:12
-INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-90:12
-INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-90:12
-INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-90:12
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-95:12
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-95:12
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-95:12
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:2:1-95:12
 MERGED from [androidx.databinding:viewbinding:8.3.2] /home/runner/.gradle/caches/9.2.1/transforms/afa63925671532907a977de899d8e4f7/transformed/jetified-viewbinding-8.3.2/AndroidManifest.xml:2:1-7:12
 MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:17:1-24:12
 MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /home/runner/.gradle/caches/9.2.1/transforms/7b81a77a7c6dc620f13ca8854175cd9f/transformed/constraintlayout-2.1.4/AndroidManifest.xml:2:1-11:12
@@ -173,8 +173,8 @@ ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:38:5-89
 	android:name
 		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:38:19-61
 application
-ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-88:19
-INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-88:19
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-93:19
+INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml:40:5-93:19
 MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:22:5-20
 MERGED from [com.google.android.material:material:1.12.0] /home/runner/.gradle/caches/9.2.1/transforms/4972dbf7d782426c6f84e43af955ddf3/transformed/material-1.12.0/AndroidManifest.xml:22:5-20
 MERGED from [androidx.constraintlayout:constraintlayout:2.1.4] /home/runner/.gradle/caches/9.2.1/transforms/7b81a77a7c6dc620f13ca8854175cd9f/transformed/constraintlayout-2.1.4/AndroidManifest.xml:9:5-20
@@ -255,12 +255,18 @@ ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:73:9-75:40
 		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:75:13-37
 	android:name
 		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:74:13-45
-meta-data#android.support.FILE_PROVIDER_PATHS
-ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:83:13-85:54
-	android:resource
-		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:85:17-51
+receiver#com.pwlive.app.PipActionReceiver
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:78:9-80:40
+	android:exported
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:80:13-37
 	android:name
-		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:84:17-67
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:79:13-46
+meta-data#android.support.FILE_PROVIDER_PATHS
+ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:88:13-90:54
+	android:resource
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:90:17-51
+	android:name
+		ADDED from /home/runner/workspace/app/src/main/AndroidManifest.xml:89:17-67
 uses-sdk
 INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml reason: use-sdk injection requested
 INJECTED from /home/runner/workspace/app/src/main/AndroidManifest.xml
