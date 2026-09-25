@@ -207,8 +207,13 @@ internal class AnnotationOverlayController(
 
     private fun createFloatingIcon() {
         val icon = ImageView(context).apply {
-            contentDescription = "Open annotation tools"
-            setImageResource(R.drawable.annotation_pencil)
+            contentDescription =
+                if (annotationVisible) "Open annotation tools"
+                else "Enable annotation tools"
+            setImageResource(
+                if (annotationVisible) R.drawable.annotation_pencil
+                else R.drawable.ic_annotation_visibility_off
+            )
             scaleType = ImageView.ScaleType.FIT_CENTER
             layoutParams = FrameLayout.LayoutParams(dp(82f), dp(82f)).apply {
                 leftMargin = dp(26f)
@@ -244,7 +249,12 @@ internal class AnnotationOverlayController(
                 MotionEvent.ACTION_UP -> {
                     if (!moved) {
                         view.performClick()
-                        openToolbar()
+                        if (annotationVisible) {
+                            openToolbar()
+                        } else {
+                            setAnnotationVisible(true)
+                            openToolbar()
+                        }
                     }
                     true
                 }
@@ -269,6 +279,7 @@ internal class AnnotationOverlayController(
         }
 
         if (floatingIcon == null) createFloatingIcon()
+        updateFloatingIcon()
         overlay.visibility = View.VISIBLE
         floatingIcon?.visibility = if (toolbarExpanded) View.GONE else View.VISIBLE
         stylusView.annotationEnabled = annotationVisible
@@ -302,6 +313,7 @@ internal class AnnotationOverlayController(
         floatingIcon?.translationY = 0f
         selectedTool = AnnotationTool.LASER
         annotationVisible = true
+        updateFloatingIcon()
         dropperArmed = false
         stylusIndicator = StylusIndicator.WAITING
         showFadeSlider = false
@@ -608,16 +620,35 @@ internal class AnnotationOverlayController(
         }
     }
 
+    private fun updateFloatingIcon() {
+        floatingIcon?.let {
+            it.setImageResource(
+                if (annotationVisible) {
+                    R.drawable.annotation_pencil
+                } else {
+                    R.drawable.ic_annotation_visibility_off
+                }
+            )
+            it.contentDescription =
+                if (annotationVisible) "Open annotation tools"
+                else "Enable annotation tools"
+        }
+    }
+
     private fun setAnnotationVisible(visible: Boolean) {
         annotationVisible = visible
         if (!visible) {
             closeSettingsPanel()
             dropperArmed = false
             stylusView.dropperArmed = false
+            // The disabled state is represented by the floating eye icon, not
+            // by an untouchable full-screen layer. This keeps the icon usable.
+            if (toolbarExpanded) closeToolbar()
         }
         stylusView.annotationEnabled = isAnnotationAvailable() && visible
         stylusView.inkVisible = visible
         updateEyeButton()
+        updateFloatingIcon()
         notifyExternalInputRegion()
     }
 

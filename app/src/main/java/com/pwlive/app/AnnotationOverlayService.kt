@@ -103,7 +103,7 @@ class AnnotationOverlayService : Service() {
         }
 
         override fun setInputEnabled(enabled: Boolean, toolbarBounds: Rect) {
-            setOverlayInputMode(enabled)
+            setOverlayInputMode()
         }
     }
 
@@ -207,17 +207,14 @@ class AnnotationOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
 
-    private fun setOverlayInputMode(enabled: Boolean) {
+    private fun setOverlayInputMode() {
         if (!::overlayRoot.isInitialized || !::windowParams.isInitialized) return
-        // WindowManager.LayoutParams does not expose arbitrary touch regions
-        // through the public SDK. Keep the whole annotation window interactive
-        // while annotations are enabled, and make it click-through otherwise
-        // so the app below receives normal touches.
-        windowParams.flags = if (enabled) {
+        // Keep the global window touchable in both states. When annotations are
+        // hidden, the floating disabled-eye icon is the only visible control
+        // and must still be able to receive the tap that re-enables the tools.
+        // The public SDK has no arbitrary touch-region API for this window.
+        windowParams.flags =
             windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        } else {
-            windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
-        }
         try {
             windowManager.updateViewLayout(overlayRoot, windowParams)
         } catch (_: Exception) {
