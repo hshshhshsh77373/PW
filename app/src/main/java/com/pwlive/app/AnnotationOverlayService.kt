@@ -12,7 +12,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.graphics.Region
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioManager
@@ -102,7 +101,7 @@ class AnnotationOverlayService : Service() {
         }
 
         override fun setInputEnabled(enabled: Boolean, toolbarBounds: Rect) {
-            setOverlayInputMode(enabled, toolbarBounds)
+            setOverlayInputMode(enabled)
         }
     }
 
@@ -206,15 +205,17 @@ class AnnotationOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
 
-    private fun setOverlayInputMode(enabled: Boolean, toolbarBounds: Rect) {
+    private fun setOverlayInputMode(enabled: Boolean) {
         if (!::overlayRoot.isInitialized || !::windowParams.isInitialized) return
-        val region = Region()
-        if (enabled) {
-            region.set(0, 0, overlayRoot.width, overlayRoot.height)
-        } else if (!toolbarBounds.isEmpty) {
-            region.set(toolbarBounds)
+        // WindowManager.LayoutParams does not expose arbitrary touch regions
+        // through the public SDK. Keep the whole annotation window interactive
+        // while annotations are enabled, and make it click-through otherwise
+        // so the app below receives normal touches.
+        windowParams.flags = if (enabled) {
+            windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
         }
-        windowParams.touchableRegion = region
         try {
             windowManager.updateViewLayout(overlayRoot, windowParams)
         } catch (_: Exception) {
