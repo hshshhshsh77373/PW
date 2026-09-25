@@ -6352,6 +6352,77 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 var all=videos();
                 return all.filter(function(v){return !v.paused&&!v.ended;})[0]||all[0]||null;
               }
+              function restorePipPresentation(){
+                var saved=window.__pwPipPresentationState;
+                if(!saved) return true;
+                try {
+                  if(saved.style&&saved.style.parentNode) saved.style.parentNode.removeChild(saved.style);
+                  saved.nodes.forEach(function(item){
+                    if(!item.el) return;
+                    if(item.style===null) item.el.removeAttribute('style');
+                    else item.el.setAttribute('style',item.style);
+                    if(item.className===null) item.el.removeAttribute('class');
+                    else item.el.setAttribute('class',item.className);
+                  });
+                } catch(_){}
+                window.__pwPipPresentationState=null;
+                return true;
+              }
+              window.__pwSetPipPresentation=function(enabled){
+                if(!enabled) return restorePipPresentation();
+                if(window.__pwPipPresentationState) return true;
+                var v=activeVideo();
+                if(!v||!document.body||!document.documentElement) return false;
+
+                var nodes=[];
+                var seen=[];
+                var el=v;
+                while(el&&el.nodeType===1&&nodes.length<64&&seen.indexOf(el)<0){
+                  seen.push(el);
+                  nodes.push({el:el,style:el.getAttribute('style'),className:el.getAttribute('class')});
+                  el.classList.add('__pw_pip_path');
+                  if(el!==v){
+                    ['overflow','transform','filter','perspective','contain','clip-path','mask','will-change']
+                      .forEach(function(name){
+                        var value=name==='overflow'?'visible':
+                          (name==='will-change'?'auto':'none');
+                        el.style.setProperty(name,value,'important');
+                      });
+                  }
+                  if(el===document.documentElement) break;
+                  var root=el.getRootNode?el.getRootNode():null;
+                  el=el.parentElement||(root&&root.host)||null;
+                }
+                if(seen.indexOf(document.body)<0){
+                  nodes.push({el:document.body,style:document.body.getAttribute('style'),
+                    className:document.body.getAttribute('class')});
+                  document.body.classList.add('__pw_pip_path');
+                }
+                if(seen.indexOf(document.documentElement)<0){
+                  nodes.push({el:document.documentElement,
+                    style:document.documentElement.getAttribute('style'),
+                    className:document.documentElement.getAttribute('class')});
+                  document.documentElement.classList.add('__pw_pip_path');
+                }
+                v.classList.add('__pw_pip_video');
+
+                var style=document.createElement('style');
+                style.setAttribute('data-pw-pip-presentation','true');
+                style.textContent=
+                  'html,body{width:100vw!important;height:100vh!important;margin:0!important;' +
+                  'padding:0!important;overflow:hidden!important;background:#000!important}' +
+                  'body *{visibility:hidden!important}' +
+                  '.__pw_pip_path,.__pw_pip_video{visibility:visible!important}' +
+                  'video.__pw_pip_video{display:block!important;position:fixed!important;' +
+                  'inset:0!important;width:100vw!important;height:100vh!important;' +
+                  'min-width:0!important;min-height:0!important;max-width:none!important;' +
+                  'max-height:none!important;margin:0!important;padding:0!important;' +
+                  'object-fit:contain!important;background:#000!important;' +
+                  'z-index:2147483647!important}';
+                (document.head||document.documentElement).appendChild(style);
+                window.__pwPipPresentationState={style:style,nodes:nodes};
+                return true;
+              };
               function reportBounds(){
                 var all=videos();
                 var v=all.filter(function(item){return !item.paused&&!item.ended;})[0]||all[0]||null;
@@ -6441,7 +6512,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     Color.parseColor("#57E6D6")
                 )
             }
-            elevation = 16f * resources.displayMetrics.density
+            elevation = 64f * resources.displayMetrics.density
             visibility = View.GONE
             isClickable = true
             isFocusable = true
@@ -6469,12 +6540,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val edgeInset = (8f * density + 0.5f).toInt()
 
         val videoRect = videoRectInRoot()
-        val settingsAreOpen = floatingPanel?.visibility == View.VISIBLE
         val shouldShow = pipFeatureEnabled &&
             isPictureInPictureSupported() &&
             videoPlaybackActive &&
             !inPictureInPictureMode &&
-            !settingsAreOpen &&
             videoRect != null &&
             root.width >= buttonSize &&
             root.height >= buttonSize
@@ -6596,6 +6665,16 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 Toast.makeText(this, "Could not start Picture-in-Picture", Toast.LENGTH_SHORT).show()
             }
         }
+    }
+
+    private fun setPipVideoOnlyPresentation(enabled: Boolean) {
+        if (!::binding.isInitialized) return
+        val enabledLiteral = if (enabled) "true" else "false"
+        binding.webView.evaluateJavascript(
+            "(function(){try{return !!(window.__pwSetPipPresentation && " +
+                "window.__pwSetPipPresentation($enabledLiteral));}catch(_){return false;}})();",
+            null
+        )
     }
 
     private fun injectBlobHooks(view: WebView) {
@@ -6734,7 +6813,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         if (isInPictureInPictureMode) {
             pipButton?.visibility = View.GONE
             floatingPanel?.visibility = View.GONE
+            if (binding.fullscreenContainer.visibility != View.VISIBLE) {
+                setPipVideoOnlyPresentation(enabled = true)
+            }
         } else {
+            setPipVideoOnlyPresentation(enabled = false)
             floatingPanel?.visibility = View.VISIBLE
             updatePipButtonPosition()
         }
