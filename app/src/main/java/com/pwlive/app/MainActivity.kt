@@ -101,7 +101,10 @@ class MainActivity : AppCompatActivity() {
     private var statusBarHeight         = 0       // real px height captured from window insets
     private var mobileUserAgent         = ""
     private var forceInAppEnabled       = false   // Forces ALL http/https links to open inside WebView
-    private var adBlockEnabled          = false   // Blocks ads via shouldInterceptRequest
+    @Volatile private var adBlockEnabled = false   // Request filtering plus YouTube player ad handling
+    private val youtubeAdBlockerScript by lazy(LazyThreadSafetyMode.NONE) {
+        assets.open("youtube_ad_blocker.js").bufferedReader().use { it.readText() }
+    }
     private var lockZoomEnabled         = false   // Disables pinch-to-zoom
     private val activeVisualEffects     = mutableSetOf<String>()   // IDs of currently-on visual effects
     private val aiChatHistory           = mutableListOf<Pair<String,String>>() // (role, content)
@@ -526,6 +529,17 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun injectYouTubeAdBlocker(view: WebView, pageUrl: String) {
+        if (!adBlockEnabled) return
+        val host = Uri.parse(pageUrl).host?.lowercase(Locale.ROOT)?.trimEnd('.') ?: return
+        if (host != "youtube.com" && !host.endsWith(".youtube.com")) return
+        try {
+            view.evaluateJavascript(youtubeAdBlockerScript, null)
+        } catch (error: Exception) {
+            android.util.Log.w("PWAdBlocker", "Could not inject YouTube ad filtering", error)
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         val webView = binding.webView
@@ -609,15 +623,39 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                if (adBlockEnabled && isAdRequest(request.url.toString(), request.url.host ?: "")) {
-                    return WebResourceResponse("text/plain", "utf-8",
-                        java.io.ByteArrayInputStream(ByteArray(0)))
+                val requestUrl = request.url
+                if (adBlockEnabled &&
+                    !request.isForMainFrame &&
+                    isAdRequest(requestUrl.toString(), requestUrl.host ?: "")
+                ) {
+                    return WebResourceResponse(
+                        "text/plain",
+                        "utf-8",
+                        204,
+                        "No Content",
+                        mapOf("Cache-Control" to "no-store"),
+                        java.io.ByteArrayInputStream(ByteArray(0))
+                    )
                 }
                 return super.shouldInterceptRequest(view, request)
             }
 
             private fun isAdRequest(url: String, host: String): Boolean {
-                // Block by known ad/tracker domains (same as Brave & AdGuard DNS lists)
+                val normalizedHost = host.lowercase(Locale.ROOT).trimEnd('.')
+                if (normalizedHost == "youtube.com" || normalizedHost.endsWith(".youtube.com")) {
+                    // YouTube's ad and video media can share googlevideo.com.
+                    // Only block endpoints dedicated to first-party ad delivery.
+                    val path = Uri.parse(url).encodedPath.orEmpty().lowercase(Locale.ROOT)
+                    if (path == "/pagead" ||
+                        path.startsWith("/pagead/") ||
+                        path == "/api/stats/ads" ||
+                        path.startsWith("/api/stats/ads/")
+                    ) {
+                        return true
+                    }
+                }
+
+                // Block known advertising and tracking domains.
                 val adDomains = setOf(
                     "doubleclick.net", "googlesyndication.com", "googleadservices.com",
                     "adservice.google.com", "adservice.google.co.in",
@@ -677,7 +715,7 @@ class MainActivity : AppCompatActivity() {
 
                 // Exact host match or subdomain match
                 for (domain in adDomains) {
-                    if (host == domain || host.endsWith(".$domain")) return true
+                    if (normalizedHost == domain || normalizedHost.endsWith(".$domain")) return true
                 }
 
                 // Block by URL path patterns (common across any domain)
@@ -702,7 +740,7 @@ class MainActivity : AppCompatActivity() {
                     "tracker.", "track.", "pixel.", "beacon.", "stat.", "stats.",
                     "analytics.", "telemetry.", "metrics.", "counter.")
                 for (sub in adSubdomains) {
-                    if (host.startsWith(sub)) return true
+                    if (normalizedHost.startsWith(sub)) return true
                 }
 
                 return false
@@ -874,6 +912,10 @@ class MainActivity : AppCompatActivity() {
             override fun onPageFinished(view: WebView, url: String) {
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
+
+                // YouTube serves some ads using first-party player/video
+                // requests, which cannot be safely blocked at the network layer.
+                injectYouTubeAdBlocker(view, url)
 
                 // ── Dark mode: re-inject CSS on every new page ─────────────
                 if (darkModeEnabled) injectDarkModeCSS(view, true)
@@ -3150,7 +3192,7 @@ class MainActivity : AppCompatActivity() {
             // Ad Blocker
             container.addView(toggleRow(
                 icon = "🛡", title = "Ad Blocker",
-                sub  = if (adBlockEnabled) "Ads & trackers blocked — Brave-style filtering active"
+                sub  = if (adBlockEnabled) "Known ad requests blocked; YouTube ads skipped when possible"
                        else "Ads & trackers allowed (toggle to block)",
                 iconColor = if (adBlockEnabled) cSuccess else cAccent2,
                 checked = adBlockEnabled
