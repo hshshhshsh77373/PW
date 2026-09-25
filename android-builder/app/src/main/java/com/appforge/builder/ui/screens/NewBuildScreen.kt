@@ -1,5 +1,7 @@
 package com.appforge.builder.ui.screens
 
+import androidx.activity.compose.rememberLauncherForActivityResult
+import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.*
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
@@ -17,6 +19,7 @@ import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontStyle
 import androidx.compose.ui.text.font.FontWeight
@@ -32,6 +35,7 @@ import com.appforge.builder.viewmodel.BuildPhase
 import com.appforge.builder.viewmodel.BuildViewModel
 import com.appforge.builder.viewmodel.DiffLine
 import com.appforge.builder.viewmodel.DiffLineType
+import com.appforge.builder.viewmodel.IconSource
 import com.appforge.builder.viewmodel.PreviewFileDiff
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -107,6 +111,19 @@ private fun FormSection(
     val isPreview = phase is BuildPhase.Preview
     val error = uiState.error
     val clipboardManager = LocalClipboardManager.current
+    val context = LocalContext.current
+    val imagePicker = rememberLauncherForActivityResult(
+        contract = ActivityResultContracts.OpenDocument()
+    ) { uri ->
+        uri ?: return@rememberLauncherForActivityResult
+        try {
+            context.contentResolver.openInputStream(uri)?.use { input ->
+                buildVm.selectUploadedIcon(input.readBytes())
+            } ?: buildVm.selectUploadedIcon(ByteArray(0))
+        } catch (_: Exception) {
+            buildVm.selectUploadedIcon(ByteArray(0))
+        }
+    }
 
     // Target URL field
     SectionHeader(title = "Target Website")
@@ -197,7 +214,13 @@ private fun FormSection(
 
     // Preview card
     AnimatedVisibility(isPreview && uiState.previewBitmap != null) {
-        PreviewCard(buildVm = buildVm, uiState = uiState)
+        PreviewCard(
+            buildVm = buildVm,
+            uiState = uiState,
+            onPickUploadedIcon = {
+                imagePicker.launch(arrayOf("image/png", "image/webp"))
+            }
+        )
     }
 
     // Buttons
@@ -227,7 +250,8 @@ private fun FormSection(
 @Composable
 private fun PreviewCard(
     buildVm: BuildViewModel,
-    uiState: com.appforge.builder.viewmodel.BuildUiState
+    uiState: com.appforge.builder.viewmodel.BuildUiState,
+    onPickUploadedIcon: () -> Unit
 ) {
     val form   = uiState.form
     val bitmap = uiState.previewBitmap
@@ -268,6 +292,59 @@ private fun PreviewCard(
                     Text(form.appId, style = MaterialTheme.typography.labelSmall, color = Subtle)
                 }
             }
+
+            Spacer(Modifier.height(16.dp))
+            Text(
+                "Choose app icon",
+                style = MaterialTheme.typography.labelLarge,
+                color = OnSurfaceVariant,
+                fontWeight = FontWeight.SemiBold
+            )
+            Spacer(Modifier.height(8.dp))
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp)
+            ) {
+                IconSourceChoice(
+                    title = "Loaded favicon",
+                    subtitle = if (uiState.faviconBitmap != null) {
+                        "Use the website icon"
+                    } else {
+                        "Generated fallback"
+                    },
+                    bitmap = uiState.faviconBitmap,
+                    selected = uiState.iconSource == IconSource.FAVICON,
+                    enabled = uiState.faviconBitmap != null,
+                    onClick = buildVm::selectFaviconIcon,
+                    modifier = Modifier.weight(1f)
+                )
+                IconSourceChoice(
+                    title = "Transparent upload",
+                    subtitle = if (uiState.uploadedBitmap != null) {
+                        "Use uploaded artwork"
+                    } else {
+                        "No background or border"
+                    },
+                    bitmap = uiState.uploadedBitmap,
+                    selected = uiState.iconSource == IconSource.UPLOADED,
+                    enabled = true,
+                    onClick = {
+                        if (uiState.uploadedBitmap != null) {
+                            buildVm.selectUploadedIcon()
+                        } else {
+                            onPickUploadedIcon()
+                        }
+                    },
+                    modifier = Modifier.weight(1f),
+                    onAction = onPickUploadedIcon
+                )
+            }
+            Text(
+                "Uploaded PNG/WebP artwork is kept transparent without adding a white background, rounded corners, or a boundary.",
+                style = MaterialTheme.typography.labelSmall,
+                color = Subtle,
+                modifier = Modifier.padding(top = 8.dp)
+            )
 
             Divider(modifier = Modifier.padding(vertical = 12.dp), color = SurfaceBright)
             ConfigRow("Branch", form.branch)
@@ -312,6 +389,92 @@ private fun PreviewCard(
                     Icon(Icons.Filled.RocketLaunch, null, modifier = Modifier.size(16.dp))
                     Spacer(Modifier.width(6.dp))
                     Text("Apply & Build", fontWeight = FontWeight.SemiBold)
+                }
+            }
+        }
+    }
+}
+
+@Composable
+private fun IconSourceChoice(
+    title: String,
+    subtitle: String,
+    bitmap: android.graphics.Bitmap?,
+    selected: Boolean,
+    enabled: Boolean,
+    onClick: () -> Unit,
+    modifier: Modifier = Modifier,
+    onAction: (() -> Unit)? = null
+) {
+    val borderColor = if (selected) Violet300 else SurfaceBright
+    Surface(
+        modifier = modifier
+            .clip(RoundedCornerShape(12.dp))
+            .clickable(enabled = enabled, onClick = onClick),
+        shape = RoundedCornerShape(12.dp),
+        color = if (selected) Violet600.copy(alpha = 0.14f) else Background,
+        border = BorderStroke(1.dp, borderColor.copy(alpha = if (enabled) 1f else 0.45f))
+    ) {
+        Column(
+            modifier = Modifier.padding(10.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                if (bitmap != null && !bitmap.isRecycled) {
+                    androidx.compose.foundation.Image(
+                        bitmap = bitmap.asImageBitmap(),
+                        contentDescription = title,
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                    )
+                } else {
+                    Box(
+                        modifier = Modifier
+                            .size(46.dp)
+                            .clip(RoundedCornerShape(9.dp))
+                            .background(SurfaceBright),
+                        contentAlignment = Alignment.Center
+                    ) {
+                        Icon(Icons.Outlined.FileUpload, null, tint = Subtle)
+                    }
+                }
+                Icon(
+                    if (selected) Icons.Filled.RadioButtonChecked else Icons.Outlined.RadioButtonUnchecked,
+                    contentDescription = if (selected) "Selected" else "Not selected",
+                    tint = if (selected) Violet300 else Subtle,
+                    modifier = Modifier.size(18.dp)
+                )
+            }
+            Text(
+                title,
+                style = MaterialTheme.typography.labelMedium,
+                color = if (enabled) OnBackground else Subtle,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                subtitle,
+                style = MaterialTheme.typography.labelSmall,
+                color = if (enabled) OnSurfaceVariant else Subtle,
+                maxLines = 2
+            )
+            if (onAction != null) {
+                OutlinedButton(
+                    onClick = onAction,
+                    modifier = Modifier.fillMaxWidth().height(34.dp),
+                    contentPadding = PaddingValues(horizontal = 6.dp),
+                    enabled = enabled,
+                    shape = RoundedCornerShape(8.dp)
+                ) {
+                    Icon(Icons.Outlined.FileUpload, null, modifier = Modifier.size(14.dp))
+                    Spacer(Modifier.width(4.dp))
+                    Text(
+                        if (bitmap == null) "Upload" else "Replace",
+                        style = MaterialTheme.typography.labelSmall
+                    )
                 }
             }
         }

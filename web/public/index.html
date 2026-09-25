@@ -161,6 +161,23 @@ body{min-height:100%;background:
 .favicon-info h3{font-size:15px;font-weight:700;margin-bottom:4px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .favicon-info p{font-size:12px;color:var(--muted)}
 .favicon-placeholder{width:64px;height:64px;border-radius:14px;background:var(--grad);display:flex;align-items:center;justify-content:center;font-size:26px;font-weight:900;color:#fff;flex-shrink:0;box-shadow:0 4px 16px rgba(124,58,237,.4)}
+.icon-choice-area{margin:0 0 22px}
+.icon-choice-label{font-size:12px;font-weight:700;color:var(--muted);margin-bottom:9px}
+.icon-choice-grid{display:grid;grid-template-columns:1fr 1fr;gap:10px}
+.icon-choice{appearance:none;width:100%;text-align:left;color:var(--txt);background:rgba(255,255,255,.03);border:1px solid var(--border);border-radius:var(--r-sm);padding:12px;cursor:pointer;transition:var(--trans);font:inherit}
+.icon-choice:hover{background:rgba(255,255,255,.06);border-color:var(--border2)}
+.icon-choice.selected{background:rgba(124,58,237,.13);border-color:rgba(167,139,250,.75);box-shadow:0 0 0 2px rgba(124,58,237,.12)}
+.icon-choice-top{display:flex;align-items:center;gap:9px}
+.icon-choice-preview{width:48px;height:48px;border-radius:10px;object-fit:contain;display:block;flex-shrink:0;background-color:#111827;background-image:linear-gradient(45deg,rgba(255,255,255,.08) 25%,transparent 25%),linear-gradient(-45deg,rgba(255,255,255,.08) 25%,transparent 25%),linear-gradient(45deg,transparent 75%,rgba(255,255,255,.08) 75%),linear-gradient(-45deg,transparent 75%,rgba(255,255,255,.08) 75%);background-size:12px 12px;background-position:0 0,0 6px,6px -6px,-6px 0}
+.icon-choice-empty{width:48px;height:48px;border-radius:10px;display:flex;align-items:center;justify-content:center;flex-shrink:0;background:rgba(255,255,255,.07);font-size:22px;color:var(--muted)}
+.icon-choice-radio{margin-left:auto;font-size:17px;color:var(--dim)}
+.icon-choice.selected .icon-choice-radio{color:#a78bfa}
+.icon-choice-title{font-size:12px;font-weight:700;margin-top:9px}
+.icon-choice-desc{font-size:11px;color:var(--muted);line-height:1.4;margin-top:2px}
+.icon-choice-button{display:block;width:100%;margin-top:9px;padding:7px 9px;border:1px solid var(--border2);border-radius:7px;background:rgba(255,255,255,.06);color:var(--txt);font:600 11px/1.2 inherit;cursor:pointer}
+.icon-choice-button:hover{background:rgba(255,255,255,.11)}
+.icon-choice-note{font-size:11px;color:var(--dim);margin-top:8px}
+@media(max-width:520px){.icon-choice-grid{grid-template-columns:1fr}}
 
 /* ── Progress list ── */
 .progress-list{list-style:none;display:flex;flex-direction:column;gap:3px}
@@ -332,6 +349,8 @@ const S = {
   owner: 'shakti-shakti',
   repo: 'PW',
   faviconDataUrl: null,
+  uploadedIconDataUrl: null,
+  selectedIconSource: 'favicon',
   changes: [],
   progressItems: [],
   runId: null,
@@ -884,27 +903,29 @@ function generateLetterIcon(letter, bg='#7c3aed') {
   return c.toDataURL('image/png');
 }
 
-async function resizeToBase64(srcDataUrl, size, isRound=false) {
+async function resizeToBase64(srcDataUrl, size, isRound=false, preserveTransparency=false) {
   return new Promise((resolve, reject) => {
     const img = new Image();
     img.onload = () => {
       const c = document.createElement('canvas');
       c.width = c.height = size;
       const ctx = c.getContext('2d');
-      if (isRound) {
-        ctx.beginPath();
-        ctx.arc(size/2, size/2, size/2, 0, Math.PI*2);
-        ctx.closePath(); ctx.clip();
-      } else {
-        const r = Math.round(size * 0.20);
-        ctx.beginPath();
-        ctx.moveTo(r,0); ctx.lineTo(size-r,0);
-        ctx.quadraticCurveTo(size,0,size,r);
-        ctx.lineTo(size,size-r);
-        ctx.quadraticCurveTo(size,size,size-r,size);
-        ctx.lineTo(r,size); ctx.quadraticCurveTo(0,size,0,size-r);
-        ctx.lineTo(0,r); ctx.quadraticCurveTo(0,0,r,0);
-        ctx.closePath(); ctx.clip();
+      if (!preserveTransparency) {
+        if (isRound) {
+          ctx.beginPath();
+          ctx.arc(size/2, size/2, size/2, 0, Math.PI*2);
+          ctx.closePath(); ctx.clip();
+        } else {
+          const r = Math.round(size * 0.20);
+          ctx.beginPath();
+          ctx.moveTo(r,0); ctx.lineTo(size-r,0);
+          ctx.quadraticCurveTo(size,0,size,r);
+          ctx.lineTo(size,size-r);
+          ctx.quadraticCurveTo(size,size,size-r,size);
+          ctx.lineTo(r,size); ctx.quadraticCurveTo(0,size,0,size-r);
+          ctx.lineTo(0,r); ctx.quadraticCurveTo(0,0,r,0);
+          ctx.closePath(); ctx.clip();
+        }
       }
       ctx.drawImage(img, 0, 0, size, size);
       resolve(c.toDataURL('image/png').split(',')[1]);
@@ -912,6 +933,108 @@ async function resizeToBase64(srcDataUrl, size, isRound=false) {
     img.onerror = reject;
     img.src = srcDataUrl;
   });
+}
+
+function readTransparentIcon(file) {
+  return new Promise((resolve, reject) => {
+    if (!file || !['image/png', 'image/webp'].includes(file.type)) {
+      reject(new Error('Choose a transparent PNG or WebP image.'));
+      return;
+    }
+    const reader = new FileReader();
+    reader.onerror = () => reject(new Error('Could not read the selected image.'));
+    reader.onload = () => {
+      const img = new Image();
+      img.onload = () => {
+        // Never paint a background, mask, or border. Existing PNG/WebP alpha
+        // is preserved and normalized to a PNG for the generated icons.
+        const c = document.createElement('canvas');
+        c.width = img.naturalWidth || img.width;
+        c.height = img.naturalHeight || img.height;
+        const ctx = c.getContext('2d');
+        ctx.clearRect(0, 0, c.width, c.height);
+        ctx.drawImage(img, 0, 0);
+        resolve(c.toDataURL('image/png'));
+      };
+      img.onerror = () => reject(new Error('The selected image is not valid.'));
+      img.src = reader.result;
+    };
+    reader.readAsDataURL(file);
+  });
+}
+
+function selectedIconDataUrl() {
+  return S.selectedIconSource === 'uploaded'
+    ? S.uploadedIconDataUrl
+    : S.faviconDataUrl;
+}
+
+function renderIconChoices() {
+  const area = $('#icon-choice-area');
+  if (!area) return;
+  const favicon = S.faviconDataUrl;
+  const uploaded = S.uploadedIconDataUrl;
+  area.classList.remove('hidden');
+  area.innerHTML = `
+    <div class="icon-choice-label">Choose the app icon for this build</div>
+    <div class="icon-choice-grid">
+      <button type="button" class="icon-choice${S.selectedIconSource === 'favicon' ? ' selected' : ''}" id="icon-choice-favicon">
+        <div class="icon-choice-top">
+          ${favicon ? `<img class="icon-choice-preview" src="${favicon}" alt="Loaded favicon"/>` : '<div class="icon-choice-empty">◌</div>'}
+          <span class="icon-choice-radio">${S.selectedIconSource === 'favicon' ? '◉' : '○'}</span>
+        </div>
+        <div class="icon-choice-title">${favicon ? 'Use loaded favicon' : 'Use generated fallback'}</div>
+        <div class="icon-choice-desc">${favicon ? 'Keep the icon found on the target website.' : 'No website favicon was available.'}</div>
+      </button>
+      <button type="button" class="icon-choice${S.selectedIconSource === 'uploaded' ? ' selected' : ''}" id="icon-choice-upload">
+        <div class="icon-choice-top">
+          ${uploaded ? `<img class="icon-choice-preview" src="${uploaded}" alt="Uploaded transparent icon"/>` : '<div class="icon-choice-empty">↑</div>'}
+          <span class="icon-choice-radio">${S.selectedIconSource === 'uploaded' ? '◉' : '○'}</span>
+        </div>
+        <div class="icon-choice-title">${uploaded ? 'Use uploaded image' : 'Upload transparent image'}</div>
+        <div class="icon-choice-desc">PNG/WebP stays transparent with no background or boundary added.</div>
+        <span class="icon-choice-button" id="icon-upload-action">${uploaded ? 'Replace image' : 'Choose image'}</span>
+      </button>
+    </div>
+    <div class="icon-choice-note">The selected option is used for all square and round launcher PNGs.</div>
+    <input id="icon-upload-input" type="file" accept="image/png,image/webp" class="hidden"/>
+  `;
+  $('#icon-choice-favicon').onclick = () => {
+    S.selectedIconSource = 'favicon';
+    renderIconChoices();
+    $('#fav-status').textContent = favicon
+      ? '✓ Using the loaded favicon for app icons'
+      : '⚠ Using the generated fallback icon';
+  };
+  $('#icon-choice-upload').onclick = () => {
+    if (uploaded) {
+      S.selectedIconSource = 'uploaded';
+      renderIconChoices();
+      $('#fav-status').textContent = '✓ Using the uploaded transparent image for app icons';
+    } else {
+      $('#icon-upload-input').click();
+    }
+  };
+  $('#icon-upload-action').onclick = event => {
+    event.stopPropagation();
+    $('#icon-upload-input').click();
+  };
+  $('#icon-upload-input').onchange = async event => {
+    try {
+      const file = event.target.files?.[0];
+      if (!file) return;
+      S.uploadedIconDataUrl = await readTransparentIcon(file);
+      S.selectedIconSource = 'uploaded';
+      renderIconChoices();
+      $('#fav-status').textContent = '✓ Using the uploaded transparent image for app icons';
+    } catch (error) {
+      const err = $('#prev-error');
+      if (err) {
+        err.textContent = `⚠ ${error.message}`;
+        err.classList.remove('hidden');
+      }
+    }
+  };
 }
 
 const ICON_DEFS = [
@@ -1122,6 +1245,8 @@ async function renderPreview() {
   const domain = getDomain(S.targetUrl);
   const el     = $('#step-preview');
   S._previewFiles = null;
+  S.uploadedIconDataUrl = null;
+  S.selectedIconSource = 'favicon';
 
   const FILE_META = [
     { name:'MainActivity.kt',   path:'app/src/main/java/com/pwlive/app/MainActivity.kt',   sev:'🔴', desc:'Startup URL, whitelist & reset toast' },
@@ -1157,6 +1282,7 @@ async function renderPreview() {
           </div>
         </div>
       </div>
+      <div id="icon-choice-area" class="icon-choice-area hidden"></div>
 
       <div id="diff-area">
         <div style="font-size:13px;font-weight:600;color:var(--muted);margin-bottom:12px;display:flex;align-items:center;gap:8px">
@@ -1225,6 +1351,7 @@ async function renderPreview() {
     $('#fav-status').textContent = "⚠ Couldn't fetch favicon — will use generated letter icon";
     $('#fav-sizes').classList.remove('hidden');
   }
+  renderIconChoices();
 
   // ── Render real diffs or graceful fallback ────────────────────────────
   const diffArea   = $('#diff-area');
@@ -1399,14 +1526,21 @@ async function runApply() {
     if (patchedMA === maFile.content) throw new Error('MainActivity.kt — home URL pattern not found. Repo structure may have changed.');
     if (patchedBG === bgFile.content) throw new Error('app/build.gradle — applicationId pattern not found. Repo structure may have changed.');
 
-    setProgressItem('patch', 'running', 'Generating app icons from favicon…');
-    const srcDataUrl = S.faviconDataUrl || generateLetterIcon(S.appName.charAt(0));
+    const usingUploadedIcon = S.selectedIconSource === 'uploaded';
+    setProgressItem(
+      'patch',
+      'running',
+      usingUploadedIcon
+        ? 'Generating app icons from uploaded transparent image…'
+        : 'Generating app icons from favicon…'
+    );
+    const srcDataUrl = selectedIconDataUrl() || generateLetterIcon(S.appName.charAt(0));
 
     const iconFiles = [];
     for (const { density, size } of ICON_DEFS) {
       const [sqB64, rdB64] = await Promise.all([
-        resizeToBase64(srcDataUrl, size, false),
-        resizeToBase64(srcDataUrl, size, true),
+        resizeToBase64(srcDataUrl, size, false, usingUploadedIcon),
+        resizeToBase64(srcDataUrl, size, true, usingUploadedIcon),
       ]);
       iconFiles.push({ path:`app/src/main/res/mipmap-${density}/ic_launcher.png`,       b64:sqB64 });
       iconFiles.push({ path:`app/src/main/res/mipmap-${density}/ic_launcher_round.png`, b64:rdB64 });

@@ -47,6 +47,11 @@ data class FormState(
     val appIdEdited: Boolean = false
 )
 
+enum class IconSource {
+    FAVICON,
+    UPLOADED
+}
+
 sealed class BuildPhase {
     object Idle : BuildPhase()
     object LoadingFavicon : BuildPhase()
@@ -107,6 +112,9 @@ data class BuildUiState(
     val phase: BuildPhase = BuildPhase.Idle,
     val form: FormState = FormState(),
     val previewBitmap: Bitmap? = null,
+    val faviconBitmap: Bitmap? = null,
+    val uploadedBitmap: Bitmap? = null,
+    val iconSource: IconSource = IconSource.FAVICON,
     val previewDiffs: List<PreviewFileDiff> = emptyList(),
     val monitorState: MonitorState? = null,
     val error: String? = null,
@@ -169,6 +177,36 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
         viewModelScope.launch {
             val defaultRepo = prefsStore.defaultRepo.first()
             _uiState.update { it.copy(form = it.form.copy(repo = defaultRepo)) }
+        }
+    }
+
+    fun selectFaviconIcon() {
+        val favicon = _uiState.value.faviconBitmap ?: return
+        _uiState.update { it.copy(previewBitmap = favicon, iconSource = IconSource.FAVICON, error = null) }
+    }
+
+    fun selectUploadedIcon() {
+        val uploaded = _uiState.value.uploadedBitmap ?: return
+        _uiState.update { it.copy(previewBitmap = uploaded, iconSource = IconSource.UPLOADED, error = null) }
+    }
+
+    fun selectUploadedIcon(bytes: ByteArray) {
+        viewModelScope.launch(Dispatchers.Default) {
+            val bitmap = IconUtils.decodeBytes(bytes)
+            withContext(Dispatchers.Main) {
+                if (bitmap == null) {
+                    _uiState.update { it.copy(error = "That file could not be decoded as an image.") }
+                } else {
+                    _uiState.update {
+                        it.copy(
+                            previewBitmap = bitmap,
+                            uploadedBitmap = bitmap,
+                            iconSource = IconSource.UPLOADED,
+                            error = null
+                        )
+                    }
+                }
+            }
         }
     }
 
@@ -472,14 +510,28 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 }
 
                 _uiState.update {
-                    it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap, previewDiffs = diffs)
+                    it.copy(
+                        phase = BuildPhase.Preview,
+                        previewBitmap = bitmap,
+                        faviconBitmap = bitmap,
+                        uploadedBitmap = null,
+                        iconSource = IconSource.FAVICON,
+                        previewDiffs = diffs
+                    )
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 Log.e("BuildViewModel", "loadFavicon failed", e)
                 val bitmap = IconUtils.generateLetterIcon(_uiState.value.form.appName.firstOrNull() ?: 'A')
                 _uiState.update {
-                    it.copy(phase = BuildPhase.Preview, previewBitmap = bitmap, previewDiffs = emptyList())
+                    it.copy(
+                        phase = BuildPhase.Preview,
+                        previewBitmap = bitmap,
+                        faviconBitmap = bitmap,
+                        uploadedBitmap = null,
+                        iconSource = IconSource.FAVICON,
+                        previewDiffs = emptyList()
+                    )
                 }
             }
         }
@@ -537,7 +589,10 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 // STEP 2: Generate icons
                 step(2, "Generating icons…", 0.2f)
                 val iconBitmap = previewBitmap ?: IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
-                val iconMap = IconUtils.generateAllIcons(iconBitmap)
+                val iconMap = IconUtils.generateAllIcons(
+                    iconBitmap,
+                    preserveTransparency = _uiState.value.iconSource == IconSource.UPLOADED
+                )
 
                 // STEP 3: Create commit
                 step(3, "Committing changes…", 0.5f)
