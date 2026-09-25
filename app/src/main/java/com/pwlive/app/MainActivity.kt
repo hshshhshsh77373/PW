@@ -1786,22 +1786,31 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun openSettingsPanel() {
+        addFourFingerDebugLine("OPEN_SETTINGS: native panel request entered")
+
         // ── Auto-detect video without blocking panel creation ──────────────────
         // The native panel must open even if the WebView is busy or its
         // evaluateJavascript callback is delayed. The callback only updates the
         // selected chip after the panel is already visible.
         if (!videoDetectInFlight) {
             videoDetectInFlight = true
-            binding.webView.evaluateJavascript("!!document.querySelector('video')") { res ->
-                runOnUiThread {
-                    if (res?.trim() == "true" && activeFilterChip != "videoplayer") {
-                        activeFilterChip = "videoplayer"
-                        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                            .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
+            try {
+                binding.webView.evaluateJavascript("!!document.querySelector('video')") { res ->
+                    runOnUiThread {
+                        if (res?.trim() == "true" && activeFilterChip != "videoplayer") {
+                            activeFilterChip = "videoplayer"
+                            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                                .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
+                        }
+                        refreshChipStates?.invoke()
+                        videoDetectInFlight = false
                     }
-                    refreshChipStates?.invoke()
-                    videoDetectInFlight = false
                 }
+            } catch (error: RuntimeException) {
+                addFourFingerDebugLine(
+                    "VIDEO_CHECK: skipped (${error::class.simpleName ?: "error"})"
+                )
+                videoDetectInFlight = false
             }
         }
 
@@ -1824,6 +1833,7 @@ class MainActivity : AppCompatActivity() {
             refreshChipStates?.invoke()   // sync chip-bar highlight after auto-chip switch
             refreshPanelContent()
             floatingPanel!!.bringToFront()
+            addFourFingerDebugLine("PANEL: existing native panel shown")
             return
         }
 
@@ -1858,6 +1868,7 @@ class MainActivity : AppCompatActivity() {
         panelWrap.translationY = startY
 
         floatingPanel = panelWrap
+        addFourFingerDebugLine("PANEL: native panel created")
 
         // ── Card ──────────────────────────────────────────────────────────────
         val card = LinearLayout(this).apply {
