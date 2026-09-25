@@ -18,9 +18,20 @@ internal interface AnnotationOverlayHost {
     fun closeOverlay()
 
     /**
-     * When disabled, the global window exposes only the toolbar region. That
-     * lets normal touches reach the app below while the eye button remains
-     * usable.
+     * Shows the small global collapsed control in its own touchable window.
+     * The annotation canvas can remain click-through while this control stays
+     * draggable and tappable.
+     */
+    fun setFloatingIconVisible(
+        visible: Boolean,
+        disabled: Boolean,
+        onClick: () -> Unit
+    )
+
+    /**
+     * Controls whether the full-screen global canvas window receives input.
+     * The collapsed control is hosted separately so the rest of the screen
+     * remains click-through.
      */
     fun setInputEnabled(enabled: Boolean, toolbarBounds: Rect)
 }

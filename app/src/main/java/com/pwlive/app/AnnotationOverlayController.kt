@@ -273,15 +273,23 @@ internal class AnnotationOverlayController(
             stylusView.annotationEnabled = false
             stylusView.inkVisible = false
             externalHost?.setInputEnabled(false, Rect())
+            externalHost?.setFloatingIconVisible(false, false) {}
             floatingIcon?.visibility = View.GONE
             overlay.visibility = View.GONE
             return
         }
 
-        if (floatingIcon == null) createFloatingIcon()
-        updateFloatingIcon()
+        if (externalHost == null) {
+            if (floatingIcon == null) createFloatingIcon()
+            updateFloatingIcon()
+        } else {
+            floatingIcon?.visibility = View.GONE
+            notifyExternalFloatingIcon()
+        }
         overlay.visibility = View.VISIBLE
-        floatingIcon?.visibility = if (toolbarExpanded) View.GONE else View.VISIBLE
+        if (externalHost == null) {
+            floatingIcon?.visibility = if (toolbarExpanded) View.GONE else View.VISIBLE
+        }
         stylusView.annotationEnabled = annotationVisible
         stylusView.inkVisible = annotationVisible
         updateStylus()
@@ -323,6 +331,7 @@ internal class AnnotationOverlayController(
     private fun openToolbar() {
         toolbarExpanded = true
         floatingIcon?.visibility = View.GONE
+        notifyExternalFloatingIcon()
         if (toolbar == null) createToolbar()
         toolbar?.visibility = View.VISIBLE
         toolbar?.bringToFront()
@@ -346,6 +355,7 @@ internal class AnnotationOverlayController(
         toolbar?.visibility = View.GONE
         floatingIcon?.visibility =
             if (isAnnotationAvailable()) View.VISIBLE else View.GONE
+        notifyExternalFloatingIcon()
         stylusView.annotationEnabled = isAnnotationAvailable() && annotationVisible
         stylusView.inkVisible = annotationVisible
         notifyExternalInputRegion()
@@ -635,6 +645,17 @@ internal class AnnotationOverlayController(
         }
     }
 
+    private fun notifyExternalFloatingIcon() {
+        val host = externalHost ?: return
+        host.setFloatingIconVisible(
+            visible = isAnnotationAvailable() && !toolbarExpanded,
+            disabled = !annotationVisible
+        ) {
+            if (!annotationVisible) setAnnotationVisible(true)
+            openToolbar()
+        }
+    }
+
     private fun setAnnotationVisible(visible: Boolean) {
         annotationVisible = visible
         if (!visible) {
@@ -649,14 +670,19 @@ internal class AnnotationOverlayController(
         stylusView.inkVisible = visible
         updateEyeButton()
         updateFloatingIcon()
+        notifyExternalFloatingIcon()
         notifyExternalInputRegion()
     }
 
     private fun notifyExternalInputRegion() {
         val host = externalHost ?: return
         val bar = toolbar
+        if (!toolbarExpanded) {
+            host.setInputEnabled(false, Rect())
+            return
+        }
         if (bar == null) {
-            host.setInputEnabled(annotationVisible, Rect())
+            host.setInputEnabled(false, Rect())
             return
         }
         if (root.width <= 0 || root.height <= 0 || !bar.isLaidOut) {

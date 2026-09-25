@@ -12,6 +12,7 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
+import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioManager
@@ -26,12 +27,15 @@ import android.os.Looper
 import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
+import android.view.MotionEvent
 import android.view.WindowManager
 import android.widget.FrameLayout
+import android.widget.ImageView
 import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.nio.ByteBuffer
+import kotlin.math.roundToInt
 
 /**
  * Owns the system-wide annotation window. The same controller and native ink
@@ -49,6 +53,11 @@ class AnnotationOverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayRoot: FrameLayout
     private lateinit var windowParams: WindowManager.LayoutParams
+    private var floatingIconRoot: FrameLayout? = null
+    private var floatingIconView: ImageView? = null
+    private var floatingIconParams: WindowManager.LayoutParams? = null
+    private var floatingIconAttached = false
+    private var floatingIconClick: (() -> Unit)? = null
     private var controller: AnnotationOverlayController? = null
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -97,13 +106,21 @@ class AnnotationOverlayService : Service() {
         }
 
         override fun closeOverlay() {
-            // AnnotationOverlayController has already collapsed the toolbar and
-            // restored the floating icon. Keep the global host alive so X has
-            // the same meaning as it does in the in-app annotation flow.
+            // AnnotationOverlayController has already collapsed the toolbar.
+            // The separate floating-control window is restored through the
+            // setFloatingIconVisible callback.
+        }
+
+        override fun setFloatingIconVisible(
+            visible: Boolean,
+            disabled: Boolean,
+            onClick: () -> Unit
+        ) {
+            updateFloatingIconWindow(visible, disabled, onClick)
         }
 
         override fun setInputEnabled(enabled: Boolean, toolbarBounds: Rect) {
-            setOverlayInputMode()
+            setOverlayInputMode(enabled && !toolbarBounds.isEmpty)
         }
     }
 
@@ -140,6 +157,7 @@ class AnnotationOverlayService : Service() {
     override fun onDestroy() {
         controller?.dispose()
         controller = null
+        removeFloatingIconWindow()
         overlayRootOrNull()?.let { root ->
             try {
                 windowManager.removeView(root)
@@ -207,19 +225,171 @@ class AnnotationOverlayService : Service() {
             WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
             WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN
 
-    private fun setOverlayInputMode() {
+    private fun setOverlayInputMode(interactive: Boolean) {
         if (!::overlayRoot.isInitialized || !::windowParams.isInitialized) return
-        // Keep the global window touchable in both states. When annotations are
-        // hidden, the floating disabled-eye icon is the only visible control
-        // and must still be able to receive the tap that re-enables the tools.
-        // The public SDK has no arbitrary touch-region API for this window.
-        windowParams.flags =
+        // The full-screen canvas is touchable only while the toolbar is open.
+        // The collapsed pencil/eye control lives in its own small window, so
+        // every other touch goes directly to the app below.
+        windowParams.flags = if (interactive) {
             windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        } else {
+            windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        }
         try {
             windowManager.updateViewLayout(overlayRoot, windowParams)
         } catch (_: Exception) {
         }
     }
+
+    private fun updateFloatingIconWindow(
+        visible: Boolean,
+        disabled: Boolean,
+        onClick: () -> Unit
+    ) {
+        if (!::windowManager.isInitialized) return
+        mainHandler.post {
+            if (!visible) {
+                floatingIconClick = null
+                removeFloatingIconWindow()
+                return@post
+            }
+
+            ensureFloatingIconWindow()
+            floatingIconClick = onClick
+            floatingIconView?.let { icon ->
+                icon.setImageResource(
+                    if (disabled) {
+                        R.drawable.ic_annotation_visibility_off
+                    } else {
+                        R.drawable.annotation_pencil
+                    }
+                )
+                icon.contentDescription =
+                    if (disabled) "Enable annotation tools"
+                    else "Open annotation tools"
+                styleFloatingIcon(icon, disabled)
+            }
+
+            val root = floatingIconRoot ?: return@post
+            if (!floatingIconAttached) {
+                try {
+                    windowManager.addView(root, floatingIconParams)
+                    floatingIconAttached = true
+                } catch (_: Exception) {
+                }
+            } else {
+                root.visibility = android.view.View.VISIBLE
+            }
+        }
+    }
+
+    private fun ensureFloatingIconWindow() {
+        if (floatingIconRoot != null) return
+
+        val size = dp(58f)
+        val iconRoot = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+        }
+        val icon = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        iconRoot.addView(icon)
+
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0
+        var startY = 0
+        var moved = false
+        icon.setOnTouchListener { view, event ->
+            val params = floatingIconParams ?: return@setOnTouchListener false
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = params.x
+                    startY = params.y
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!moved && (dx * dx + dy * dy) > dp(6f).toFloat().let { it * it }) {
+                        moved = true
+                    }
+                    if (moved) {
+                        val maxX = resources.displayMetrics.widthPixels - params.width
+                        val maxY = resources.displayMetrics.heightPixels - params.height
+                        params.x = (startX + dx.roundToInt()).coerceIn(0, maxX.coerceAtLeast(0))
+                        params.y = (startY + dy.roundToInt()).coerceIn(0, maxY.coerceAtLeast(0))
+                        try {
+                            windowManager.updateViewLayout(iconRoot, params)
+                        } catch (_: Exception) {
+                        }
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        view.performClick()
+                        floatingIconClick?.invoke()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
+
+        floatingIconRoot = iconRoot
+        floatingIconView = icon
+        floatingIconParams = WindowManager.LayoutParams(
+            size,
+            size,
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
+                WindowManager.LayoutParams.TYPE_APPLICATION_OVERLAY
+            } else {
+                @Suppress("DEPRECATION")
+                WindowManager.LayoutParams.TYPE_PHONE
+            },
+            WindowManager.LayoutParams.FLAG_NOT_FOCUSABLE or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCH_MODAL or
+                WindowManager.LayoutParams.FLAG_LAYOUT_IN_SCREEN,
+            PixelFormat.TRANSLUCENT
+        ).apply {
+            gravity = android.view.Gravity.TOP or android.view.Gravity.START
+            x = dp(26f)
+            y = dp(180f)
+        }
+    }
+
+    private fun styleFloatingIcon(icon: ImageView, disabled: Boolean) {
+        val accent = if (disabled) Color.rgb(255, 177, 76) else Color.rgb(99, 230, 190)
+        icon.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(242, 22, 26, 38))
+            setStroke(dp(2f), Color.argb(235, Color.red(accent), Color.green(accent), Color.blue(accent)))
+        }
+    }
+
+    private fun removeFloatingIconWindow() {
+        val root = floatingIconRoot ?: return
+        if (floatingIconAttached) {
+            try {
+                windowManager.removeView(root)
+            } catch (_: Exception) {
+            }
+            floatingIconAttached = false
+        }
+    }
+
+    private fun dp(value: Float): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
 
     private fun dispatchMediaKey(keyCode: Int) {
         val audioManager = getSystemService(Context.AUDIO_SERVICE) as AudioManager
