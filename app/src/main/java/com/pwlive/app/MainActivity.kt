@@ -102,6 +102,20 @@ class MainActivity : AppCompatActivity() {
     private var mobileUserAgent         = ""
     private var forceInAppEnabled       = false   // Forces ALL http/https links to open inside WebView
     @Volatile private var adBlockEnabled = false   // Request filtering plus YouTube player ad handling
+    @Volatile private var adBlockPageUrl = ""
+    private val adBlockEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
+        AdBlockEngine(applicationContext) {
+            runOnUiThread {
+                if (!isFinishing && ::binding.isInitialized && adBlockEnabled) {
+                    val currentUrl = binding.webView.url
+                    if (!currentUrl.isNullOrBlank()) injectAdBlockCosmetics(binding.webView, currentUrl)
+                }
+            }
+        }
+    }
+    private val adBlockCosmeticScript by lazy(LazyThreadSafetyMode.NONE) {
+        assets.open("adblock_cosmetics.js").bufferedReader().use { it.readText() }
+    }
     private val youtubeAdBlockerScript by lazy(LazyThreadSafetyMode.NONE) {
         assets.open("youtube_ad_blocker.js").bufferedReader().use { it.readText() }
     }
@@ -343,6 +357,7 @@ class MainActivity : AppCompatActivity() {
         makeFullScreen()
         requestAllPermissions()
         setupWebView()
+        if (adBlockEnabled) adBlockEngine.refreshListsIfStale()
         setupSwipeRefresh()
         // Apply WebView below-status-bar padding after first layout pass
         binding.root.post { applyWebViewBelowStatusBar(webViewBelowStatusBar) }
@@ -549,6 +564,21 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun injectAdBlockCosmetics(view: WebView, pageUrl: String) {
+        if (!adBlockEnabled) return
+        val selectors = adBlockEngine.cosmeticSelectorsFor(pageUrl)
+        if (selectors.isEmpty()) return
+        try {
+            val selectorJson = org.json.JSONArray(selectors).toString()
+            view.evaluateJavascript(
+                "$adBlockCosmeticScript\nwindow.__pwApplyAdFilters($selectorJson);",
+                null
+            )
+        } catch (error: Exception) {
+            android.util.Log.w("PWAdBlocker", "Could not inject cosmetic ad filters", error)
+        }
+    }
+
     @SuppressLint("SetJavaScriptEnabled")
     private fun setupWebView() {
         val webView = binding.webView
@@ -633,20 +663,76 @@ class MainActivity : AppCompatActivity() {
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
                 val requestUrl = request.url
-                if (adBlockEnabled &&
-                    !request.isForMainFrame &&
-                    isAdRequest(requestUrl.toString(), requestUrl.host ?: "")
-                ) {
-                    return WebResourceResponse(
-                        "text/plain",
-                        "utf-8",
-                        204,
-                        "No Content",
-                        mapOf("Cache-Control" to "no-store"),
-                        java.io.ByteArrayInputStream(ByteArray(0))
+                if (adBlockEnabled && !request.isForMainFrame) {
+                    val resourceUrl = requestUrl.toString()
+                    val firstPartyUrl = request.requestHeaders.entries
+                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+                        ?.value
+                        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+                        ?: adBlockPageUrl
+                    val communityDecision = adBlockEngine.evaluate(
+                        resourceUrl,
+                        requestUrl.host ?: "",
+                        firstPartyUrl,
+                        resourceTypeFor(request)
                     )
+                    val shouldBlock = communityDecision ?: isAdRequest(resourceUrl, requestUrl.host ?: "")
+                    if (shouldBlock) {
+                        return WebResourceResponse(
+                            "text/plain",
+                            "utf-8",
+                            204,
+                            "No Content",
+                            mapOf("Cache-Control" to "no-store"),
+                            java.io.ByteArrayInputStream(ByteArray(0))
+                        )
+                    }
                 }
                 return super.shouldInterceptRequest(view, request)
+            }
+
+            private fun resourceTypeFor(request: WebResourceRequest): AdBlockEngine.ResourceType {
+                val headers = request.requestHeaders
+                val destination = headers.entries
+                    .firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
+                    ?.value
+                    ?.lowercase(Locale.ROOT)
+                    .orEmpty()
+                when (destination) {
+                    "document" -> return AdBlockEngine.ResourceType.DOCUMENT
+                    "iframe", "frame", "embed", "object" -> return AdBlockEngine.ResourceType.SUBDOCUMENT
+                    "script" -> return AdBlockEngine.ResourceType.SCRIPT
+                    "style" -> return AdBlockEngine.ResourceType.STYLESHEET
+                    "image" -> return AdBlockEngine.ResourceType.IMAGE
+                    "font" -> return AdBlockEngine.ResourceType.FONT
+                    "audio", "video" -> return AdBlockEngine.ResourceType.MEDIA
+                }
+
+                val accept = headers.entries
+                    .firstOrNull { it.key.equals("Accept", ignoreCase = true) }
+                    ?.value
+                    ?.lowercase(Locale.ROOT)
+                    .orEmpty()
+                if ("text/html" in accept) return AdBlockEngine.ResourceType.SUBDOCUMENT
+                if ("text/css" in accept) return AdBlockEngine.ResourceType.STYLESHEET
+                if ("image/" in accept) return AdBlockEngine.ResourceType.IMAGE
+                if ("font/" in accept || "application/font" in accept) return AdBlockEngine.ResourceType.FONT
+                if ("audio/" in accept || "video/" in accept) return AdBlockEngine.ResourceType.MEDIA
+
+                val path = request.url.encodedPath.orEmpty().lowercase(Locale.ROOT)
+                return when {
+                    path.endsWith(".js") || path.endsWith(".mjs") -> AdBlockEngine.ResourceType.SCRIPT
+                    path.endsWith(".css") -> AdBlockEngine.ResourceType.STYLESHEET
+                    path.matches(Regex(".*\\.(png|jpe?g|gif|webp|avif|svg|ico)(\\?.*)?$")) ->
+                        AdBlockEngine.ResourceType.IMAGE
+                    path.matches(Regex(".*\\.(woff2?|ttf|otf|eot)(\\?.*)?$")) ->
+                        AdBlockEngine.ResourceType.FONT
+                    path.matches(Regex(".*\\.(mp4|m3u8|mpd|webm|mp3|m4a|aac|ogg)(\\?.*)?$")) ->
+                        AdBlockEngine.ResourceType.MEDIA
+                    path.endsWith(".html") || path.endsWith(".htm") ->
+                        AdBlockEngine.ResourceType.SUBDOCUMENT
+                    else -> AdBlockEngine.ResourceType.XMLHTTPREQUEST
+                }
             }
 
             private fun isAdRequest(url: String, host: String): Boolean {
@@ -909,6 +995,7 @@ class MainActivity : AppCompatActivity() {
                 (dp * this@MainActivity.resources.displayMetrics.density + 0.5f).toInt()
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                adBlockPageUrl = url
                 binding.progressBar.visibility = View.VISIBLE
                 annotationOverlayController?.setVideoDetected(false)
                 injectBlobHooks(view)
@@ -924,6 +1011,7 @@ class MainActivity : AppCompatActivity() {
 
                 // YouTube serves some ads using first-party player/video
                 // requests, which cannot be safely blocked at the network layer.
+                injectAdBlockCosmetics(view, url)
                 injectYouTubeAdBlocker(view, url)
 
                 // ── Dark mode: re-inject CSS on every new page ─────────────
@@ -3221,13 +3309,14 @@ class MainActivity : AppCompatActivity() {
             // Ad Blocker
             container.addView(toggleRow(
                 icon = "🛡", title = "Ad Blocker",
-                sub  = if (adBlockEnabled) "Known ad requests blocked; YouTube ads skipped when possible"
+                sub  = if (adBlockEnabled) "EasyList + EasyPrivacy filters · page ads hidden · YouTube handled when possible"
                        else "Ads & trackers allowed (toggle to block)",
                 iconColor = if (adBlockEnabled) cSuccess else cAccent2,
                 checked = adBlockEnabled
             ) { isOn ->
                 adBlockEnabled = isOn
                 prefs.edit().putBoolean(PREF_AD_BLOCK, isOn).apply()
+                if (isOn) adBlockEngine.refreshListsIfStale()
                 Toast.makeText(this,
                     if (isOn) "🛡 Ad blocker ON — reloading page" else "🛡 Ad blocker OFF — reloading page",
                     Toast.LENGTH_SHORT).show()
