@@ -12,6 +12,6 @@ app/release/
 .pat
 web/package-lock.json
 app/build
-android-build/build
+android-build/app/build
 
 
