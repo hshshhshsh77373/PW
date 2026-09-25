@@ -110,6 +110,66 @@ class GitHubClient(private val pat: String) {
             ?: throw Exception("Could not find main or master branch")
     }
 
+    suspend fun getDefaultBranch(owner: String, repo: String): String = withContext(Dispatchers.IO) {
+        val response = client.newCall(
+            Request.Builder()
+                .url("https://api.github.com/repos/$owner/$repo")
+                .githubAuth().build()
+        ).execute()
+        val body = response.body?.string() ?: ""
+        if (!response.isSuccessful) {
+            throw Exception("Failed to load repository: ${extractError(body, response.code)}")
+        }
+        JSONObject(body).optString("default_branch").takeIf { it.isNotBlank() }
+            ?: throw Exception("GitHub did not return a default branch")
+    }
+
+    suspend fun listBranches(owner: String, repo: String): List<RepositoryBranch> = withContext(Dispatchers.IO) {
+        val branches = mutableListOf<RepositoryBranch>()
+        var page = 1
+        val pageSize = 100
+
+        while (true) {
+            val response = client.newCall(
+                Request.Builder()
+                    .url("https://api.github.com/repos/$owner/$repo/branches?per_page=$pageSize&page=$page")
+                    .githubAuth().build()
+            ).execute()
+            val body = response.body?.string() ?: ""
+            if (!response.isSuccessful) {
+                throw Exception("Failed to load branches: ${extractError(body, response.code)}")
+            }
+
+            val pageBranches = JSONArray(body)
+            for (index in 0 until pageBranches.length()) {
+                val branch = pageBranches.getJSONObject(index)
+                branches += RepositoryBranch(
+                    name = branch.getString("name"),
+                    commitSha = branch.getJSONObject("commit").optString("sha")
+                )
+            }
+
+            if (pageBranches.length() < pageSize) break
+            page++
+        }
+
+        branches
+    }
+
+    suspend fun deleteBranch(owner: String, repo: String, branch: String) = withContext(Dispatchers.IO) {
+        val response = client.newCall(
+            Request.Builder()
+                .url("https://api.github.com/repos/$owner/$repo/git/refs/heads/${branch.encodeForUrl()}")
+                .githubAuth()
+                .delete()
+                .build()
+        ).execute()
+        val body = response.body?.string() ?: ""
+        if (!response.isSuccessful) {
+            throw Exception("Failed to delete branch: ${extractError(body, response.code)}")
+        }
+    }
+
     suspend fun createTree(
         owner: String,
         repo: String,

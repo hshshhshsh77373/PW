@@ -13,6 +13,11 @@ data class BranchInfo(
     val treeSha: String
 )
 
+data class RepositoryBranch(
+    val name: String,
+    val commitSha: String
+)
+
 data class TreeEntry(
     val path: String,
     val mode: String = "100644",
