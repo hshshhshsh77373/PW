@@ -20,6 +20,7 @@ drawable ic_annotation_screenshot
 drawable ic_annotation_tune
 drawable ic_annotation_undo
 drawable ic_console
+drawable ic_picture_in_picture
 drawable laser_pointer
 id fullscreenContainer
 id progressBar
