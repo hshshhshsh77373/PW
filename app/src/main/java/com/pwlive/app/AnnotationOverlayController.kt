@@ -106,9 +106,16 @@ internal class AnnotationOverlayController(
     private var floatingIcon: ImageView? = null
     private var toolbar: LinearLayout? = null
     private var eyeButton: ImageButton? = null
+    private var calculatorButton: ImageButton? = null
     private var toolbarRotateButton: ImageButton? = null
     private var toolbarStatusChip: TextView? = null
     private var settingsPanel: View? = null
+    private var calculatorPanel: FloatingCalculatorView? = null
+    private var calculatorMaximized = false
+    private var calculatorRestoreWidth = 0
+    private var calculatorRestoreX = 0f
+    private var calculatorRestoreY = 0f
+    private var calculatorRestoreScale = 1f
     private var selectedTool = AnnotationTool.LASER
     private var annotationVisible = true
     private var stylusIndicator = StylusIndicator.WAITING
@@ -203,6 +210,7 @@ internal class AnnotationOverlayController(
         playbackHandler.removeCallbacks(playbackPoll)
         cancelPendingToolbarTap()
         toolbarGestureHandler.removeCallbacksAndMessages(null)
+        closeCalculatorPanel()
         root.removeView(overlay)
     }
 
@@ -324,9 +332,11 @@ internal class AnnotationOverlayController(
         playbackHandler.removeCallbacks(playbackPoll)
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
+        closeCalculatorPanel()
         toolbar?.let { overlay.removeView(it) }
         toolbar = null
         eyeButton = null
+        calculatorButton = null
         toolbarRotateButton = null
         toolbarStatusChip = null
         toolbarRotated = false
@@ -370,6 +380,7 @@ internal class AnnotationOverlayController(
         stylusView.dropperArmed = false
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
+        closeCalculatorPanel()
         toolbar?.visibility = View.GONE
         floatingIcon?.visibility =
             if (isAnnotationAvailable()) View.VISIBLE else View.GONE
@@ -440,6 +451,13 @@ internal class AnnotationOverlayController(
         row.addView(toolButton(R.drawable.ic_annotation_delete, "Clear annotations") {
             stylusView.clearAnnotations()
         })
+        val calculator = toolButton(
+            R.drawable.calculator_launcher,
+            "Calculator"
+        ) {
+            toggleCalculatorPanel()
+        }
+        row.addView(calculator)
         val eye = toolButton(
             if (annotationVisible) R.drawable.ic_annotation_visibility
             else R.drawable.ic_annotation_visibility_off,
@@ -459,11 +477,13 @@ internal class AnnotationOverlayController(
         row.addView(rotateClose)
         toolbar = row
         eyeButton = eye
+        calculatorButton = calculator
         toolbarRotateButton = rotateClose
         toolbarStatusChip = status
         overlay.addView(row)
         updateToolbarSelection()
         updateEyeButton()
+        updateCalculatorButtonState()
         applyToolbarOrientation()
         notifyExternalInputRegion()
         row.post { notifyExternalInputRegion() }
@@ -656,6 +676,7 @@ internal class AnnotationOverlayController(
                 "Pause or resume video", "Take screenshot", "Clear annotations" -> 21f
                 "Undo annotation", "Redo annotation" -> 20f
                 "Toggle annotation visibility" -> 21f
+                "Calculator" -> 25f
                 "Close annotation tools" -> 24f
                 else -> 21f
             }
@@ -767,6 +788,143 @@ internal class AnnotationOverlayController(
                 0
             )
         }
+    }
+
+    private fun updateCalculatorButtonState() {
+        calculatorButton?.let { button ->
+            val visible = calculatorPanel != null
+            button.setImageResource(R.drawable.calculator_launcher)
+            button.contentDescription = if (visible) {
+                "Hide calculator"
+            } else {
+                "Open calculator"
+            }
+            button.background = rounded(
+                if (visible) Color.argb(74, 99, 230, 190) else Color.TRANSPARENT,
+                dp(12f),
+                if (visible) dp(1f) else 0,
+                if (visible) Color.rgb(99, 230, 190) else Color.TRANSPARENT
+            )
+        }
+    }
+
+    private fun toggleCalculatorPanel() {
+        if (calculatorPanel == null) {
+            openCalculatorPanel()
+        } else {
+            closeCalculatorPanel()
+        }
+    }
+
+    /**
+     * Opens the existing calculator surface directly from the annotation
+     * toolbar. This deliberately does not use the separate launcher service:
+     * the shared annotation window can then route both finger and stylus
+     * events to the calculator while it is visible.
+     */
+    private fun openCalculatorPanel() {
+        if (calculatorPanel != null) return
+
+        val availableWidth = overlay.width.takeIf { it > 0 }
+            ?: context.resources.displayMetrics.widthPixels
+        val width = (availableWidth - dp(24f))
+            .coerceAtLeast(dp(320f))
+            .coerceAtMost(dp(560f))
+        val calculator = FloatingCalculatorView(
+            context = context,
+            onClose = { closeCalculatorPanel() },
+            onMinimize = { closeCalculatorPanel() },
+            onMaximize = { toggleCalculatorMaximize() },
+            onDrag = { dx, dy -> moveCalculator(dx, dy) },
+            onResize = { dx, dy -> resizeCalculator(dx, dy) }
+        )
+        val params = FrameLayout.LayoutParams(
+            width,
+            FrameLayout.LayoutParams.WRAP_CONTENT,
+            Gravity.TOP or Gravity.CENTER_HORIZONTAL
+        ).apply {
+            topMargin = dp(26f)
+        }
+        overlay.addView(calculator, params)
+        calculatorPanel = calculator
+        calculatorMaximized = false
+        calculator.pivotX = 0f
+        calculator.pivotY = 0f
+        calculator.bringToFront()
+        updateCalculatorButtonState()
+        notifyExternalInputRegion()
+
+        // Keep the last calculator size used by the existing floating panel.
+        calculator.post {
+            val scale = context.getSharedPreferences(
+                MainActivity.PREFS_NAME,
+                Context.MODE_PRIVATE
+            ).getFloat(MainActivity.PREF_FLOATING_CALCULATOR_SCALE, 1f)
+                .takeIf { it.isFinite() && it > 0f }
+                ?: 1f
+            calculator.scaleX = scale
+            calculator.scaleY = scale
+            calculatorRestoreScale = scale
+        }
+    }
+
+    private fun moveCalculator(dx: Float, dy: Float) {
+        val calculator = calculatorPanel ?: return
+        calculator.translationX += dx
+        calculator.translationY += dy
+    }
+
+    private fun resizeCalculator(dx: Float, dy: Float) {
+        val calculator = calculatorPanel ?: return
+        if (calculator.width <= 0 || overlay.width <= 0) return
+        calculator.pivotX = 0f
+        calculator.pivotY = 0f
+        val delta = ((dx + dy) / 2f) / calculator.width.toFloat()
+        val scale = (calculator.scaleX + delta).coerceAtLeast(0.05f)
+        calculator.scaleX = scale
+        calculator.scaleY = scale
+        context.getSharedPreferences(MainActivity.PREFS_NAME, Context.MODE_PRIVATE)
+            .edit()
+            .putFloat(MainActivity.PREF_FLOATING_CALCULATOR_SCALE, scale)
+            .apply()
+    }
+
+    private fun toggleCalculatorMaximize() {
+        val calculator = calculatorPanel ?: return
+        if (!calculatorMaximized) {
+            calculatorRestoreWidth = calculator.layoutParams.width
+            calculatorRestoreX = calculator.translationX
+            calculatorRestoreY = calculator.translationY
+            calculatorRestoreScale = calculator.scaleX
+            calculator.layoutParams = calculator.layoutParams.apply {
+                width = (overlay.width - dp(16f)).coerceAtLeast(dp(320f))
+            }
+            calculator.translationX = 0f
+            calculator.translationY = 0f
+            calculator.scaleX = 1f
+            calculator.scaleY = 1f
+            calculator.requestLayout()
+            calculatorMaximized = true
+        } else {
+            calculator.layoutParams = calculator.layoutParams.apply {
+                width = calculatorRestoreWidth
+            }
+            calculator.translationX = calculatorRestoreX
+            calculator.translationY = calculatorRestoreY
+            calculator.scaleX = calculatorRestoreScale
+            calculator.scaleY = calculatorRestoreScale
+            calculator.requestLayout()
+            calculatorMaximized = false
+        }
+    }
+
+    private fun closeCalculatorPanel() {
+        calculatorPanel?.let { overlay.removeView(it) }
+        calculatorPanel = null
+        calculatorMaximized = false
+        updateCalculatorButtonState()
+        toolbar?.bringToFront()
+        notifyExternalInputRegion()
     }
 
     private fun notifyExternalFloatingIcon() {
