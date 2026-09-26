@@ -12,6 +12,8 @@ import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.text.SpannableString
+import android.text.style.ForegroundColorSpan
 import android.view.Gravity
 import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
@@ -50,6 +52,25 @@ class FloatingCalculatorView(
     private val greenFill = Color.parseColor("#22D889")
     private val pinkFill = Color.parseColor("#DB29F4")
     private val pressRipple = Color.parseColor("#80FFFFFF")
+    private val numberFill = Color.parseColor("#1E1E1E")
+    private val numberText = Color.WHITE
+    private val decimalFill = Color.parseColor("#FACC15")
+    private val decimalText = Color.parseColor("#1E1E1E")
+    private val operatorFill = Color.parseColor("#22D3EE")
+    private val operatorText = Color.parseColor("#0F172A")
+    private val scientificFill = Color.parseColor("#A855F7")
+    private val scientificText = Color.WHITE
+    private val bracketFill = Color.parseColor("#F97316")
+    private val bracketText = Color.WHITE
+    private val dangerFill = Color.parseColor("#EF4444")
+    private val dangerText = Color.WHITE
+    private val equalsFill = Color.parseColor("#D946EF")
+    private val equalsText = Color.WHITE
+    private val inputNumberText = Color.WHITE
+    private val inputDecimalText = Color.parseColor("#FACC15")
+    private val inputOperatorText = Color.parseColor("#22D3EE")
+    private val inputScientificText = Color.parseColor("#A855F7")
+    private val inputBracketText = Color.parseColor("#F97316")
 
     private var inverseEnabled = false
     private var degreeModeEnabled = true
@@ -205,7 +226,7 @@ class FloatingCalculatorView(
         expressionScroll.addView(TextView(context).apply {
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(textPrimary)
+            setTextColor(inputNumberText)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             isSingleLine = true
             setPadding(0, 0, 0, 0)
@@ -346,7 +367,7 @@ class FloatingCalculatorView(
             else -> 20f
         }
         typeface = Typeface.DEFAULT_BOLD
-        setTextColor(textPrimary)
+        setTextColor(buttonTextColor(key))
         isAllCaps = false
         minWidth = 0
         minHeight = 0
@@ -354,38 +375,18 @@ class FloatingCalculatorView(
         stateListAnimator = null
         background = RippleDrawable(
             ColorStateList.valueOf(pressRipple),
-            when {
-                key.label == "=" -> gradientRounded(
-                    intArrayOf(Color.parseColor("#FF7BFF"), pinkFill, Color.parseColor("#A916E9")),
-                    Color.parseColor("#FFB4FF"),
-                    28
-                )
-                key.label == "AC" -> gradientRounded(
-                    intArrayOf(Color.parseColor("#9BFFDB"), greenFill, Color.parseColor("#05B96D")),
-                    Color.parseColor("#7AFFC6"),
-                    28
-                )
-                key.label in setOf("÷", "×", "−", "+", "#") -> gradientRounded(
-                    intArrayOf(Color.parseColor("#56C8FF"), blueFill, Color.parseColor("#075AC8")),
-                    Color.parseColor("#59C8FF"),
-                    28
-                )
-                row < 3 || key.label == "%" -> gradientRounded(
-                    intArrayOf(Color.parseColor("#5274A9"), Color.parseColor("#2B3A61"), Color.parseColor("#1D2948")),
-                    Color.parseColor("#A4C7FF"),
-                    28
-                )
-                else -> gradientRounded(
-                    intArrayOf(Color.parseColor("#8494B0"), grayFill, Color.parseColor("#2C3751")),
-                    Color.parseColor("#B6C8EA"),
-                    28
-                )
-            },
+            gradientRounded(
+                intArrayOf(buttonFillColor(key)),
+                buttonBorderColor(key),
+                28,
+                buttonBorderWidth(key)
+            ),
             null
         )
         elevation = dp(if (key.label == "=" || key.label == "AC") 7 else 4).toFloat()
         if (key.id == "backspace") {
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.calculator_backspace, 0, 0, 0)
+            compoundDrawables.forEach { it?.setTint(buttonTextColor(key)) }
             gravity = Gravity.CENTER
             setPadding(0, 0, 0, 0)
             compoundDrawablePadding = 0
@@ -394,6 +395,42 @@ class FloatingCalculatorView(
         dynamicKeys[key.id] = this
         if (key.id == "degree") degreeButton = this
         setOnClickListener { handleKeyPress(key) }
+    }
+
+    private fun buttonFillColor(key: CalculatorKey): Int = when {
+        key.id == "decimal" -> decimalFill
+        key.id == "equals" -> equalsFill
+        key.id == "clear" || key.id == "backspace" -> dangerFill
+        key.id == "parentheses" || key.id == "percent" -> bracketFill
+        key.id in setOf("divide", "multiply", "subtract", "add", "modulo") -> operatorFill
+        key.id in setOf(
+            "sqrt", "pi", "power", "factorial", "degree", "sin", "cos", "tan",
+            "inverse", "e", "ln", "log", "log2"
+        ) -> scientificFill
+        else -> numberFill
+    }
+
+    private fun buttonTextColor(key: CalculatorKey): Int = when {
+        key.id == "decimal" -> decimalText
+        key.id == "equals" -> equalsText
+        key.id == "clear" || key.id == "backspace" -> dangerText
+        key.id == "parentheses" || key.id == "percent" -> bracketText
+        key.id in setOf("divide", "multiply", "subtract", "add", "modulo") -> operatorText
+        key.id in setOf(
+            "sqrt", "pi", "power", "factorial", "degree", "sin", "cos", "tan",
+            "inverse", "e", "ln", "log", "log2"
+        ) -> scientificText
+        else -> numberText
+    }
+
+    private fun buttonBorderColor(key: CalculatorKey): Int = when (key.id) {
+        "decimal", "equals" -> Color.WHITE
+        else -> Color.TRANSPARENT
+    }
+
+    private fun buttonBorderWidth(key: CalculatorKey): Int = when (key.id) {
+        "equals" -> 2
+        else -> 1
     }
 
     /**
@@ -606,7 +643,7 @@ class FloatingCalculatorView(
             expression.setLength(0)
             expression.append(evaluation.formattedValue)
             equalLastAction = true
-            expressionDisplay?.text = expression.toString()
+            setExpressionDisplay()
             resultDisplay?.text = ""
             expressionScrollView?.post {
                 expressionScrollView?.fullScroll(View.FOCUS_RIGHT)
@@ -617,7 +654,7 @@ class FloatingCalculatorView(
     }
 
     private fun updateDisplay(showError: Boolean) {
-        expressionDisplay?.text = expression.toString()
+        setExpressionDisplay()
         expressionScrollView?.post {
             expressionScrollView?.fullScroll(View.FOCUS_RIGHT)
         }
@@ -627,6 +664,29 @@ class FloatingCalculatorView(
         } else {
             updateResultPreview()
         }
+    }
+
+    private fun setExpressionDisplay() {
+        val value = expression.toString()
+        val styled = SpannableString(value)
+        value.forEachIndexed { index, character ->
+            val color = when {
+                character.isDigit() -> inputNumberText
+                character.toString() == decimalSeparator -> inputDecimalText
+                character in setOf('+', '−', '×', '÷', '#') -> inputOperatorText
+                character in setOf('(', ')', '%') -> inputBracketText
+                character.isLetter() ||
+                    character in setOf('√', 'π', '^', '!', '⁻') -> inputScientificText
+                else -> inputNumberText
+            }
+            styled.setSpan(
+                ForegroundColorSpan(color),
+                index,
+                index + 1,
+                SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE
+            )
+        }
+        expressionDisplay?.text = styled
     }
 
     private fun updateResultPreview() {

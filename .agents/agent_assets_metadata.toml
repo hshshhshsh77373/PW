@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "PW Live signed release APK"
-description = "Built successfully with ./PWLiveBuild.sh after adding the shared annotation-toolbar calculator integration."
+title = "PW Live calculator color update APK"
+description = "Release APK with the requested calculator button and input-bar color palette."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:b651067f42be482eceb9a020d50269626af081365fbc155cf2bc879e0a45ee54"
-size = 10672418
-mtime_ms = 1790422910204
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:53551f63-3dc0-497c-94be-2cdbcfdec8d5/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/d5fa089f-f9cb-4739-b141-bc4deaaa3025"
-storage_version_token = "1790422992940933"
+content_hash = "sha256:ae5113ea1268beebf75c7aee54a833404139c3206763686f92cab3223578b7c9"
+size = 10674502
+mtime_ms = 1790424360433
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:53551f63-3dc0-497c-94be-2cdbcfdec8d5/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/f0e9cd2a-5fe0-4a9c-b6ee-d3927e652fe4"
+storage_version_token = "1790424430038977"
 content_type = "application/octet-stream"
 
 [[outputs]]
