@@ -35,6 +35,8 @@ import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
 import androidx.core.content.ContextCompat
+import kotlin.math.cos
+import kotlin.math.sin
 import java.util.Locale
 import kotlin.math.roundToInt
 
@@ -567,6 +569,59 @@ internal class AnnotationOverlayController(
     }
 
     /**
+     * Return translation limits that keep the transformed toolbar within the
+     * full overlay, rather than restricting it to the initial bottom strip.
+     * This also accounts for the toolbar's off-center pivot in vertical mode.
+     */
+    private fun toolbarTranslationLimits(view: View): FloatArray {
+        if (view.width <= 0 || view.height <= 0 || root.width <= 0 || root.height <= 0) {
+            return floatArrayOf(
+                Float.NEGATIVE_INFINITY,
+                Float.POSITIVE_INFINITY,
+                Float.NEGATIVE_INFINITY,
+                Float.POSITIVE_INFINITY
+            )
+        }
+
+        val angle = Math.toRadians(view.rotation.toDouble())
+        val cosAngle = cos(angle)
+        val sinAngle = sin(angle)
+        val pivotX = view.pivotX
+        val pivotY = view.pivotY
+        val corners = arrayOf(
+            floatArrayOf(0f, 0f),
+            floatArrayOf(view.width.toFloat(), 0f),
+            floatArrayOf(view.width.toFloat(), view.height.toFloat()),
+            floatArrayOf(0f, view.height.toFloat())
+        )
+        var minX = Float.POSITIVE_INFINITY
+        var maxX = Float.NEGATIVE_INFINITY
+        var minY = Float.POSITIVE_INFINITY
+        var maxY = Float.NEGATIVE_INFINITY
+        corners.forEach { corner ->
+            val dx = corner[0] - pivotX
+            val dy = corner[1] - pivotY
+            val rotatedX = (view.left + pivotX + dx * cosAngle - dy * sinAngle).toFloat()
+            val rotatedY = (view.top + pivotY + dx * sinAngle + dy * cosAngle).toFloat()
+            minX = minX.coerceAtMost(rotatedX)
+            maxX = maxX.coerceAtLeast(rotatedX)
+            minY = minY.coerceAtMost(rotatedY)
+            maxY = maxY.coerceAtLeast(rotatedY)
+        }
+
+        val minTranslationX = -minX
+        val maxTranslationX = root.width - maxX
+        val minTranslationY = -minY
+        val maxTranslationY = root.height - maxY
+        return floatArrayOf(
+            minTranslationX.coerceAtMost(maxTranslationX),
+            maxTranslationX.coerceAtLeast(minTranslationX),
+            minTranslationY.coerceAtMost(maxTranslationY),
+            maxTranslationY.coerceAtLeast(minTranslationY)
+        )
+    }
+
+    /**
      * Keep child buttons clickable while allowing a drag that starts anywhere
      * in the toolbar to move the complete row, matching the reference surface
      * gesture behavior.
@@ -611,10 +666,15 @@ internal class AnnotationOverlayController(
                     return true
                 }
                 MotionEvent.ACTION_MOVE -> {
-                    val maxX = root.width / 2f
-                    val minY = -(root.height - dp(112f)).toFloat()
-                    translationX = (startX + event.rawX - downRawX).coerceIn(-maxX, maxX)
-                    translationY = (startY + event.rawY - downRawY).coerceIn(minY, 0f)
+                    val limits = toolbarTranslationLimits(this)
+                    translationX = (startX + event.rawX - downRawX).coerceIn(
+                        limits[0],
+                        limits[1]
+                    )
+                    translationY = (startY + event.rawY - downRawY).coerceIn(
+                        limits[2],
+                        limits[3]
+                    )
                     syncToolbarStatusPosition()
                     notifyExternalInputRegion()
                     return true
