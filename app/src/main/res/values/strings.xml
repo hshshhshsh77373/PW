@@ -2,4 +2,5 @@
 <resources>
     <string name="app_name">PW</string>
     <string name="quick_tile_global_annotation">Global Annotation</string>
+    <string name="quick_tile_floating_calculator">Floating Calculator</string>
 </resources>

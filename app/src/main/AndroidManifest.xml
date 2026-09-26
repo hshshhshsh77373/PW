@@ -88,11 +88,33 @@
                 android:value="system-wide annotation toolbar" />
         </service>
 
+        <!-- System-wide calculator launcher and panel. -->
+        <service
+            android:name=".CalculatorOverlayService"
+            android:exported="false"
+            android:foregroundServiceType="specialUse">
+            <property
+                android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
+                android:value="system-wide calculator launcher" />
+        </service>
+
         <!-- Quick Settings tile for toggling the system-wide annotation overlay. -->
         <service
             android:name=".GlobalAnnotationTileService"
             android:label="@string/quick_tile_global_annotation"
             android:icon="@drawable/ic_quick_annotation"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
+        <!-- Quick Settings tile for toggling the system-wide calculator launcher. -->
+        <service
+            android:name=".GlobalCalculatorTileService"
+            android:label="@string/quick_tile_floating_calculator"
+            android:icon="@drawable/calculator_launcher"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>

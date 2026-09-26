@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "PW release APK"
-description = "Signed release APK built successfully with PWLiveBuild.sh."
+title = "PW updated APK"
+description = "Signed release APK with the global calculator icon overlay and Quick Settings calculator tile. The overlay uses only a small icon window and a bounded calculator panel, leaving the underlying app touchable outside those bounds."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:b3e67f87dc9246d54a59daf2e1a57b7b99394f02d6d1943badcdd617b8058082"
-size = 10664958
-mtime_ms = 1790396030392
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:3440ea05-8961-420c-b4f1-430e23295f46/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/6920cbec-ebc8-49d6-8a57-84bc283a9792"
-storage_version_token = "1790396071868644"
+content_hash = "sha256:b5087988b75dd7041eed2cf3a308e52f3087b4e46ed25b26b2adf8d810ad058f"
+size = 10668674
+mtime_ms = 1790419200983
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:3440ea05-8961-420c-b4f1-430e23295f46/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/da2eb413-4c83-43b2-8ca4-f4c317957157"
+storage_version_token = "1790419362934969"
 content_type = "application/octet-stream"
 
 [[outputs]]

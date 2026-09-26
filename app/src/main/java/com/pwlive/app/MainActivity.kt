@@ -221,6 +221,7 @@ class MainActivity : AppCompatActivity() {
     private var annotationOverlayController: AnnotationOverlayController? = null
     private var pendingGlobalAnnotationStart = false
     private var globalAnnotationEnabled = false
+    private var pendingGlobalCalculatorStart = false
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
     private var refreshChipStates: (() -> Unit)? = null
 
@@ -409,7 +410,11 @@ class MainActivity : AppCompatActivity() {
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
         binding.root.post {
-            if (floatingCalculatorEnabled) showCalculatorLauncher()
+            if (floatingCalculatorEnabled &&
+                (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+            ) {
+                startGlobalCalculatorOverlay(showToast = false)
+            }
         }
         annotationOverlayController = AnnotationOverlayController(
             this,
@@ -452,16 +457,18 @@ class MainActivity : AppCompatActivity() {
     }
 
     private fun setFloatingCalculatorEnabled(enabled: Boolean) {
-        floatingCalculatorEnabled = enabled
-        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            .edit().putBoolean(PREF_FLOATING_CALCULATOR, enabled).apply()
         if (enabled) {
-            showCalculatorLauncher()
+            floatingCalculatorEnabled = startGlobalCalculatorOverlay()
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit().putBoolean(PREF_FLOATING_CALCULATOR, floatingCalculatorEnabled).apply()
         } else {
+            floatingCalculatorEnabled = false
             closeFloatingCalculator()
             calculatorLauncher?.let { (binding.root as FrameLayout).removeView(it) }
             calculatorLauncher = null
+            stopGlobalCalculatorOverlay()
         }
+        GlobalCalculatorTileService.requestRefresh(this)
     }
 
     private fun showCalculatorLauncher() {
@@ -7344,6 +7351,49 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         Toast.makeText(this, "Global annotation disabled", Toast.LENGTH_SHORT).show()
     }
 
+    private fun startGlobalCalculatorOverlay(showToast: Boolean = true): Boolean {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M &&
+            !Settings.canDrawOverlays(this)
+        ) {
+            pendingGlobalCalculatorStart = true
+            startActivity(
+                Intent(
+                    Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                    Uri.parse("package:$packageName")
+                )
+            )
+            if (showToast) {
+                Toast.makeText(
+                    this,
+                    "Allow Display over other apps, then return to PW",
+                    Toast.LENGTH_LONG
+                ).show()
+            }
+            return false
+        }
+        pendingGlobalCalculatorStart = false
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, CalculatorOverlayService::class.java).apply {
+                action = CalculatorOverlayService.ACTION_START
+            }
+        )
+        if (showToast) {
+            Toast.makeText(this, "Global calculator enabled", Toast.LENGTH_SHORT).show()
+        }
+        return true
+    }
+
+    private fun stopGlobalCalculatorOverlay() {
+        pendingGlobalCalculatorStart = false
+        stopService(
+            Intent(this, CalculatorOverlayService::class.java).apply {
+                action = CalculatorOverlayService.ACTION_STOP
+            }
+        )
+        Toast.makeText(this, "Global calculator disabled", Toast.LENGTH_SHORT).show()
+    }
+
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
         binding.webView.saveState(outState)
@@ -7363,6 +7413,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .edit().putBoolean(PREF_GLOBAL_ANNOTATION, globalAnnotationEnabled).apply()
             GlobalAnnotationTileService.requestRefresh(this)
+            binding.root.post { refreshPanelContent() }
+        }
+        floatingCalculatorEnabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(PREF_FLOATING_CALCULATOR, false)
+        if (pendingGlobalCalculatorStart &&
+            (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
+        ) {
+            floatingCalculatorEnabled = startGlobalCalculatorOverlay()
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit().putBoolean(PREF_FLOATING_CALCULATOR, floatingCalculatorEnabled).apply()
+            GlobalCalculatorTileService.requestRefresh(this)
             binding.root.post { refreshPanelContent() }
         }
     }
