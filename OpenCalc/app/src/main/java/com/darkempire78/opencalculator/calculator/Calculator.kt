@@ -21,23 +21,67 @@ import kotlin.math.sin
 import kotlin.math.sqrt
 import kotlin.math.tan
 
+// Kept for the original OpenCalc activity's legacy evaluate() API. The PW
+// engine uses CalculatorResult and never reads shared mutable error state.
 var division_by_0 = false
 var domain_error = false
 var syntax_error = false
 var is_infinity = false
 var require_real_number = false
 
+enum class CalculatorError {
+    SYNTAX,
+    DOMAIN,
+    REAL_NUMBER_REQUIRED,
+    DIVISION_BY_ZERO,
+    VALUE_TOO_LARGE
+}
+
+data class CalculatorResult(
+    val value: BigDecimal,
+    val error: CalculatorError? = null
+) {
+    val isSuccess: Boolean
+        get() = error == null
+}
+
+private class EvaluationState {
+    var error: CalculatorError? = null
+        private set
+
+    fun mark(candidate: CalculatorError) {
+        if (error == null || priority(candidate) < priority(error!!)) {
+            error = candidate
+        }
+    }
+
+    private fun priority(error: CalculatorError): Int = when (error) {
+        CalculatorError.SYNTAX -> 0
+        CalculatorError.DOMAIN -> 1
+        CalculatorError.REAL_NUMBER_REQUIRED -> 2
+        CalculatorError.DIVISION_BY_ZERO -> 3
+        CalculatorError.VALUE_TOO_LARGE -> 4
+    }
+}
+
 class Calculator(
         private val numberPrecisionDecimal: Int
     ) {
 
     fun factorial(number: BigDecimal): BigDecimal {
+        val state = EvaluationState()
+        val result = factorial(number, state)
+        publishLegacyError(state.error)
+        return result
+    }
+
+    private fun factorial(number: BigDecimal, state: EvaluationState): BigDecimal {
         if (number >= BigDecimal(3000)) {
-            is_infinity = true
+            state.mark(CalculatorError.VALUE_TOO_LARGE)
             return BigDecimal.ZERO
         }
         return if (number < BigDecimal.ZERO) {
-            domain_error = true
+            state.mark(CalculatorError.DOMAIN)
             BigDecimal.ZERO
         } else {
             val decimalPartOfNumber = number.toDouble() - number.toInt()
@@ -79,23 +123,29 @@ class Calculator(
         return BigDecimal(result, MathContext.DECIMAL64)
     }
 
-    private fun exponentiation(x: BigDecimal, parseFactor: BigDecimal): BigDecimal {
+    private fun exponentiation(
+        x: BigDecimal,
+        parseFactor: BigDecimal,
+        state: EvaluationState
+    ): BigDecimal {
         var value = x
         val intPart = parseFactor.toInt()
         val decimalPart = parseFactor.subtract(BigDecimal(intPart))
 
         // if the number is null
         if (value == BigDecimal.ZERO) {
-            syntax_error = false
+            if (parseFactor < BigDecimal.ZERO) {
+                state.mark(CalculatorError.DIVISION_BY_ZERO)
+            }
             value = BigDecimal.ZERO
         } else {
             if (parseFactor > BigDecimal(10000)) {
-                is_infinity = true
+                state.mark(CalculatorError.VALUE_TOO_LARGE)
                 value = BigDecimal.ZERO
             } else {
                 // If the number is negative and the factor is a float ( e.g : (-5)^0.5 )
                 if (value < BigDecimal.ZERO && decimalPart != BigDecimal.ZERO) {
-                    require_real_number = true
+                    state.mark(CalculatorError.REAL_NUMBER_REQUIRED)
                 } // the factor is NOT a float
                 else if (parseFactor > BigDecimal.ZERO) {
 
@@ -149,9 +199,23 @@ class Calculator(
         return x1
     }
 
+    /**
+     * Compatibility API for the original OpenCalc activity.
+     * New callers should use evaluateDetailed().
+     */
     fun evaluate(equation: String, isDegreeModeActivated: Boolean): BigDecimal {
+        val result = evaluateDetailed(equation, isDegreeModeActivated)
+        publishLegacyError(result.error)
+        return result.value
+    }
+
+    fun evaluateDetailed(
+        equation: String,
+        isDegreeModeActivated: Boolean
+    ): CalculatorResult {
+        val state = EvaluationState()
         println("Equation BigDecimal : $equation")
-        return object : Any() {
+        val value = object : Any() {
             var pos = -1
             var ch = 0
             fun nextChar() {
@@ -170,7 +234,11 @@ class Calculator(
             fun parse(): BigDecimal {
                 nextChar()
                 val x = parseExpression()
-                if (pos < equation.length) println("Unexpected: \"" + ch.toChar() + "\" in expression: " + equation)
+                while (ch == ' '.code) nextChar()
+                if (ch != -1) {
+                    println("Unexpected: \"" + ch.toChar() + "\" in expression: " + equation)
+                    state.mark(CalculatorError.SYNTAX)
+                }
                 return x
             }
 
@@ -190,7 +258,7 @@ class Calculator(
                     else if (eat('#'.code)) { // Modulo
                         val fractionDenominator = parseFactor()
                         if (fractionDenominator == BigDecimal.ZERO) {
-                            division_by_0 = true
+                            state.mark(CalculatorError.DIVISION_BY_ZERO)
                             x = BigDecimal.ZERO
                         } else {
                             x = x.rem(fractionDenominator)
@@ -200,8 +268,8 @@ class Calculator(
                         val fractionDenominator = parseFactor()
                         // The Double value is the result of sin(2π) in Radian mode after conversions (0)
                         // This catches the error/crash during zero division in issue #499
-                        if (fractionDenominator.toFloat() == 0f || fractionDenominator.toDouble() == -2.4492935982947064E-16) {
-                            division_by_0 = true
+                        if (fractionDenominator.compareTo(BigDecimal.ZERO) == 0) {
+                            state.mark(CalculatorError.DIVISION_BY_ZERO)
                             x = BigDecimal.ZERO
                         } else {
                             try {
@@ -226,18 +294,18 @@ class Calculator(
                     if (!eat(')'.code)) {
                         println("Missing ')'")
                         x = BigDecimal.ZERO
-                        syntax_error = true
+                        state.mark(CalculatorError.SYNTAX)
                     }
                 } else if (ch >= '0'.code && ch <= '9'.code || ch == '.'.code) { // numbers
                     while (ch >= '0'.code && ch <= '9'.code || ch == '.'.code) nextChar()
                     val string = equation.substring(startPos, pos)
                     if (string.count { it == '.' } > 1) {
                         x = BigDecimal.ZERO
-                        syntax_error = true
+                        state.mark(CalculatorError.SYNTAX)
                     } else {
                         if ((string.length == 1) && (string[0] == '.')) {
                             x = BigDecimal.ZERO
-                            syntax_error = true
+                            state.mark(CalculatorError.SYNTAX)
                         } else {
                             x = BigDecimal(string)
                         }
@@ -269,49 +337,49 @@ class Calculator(
                                     bigDecimalSqrtFormerAndroidVersion(x, precision)
                                 }
                             } else {
-                                require_real_number = true
+                                state.mark(CalculatorError.REAL_NUMBER_REQUIRED)
                             }
 
                         }
                         "factorial" -> {
-                            x = factorial(x)
+                            x = factorial(x, state)
                         }
                         "ln" -> {
                             if (x > Double.MAX_VALUE.toBigDecimal()) {
-                                is_infinity = true
+                                state.mark(CalculatorError.VALUE_TOO_LARGE)
                                 x = BigDecimal.ZERO
                             } else if (x <= BigDecimal.ZERO) {
-                                domain_error = true
+                                state.mark(CalculatorError.DOMAIN)
                             } else {
                                 x = BigDecimal(ln(x.toDouble()))
                             }
                         }
                         "logtwo" -> {
                             if (x > Double.MAX_VALUE.toBigDecimal()) {
-                                is_infinity = true
+                                state.mark(CalculatorError.VALUE_TOO_LARGE)
                                 x = BigDecimal.ZERO
                             } else if (x <= BigDecimal.ZERO) {
-                                domain_error = true
+                                state.mark(CalculatorError.DOMAIN)
                             } else {
                                 x = BigDecimal(log2(x.toDouble()))
                             }
                         }
                         "logten" -> {
                             if (x > Double.MAX_VALUE.toBigDecimal()) {
-                                is_infinity = true
+                                state.mark(CalculatorError.VALUE_TOO_LARGE)
                                 x = BigDecimal.ZERO
                             } else if (x <= BigDecimal.ZERO) {
-                                domain_error = true
+                                state.mark(CalculatorError.DOMAIN)
                             } else {
                                 x = BigDecimal(log10(x.toDouble()))
                             }
                         }
                         "xp" -> {
-                            x = exponentiation(BigDecimal(Math.E), x)
+                            x = exponentiation(BigDecimal(Math.E), x, state)
                         }
                         "sin" -> {
                             if (x > Double.MAX_VALUE.toBigDecimal()) {
-                                is_infinity = true
+                                state.mark(CalculatorError.VALUE_TOO_LARGE)
                                 x = BigDecimal.ZERO
                             } else if (isDegreeModeActivated) {
                                 x = sin(Math.toRadians(x.toDouble())).toBigDecimal()
@@ -325,7 +393,7 @@ class Calculator(
                         }
                         "cos" -> {
                             if (x > Double.MAX_VALUE.toBigDecimal()) {
-                                is_infinity = true
+                                state.mark(CalculatorError.VALUE_TOO_LARGE)
                                 x = BigDecimal.ZERO
                             } else if (isDegreeModeActivated) {
                                 x = cos(Math.toRadians(x.toDouble())).toBigDecimal()
@@ -338,11 +406,12 @@ class Calculator(
                         }
                         "tan" -> {
                             if (x > Double.MAX_VALUE.toBigDecimal()) {
-                                is_infinity = true
+                                state.mark(CalculatorError.VALUE_TOO_LARGE)
                                 x = BigDecimal.ZERO
-                            } else if (Math.toDegrees(x.toDouble()) == 90.0) {
-                                // Tangent is defined for R\{(2k+1)π/2, with k ∈ Z}
-                                domain_error = true
+                            } else if (isTangentSingularity(x, isDegreeModeActivated)) {
+                                // Tangent is undefined at 90° + k·180° or
+                                // π/2 + k·π in radians.
+                                state.mark(CalculatorError.DOMAIN)
                                 x = BigDecimal.ZERO
                             } else {
                                 x = if (isDegreeModeActivated) {
@@ -358,7 +427,7 @@ class Calculator(
                         "arcsi" -> {
                             if (abs(x.toDouble()) > 1) {
                                 x = BigDecimal.ZERO
-                                domain_error = true
+                                state.mark(CalculatorError.DOMAIN)
                             } else {
                                 x = if (isDegreeModeActivated) {
                                     (asin(x.toDouble()) * 180 / Math.PI).toBigDecimal()
@@ -373,7 +442,7 @@ class Calculator(
                         "arcco" -> {
                             if (abs(x.toDouble()) > 1) {
                                 x = BigDecimal.ZERO
-                                domain_error = true
+                                state.mark(CalculatorError.DOMAIN)
                             } else {
                                 x = if (isDegreeModeActivated) {
                                     (acos(x.toDouble())*180/Math.PI).toBigDecimal()
@@ -388,7 +457,7 @@ class Calculator(
                         }
                         "arcta" -> {
                             if (x > Double.MAX_VALUE.toBigDecimal()) {
-                                is_infinity = true
+                                state.mark(CalculatorError.VALUE_TOO_LARGE)
                                 x = BigDecimal.ZERO
                             } else if  (isDegreeModeActivated) {
                                 x = (atan(x.toDouble()) * 180 / Math.PI).toBigDecimal()
@@ -400,18 +469,39 @@ class Calculator(
                             }
                         }
                         else -> {
-                            syntax_error = true
+                            state.mark(CalculatorError.SYNTAX)
                         }
                     }
                 } else {
                     x = BigDecimal.ZERO
-                    syntax_error = true
+                    state.mark(CalculatorError.SYNTAX)
                 }
                 if (eat('^'.code)) {
-                    x = exponentiation(x, parseFactor())
+                    x = exponentiation(x, parseFactor(), state)
                 }
                 return x
             }
         }.parse()
+        return CalculatorResult(value, state.error)
+    }
+
+    private fun isTangentSingularity(
+        value: BigDecimal,
+        degreeMode: Boolean
+    ): Boolean {
+        val angle = if (degreeMode) {
+            value.toDouble()
+        } else {
+            Math.toDegrees(value.toDouble())
+        }
+        return abs(Math.IEEEremainder(angle - 90.0, 180.0)) < 1.0e-10
+    }
+
+    private fun publishLegacyError(error: CalculatorError?) {
+        division_by_0 = error == CalculatorError.DIVISION_BY_ZERO
+        domain_error = error == CalculatorError.DOMAIN
+        syntax_error = error == CalculatorError.SYNTAX
+        is_infinity = error == CalculatorError.VALUE_TOO_LARGE
+        require_real_number = error == CalculatorError.REAL_NUMBER_REQUIRED
     }
 }

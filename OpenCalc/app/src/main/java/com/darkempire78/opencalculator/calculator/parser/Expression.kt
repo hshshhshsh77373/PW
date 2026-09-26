@@ -4,7 +4,39 @@ import com.darkempire78.opencalculator.calculator.syntax_error
 
 class Expression {
 
-    fun getCleanExpression(calculation: String, decimalSeparatorSymbol: String, groupingSeparatorSymbol: String): String {
+    data class CleanExpressionResult(
+        val expression: String,
+        val hasSyntaxError: Boolean
+    )
+
+    private var syntaxError = false
+
+    /**
+     * Compatibility entry point used by the original OpenCalc activity.
+     * New callers should use getCleanExpressionResult so syntax state remains
+     * attached to this evaluation instead of a process-wide flag.
+     */
+    fun getCleanExpression(
+        calculation: String,
+        decimalSeparatorSymbol: String,
+        groupingSeparatorSymbol: String
+    ): String {
+        val result = getCleanExpressionResult(
+            calculation,
+            decimalSeparatorSymbol,
+            groupingSeparatorSymbol
+        )
+        syntax_error = result.hasSyntaxError
+        return result.expression
+    }
+
+    fun getCleanExpressionResult(
+        calculation: String,
+        decimalSeparatorSymbol: String,
+        groupingSeparatorSymbol: String,
+        autoCloseParentheses: Boolean = true
+    ): CleanExpressionResult {
+        syntaxError = false
         var cleanCalculation = replaceSymbolsFromCalculation(calculation, decimalSeparatorSymbol, groupingSeparatorSymbol)
         cleanCalculation = addMultiply(cleanCalculation)
         if (cleanCalculation.contains('√')) {
@@ -17,8 +49,8 @@ class Expression {
         if (cleanCalculation.contains('!')) {
             cleanCalculation = formatFactorial(cleanCalculation)
         }
-        cleanCalculation = addParenthesis(cleanCalculation)
-        return cleanCalculation
+        cleanCalculation = addParenthesis(cleanCalculation, autoCloseParentheses)
+        return CleanExpressionResult(cleanCalculation, syntaxError)
     }
 
     private fun replaceSymbolsFromCalculation(calculation: String, decimalSeparatorSymbol: String, groupingSeparatorSymbol: String): String {
@@ -72,7 +104,7 @@ class Expression {
                         }
                         subexpressionStart = -1
                     } else if (parenthesisLevel < 0) {
-                        syntax_error = true
+                        syntaxError = true
                         return result
                     }
                 }
@@ -88,7 +120,7 @@ class Expression {
                             }
                             val factorialBase = result.substring(j + 1, i - 1)
                             if (factorialBase.isEmpty()) {
-                                syntax_error = true
+                                syntaxError = true
                                 return result
                             }
                             val operatorPos = result.substring(0, j + 1).lastIndexOfAny(charArrayOf('+', '-', '*', '/'))
@@ -102,7 +134,7 @@ class Expression {
                                 // For + or -, apply percentage relative to the base
                                 val base = result.substring(0, operatorPos).trim()
                                 if (base.isEmpty()) {
-                                    syntax_error = true
+                                    syntaxError = true
                                     return result
                                 }
                                 result = "$base${result[operatorPos]}$base*(($factorialBase!)/100)" + result.substring(i + 1)
@@ -117,8 +149,8 @@ class Expression {
                                 if (level == 0) break
                                 j -= 1
                             }
-                            if (level != 0 || j <= 0) {
-                                syntax_error = true
+                            if (level != 0 || j < 0) {
+                                syntaxError = true
                                 return result
                             }
                             val subexpression = result.substring(j + 1, i - 1)
@@ -130,7 +162,7 @@ class Expression {
                             } else {
                                 val base = result.substring(0, operatorPos).trim()
                                 if (base.isEmpty()) {
-                                    syntax_error = true
+                                    syntaxError = true
                                     return result
                                 }
                                 result = "$base${result[operatorPos]}$base*(($subexpression)/100)" + result.substring(i + 1)
@@ -145,14 +177,14 @@ class Expression {
                             if (operatorPos < 0) {
                                 val number = result.substring(start + 1, i)
                                 if (number.isEmpty()) {
-                                    syntax_error = true
+                                    syntaxError = true
                                     return result
                                 }
                                 result = result.substring(0, start + 1) + "($number/100)" + result.substring(i + 1)
                             } else if (result[operatorPos] == '*' || result[operatorPos] == '/') {
                                 val number = result.substring(operatorPos + 1, i)
                                 if (number.isEmpty()) {
-                                    syntax_error = true
+                                     syntaxError = true
                                     return result
                                 }
                                 result = result.substring(0, operatorPos + 1) + "($number/100)" + result.substring(i + 1)
@@ -160,7 +192,7 @@ class Expression {
                                 val base = result.substring(0, operatorPos).trim()
                                 val number = result.substring(operatorPos + 1, i)
                                 if (base.isEmpty() || number.isEmpty()) {
-                                    syntax_error = true
+                                    syntaxError = true
                                     return result
                                 }
                                 result = "$base${result[operatorPos]}$base*($number/100)" + result.substring(i + 1)
@@ -175,13 +207,16 @@ class Expression {
         }
 
         if (parenthesisLevel != 0) {
-            syntax_error = true
+            syntaxError = true
         }
 
         return result
     }
 
-    fun addParenthesis(calculation: String): String {
+    fun addParenthesis(
+        calculation: String,
+        autoCloseParentheses: Boolean = true
+    ): String {
         // Add ")" which lack
         var cleanCalculation = calculation
         var openParentheses = 0
@@ -195,14 +230,17 @@ class Expression {
                 closeParentheses += 1
             }
         }
-        if (closeParentheses < openParentheses) {
+        if (closeParentheses < openParentheses && autoCloseParentheses) {
             for (i in 0 until openParentheses - closeParentheses) {
                 cleanCalculation += ')'
             }
         }
-        // Trigger syntax error if missing '('
-        if (closeParentheses > openParentheses) {
-            syntax_error = true
+        // Live preview may close an unfinished expression, but final
+        // evaluation must reject both missing and extra parentheses.
+        if (closeParentheses != openParentheses && !autoCloseParentheses) {
+            syntaxError = true
+        } else if (closeParentheses > openParentheses) {
+            syntaxError = true
         }
 
         return cleanCalculation
@@ -315,7 +353,7 @@ class Expression {
 
         // Return error if the calculation is "!"
         if (i == 0) {
-            syntax_error = true
+            syntaxError = true
             return ""
         } else {
             var cleanCalculation = calculation
