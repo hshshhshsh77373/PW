@@ -3543,6 +3543,7 @@ class MainActivity : AppCompatActivity() {
                     globalAnnotationEnabled = false
                     prefs.edit().putBoolean(PREF_GLOBAL_ANNOTATION, false).apply()
                 }
+                GlobalAnnotationTileService.requestRefresh(this)
                 binding.root.post { refreshPanelContent() }
             })
             container.addView(div())
@@ -7156,12 +7157,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         binding.webView.onResume()
         makeFullScreen()
         DownloadService.errorCallback = { report -> showDownloadErrorDialog(report) }
+        globalAnnotationEnabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getBoolean(PREF_GLOBAL_ANNOTATION, false)
         if (pendingGlobalAnnotationStart &&
             (Build.VERSION.SDK_INT < Build.VERSION_CODES.M || Settings.canDrawOverlays(this))
         ) {
             globalAnnotationEnabled = startGlobalAnnotationOverlay()
             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                 .edit().putBoolean(PREF_GLOBAL_ANNOTATION, globalAnnotationEnabled).apply()
+            GlobalAnnotationTileService.requestRefresh(this)
             binding.root.post { refreshPanelContent() }
         }
     }

@@ -88,6 +88,18 @@
                 android:value="system-wide annotation toolbar" />
         </service>
 
+        <!-- Quick Settings tile for toggling the system-wide annotation overlay. -->
+        <service
+            android:name=".GlobalAnnotationTileService"
+            android:label="@string/quick_tile_global_annotation"
+            android:icon="@drawable/ic_quick_annotation"
+            android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
+            android:exported="true">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
+
         <!-- Notification action buttons (Pause / Resume / Cancel) -->
         <receiver
             android:name=".DownloadReceiver"
