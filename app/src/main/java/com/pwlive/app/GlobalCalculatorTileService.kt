@@ -89,7 +89,7 @@ class GlobalCalculatorTileService : TileService() {
             label = getString(R.string.quick_tile_floating_calculator)
             icon = android.graphics.drawable.Icon.createWithResource(
                 this@GlobalCalculatorTileService,
-                R.drawable.calculator_launcher
+                R.drawable.ic_quick_calculator
             )
             state = if (enabled) Tile.STATE_ACTIVE else Tile.STATE_INACTIVE
             updateTile()

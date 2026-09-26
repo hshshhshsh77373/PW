@@ -39,10 +39,14 @@ class CalculatorOverlayService : Service() {
     private var iconParams: WindowManager.LayoutParams? = null
     private var iconAttached = false
 
+    private var calculatorWindowRoot: FrameLayout? = null
     private var calculatorView: FloatingCalculatorView? = null
     private var calculatorParams: WindowManager.LayoutParams? = null
+    private var calculatorBaseWidth = 0
+    private var calculatorBaseHeight = 0
     private var calculatorMaximized = false
     private var restoreWidth = 0
+    private var restoreHeight = 0
     private var restoreX = 0
     private var restoreY = 0
     private var restoreScale = 1f
@@ -196,6 +200,15 @@ class CalculatorOverlayService : Service() {
             onDrag = { dx, dy -> moveCalculator(dx, dy) },
             onResize = { dx, dy -> resizeCalculator(dx, dy) }
         )
+        val windowRoot = FrameLayout(this).apply {
+            setBackgroundColor(Color.TRANSPARENT)
+            clipChildren = false
+            clipToPadding = false
+            addView(
+                view,
+                FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT)
+            )
+        }
         val params = WindowManager.LayoutParams(
             width,
             WindowManager.LayoutParams.WRAP_CONTENT,
@@ -211,44 +224,80 @@ class CalculatorOverlayService : Service() {
         }
 
         try {
-            windowManager.addView(view, params)
+            windowManager.addView(windowRoot, params)
+            calculatorWindowRoot = windowRoot
             calculatorView = view
             calculatorParams = params
             calculatorMaximized = false
-            view.bringToFront()
+            view.pivotX = 0f
+            view.pivotY = 0f
+            windowRoot.post { initializeCalculatorBounds() }
         } catch (_: Exception) {
             showToast("Could not open the global calculator")
         }
     }
 
-    private fun moveCalculator(dx: Float, dy: Float) {
+    /**
+     * A transformed child does not change an Android system window's touch
+     * region. Keep the child at its natural size inside a wrapper and resize
+     * the wrapper itself to the child's scaled bounds.
+     */
+    private fun initializeCalculatorBounds() {
+        val root = calculatorWindowRoot ?: return
         val view = calculatorView ?: return
         val params = calculatorParams ?: return
-        val width = (view.width.takeIf { it > 0 } ?: params.width) *
-            view.scaleX.coerceAtLeast(1f)
-        val height = (view.height.takeIf { it > 0 } ?: dp(700f)) *
-            view.scaleY.coerceAtLeast(1f)
-        val maxX = (resources.displayMetrics.widthPixels - width).roundToInt().coerceAtLeast(0)
-        val maxY = (resources.displayMetrics.heightPixels - height).roundToInt().coerceAtLeast(0)
+        if (view.width <= 0 || view.height <= 0) {
+            root.post { initializeCalculatorBounds() }
+            return
+        }
+        calculatorBaseWidth = view.width
+        calculatorBaseHeight = view.height
+        view.layoutParams = FrameLayout.LayoutParams(
+            calculatorBaseWidth,
+            calculatorBaseHeight
+        )
+        params.width = calculatorBaseWidth
+        params.height = calculatorBaseHeight
+        try {
+            windowManager.updateViewLayout(root, params)
+        } catch (_: Exception) {
+        }
+    }
+
+    private fun moveCalculator(dx: Float, dy: Float) {
+        val root = calculatorWindowRoot ?: return
+        val params = calculatorParams ?: return
+        val maxX = (resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0)
+        val maxY = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0)
         params.x = (params.x + dx).roundToInt().coerceIn(0, maxX)
         params.y = (params.y + dy).roundToInt().coerceIn(0, maxY)
         try {
-            windowManager.updateViewLayout(view, params)
+            windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {
         }
     }
 
     private fun resizeCalculator(dx: Float, dy: Float) {
+        val root = calculatorWindowRoot ?: return
         val view = calculatorView ?: return
-        if (view.width <= 0) return
+        val params = calculatorParams ?: return
+        if (calculatorBaseWidth <= 0 || calculatorBaseHeight <= 0) return
         view.pivotX = 0f
         view.pivotY = 0f
-        val delta = ((dx + dy) / 2f) / view.width.toFloat()
-        view.scaleX = (view.scaleX + delta).coerceAtLeast(0.05f)
-        view.scaleY = view.scaleX
+        val delta = ((dx + dy) / 2f) / calculatorBaseWidth.toFloat()
+        val scale = (view.scaleX + delta).coerceAtLeast(0.05f)
+        view.scaleX = scale
+        view.scaleY = scale
+        params.width = (calculatorBaseWidth * scale).roundToInt().coerceAtLeast(1)
+        params.height = (calculatorBaseHeight * scale).roundToInt().coerceAtLeast(1)
+        try {
+            windowManager.updateViewLayout(root, params)
+        } catch (_: Exception) {
+        }
     }
 
     private fun toggleCalculatorMaximize() {
+        val root = calculatorWindowRoot ?: return
         val view = calculatorView ?: return
         val params = calculatorParams ?: return
         val screenWidth = resources.displayMetrics.widthPixels
@@ -257,27 +306,30 @@ class CalculatorOverlayService : Service() {
 
         if (!calculatorMaximized) {
             restoreWidth = params.width
+            restoreHeight = params.height
             restoreX = params.x
             restoreY = params.y
             restoreScale = view.scaleX
             params.width = (screenWidth - px(16)).coerceAtLeast(px(320))
+            params.height = calculatorBaseHeight.coerceAtLeast(px(320))
             params.x = px(8)
             params.y = px(26)
             view.scaleX = 1f
             view.scaleY = 1f
             try {
-                windowManager.updateViewLayout(view, params)
+                windowManager.updateViewLayout(root, params)
             } catch (_: Exception) {
             }
             calculatorMaximized = true
         } else {
             params.width = restoreWidth
+            params.height = restoreHeight
             params.x = restoreX
             params.y = restoreY
             view.scaleX = restoreScale
             view.scaleY = restoreScale
             try {
-                windowManager.updateViewLayout(view, params)
+                windowManager.updateViewLayout(root, params)
             } catch (_: Exception) {
             }
             calculatorMaximized = false
@@ -285,14 +337,17 @@ class CalculatorOverlayService : Service() {
     }
 
     private fun closeCalculator() {
-        calculatorView?.let { view ->
+        calculatorWindowRoot?.let { root ->
             try {
-                windowManager.removeView(view)
+                windowManager.removeView(root)
             } catch (_: Exception) {
             }
         }
+        calculatorWindowRoot = null
         calculatorView = null
         calculatorParams = null
+        calculatorBaseWidth = 0
+        calculatorBaseHeight = 0
         calculatorMaximized = false
         iconRoot?.bringToFront()
     }

@@ -114,7 +114,7 @@
         <service
             android:name=".GlobalCalculatorTileService"
             android:label="@string/quick_tile_floating_calculator"
-            android:icon="@drawable/calculator_launcher"
+            android:icon="@drawable/ic_quick_calculator"
             android:permission="android.permission.BIND_QUICK_SETTINGS_TILE"
             android:exported="true">
             <intent-filter>
