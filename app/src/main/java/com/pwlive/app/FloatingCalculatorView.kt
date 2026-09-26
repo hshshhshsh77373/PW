@@ -10,6 +10,7 @@ import android.graphics.PixelFormat
 import android.graphics.RectF
 import android.graphics.Shader
 import android.graphics.Typeface
+import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
 import android.text.SpannableString
@@ -373,16 +374,7 @@ class FloatingCalculatorView(
         minHeight = 0
         includeFontPadding = false
         stateListAnimator = null
-        background = RippleDrawable(
-            ColorStateList.valueOf(pressRipple),
-            gradientRounded(
-                intArrayOf(buttonFillColor(key)),
-                buttonBorderColor(key),
-                28,
-                buttonBorderWidth(key)
-            ),
-            null
-        )
+        background = buttonBackground(key)
         elevation = dp(if (key.label == "=" || key.label == "AC") 7 else 4).toFloat()
         if (key.id == "backspace") {
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.calculator_backspace, 0, 0, 0)
@@ -397,18 +389,18 @@ class FloatingCalculatorView(
         setOnClickListener { handleKeyPress(key) }
     }
 
-    private fun buttonFillColor(key: CalculatorKey): Int = when {
-        key.id == "decimal" -> decimalFill
-        key.id == "equals" -> equalsFill
-        key.id == "clear" || key.id == "backspace" -> dangerFill
-        key.id == "parentheses" || key.id == "percent" -> bracketFill
-        key.id in setOf("divide", "multiply", "subtract", "add", "modulo") -> operatorFill
-        key.id in setOf(
-            "sqrt", "pi", "power", "factorial", "degree", "sin", "cos", "tan",
-            "inverse", "e", "ln", "log", "log2"
-        ) -> scientificFill
-        else -> numberFill
-    }
+    private fun buttonBackground(key: CalculatorKey): Drawable = RippleDrawable(
+        ColorStateList.valueOf(pressRipple),
+        NeonRoundedDrawable(
+            dp(28).toFloat(),
+            buttonFillColors(key),
+            buttonBorderColors(key),
+            dp(2).toFloat(),
+            buttonGlowColor(key),
+            dp(5).toFloat()
+        ),
+        null
+    )
 
     private fun buttonTextColor(key: CalculatorKey): Int = when {
         key.id == "decimal" -> decimalText
@@ -423,14 +415,75 @@ class FloatingCalculatorView(
         else -> numberText
     }
 
-    private fun buttonBorderColor(key: CalculatorKey): Int = when (key.id) {
-        "decimal", "equals" -> Color.WHITE
-        else -> Color.TRANSPARENT
+    private fun buttonFillColors(key: CalculatorKey): IntArray = when {
+        key.id == "decimal" -> intArrayOf(
+            Color.parseColor("#FFF59D"),
+            decimalFill,
+            Color.parseColor("#EAB308")
+        )
+        key.id == "equals" -> intArrayOf(
+            Color.parseColor("#F5A3F8"),
+            equalsFill,
+            Color.parseColor("#A21CAF")
+        )
+        key.id == "clear" || key.id == "backspace" -> intArrayOf(
+            Color.parseColor("#FCA5A5"),
+            dangerFill,
+            Color.parseColor("#B91C1C")
+        )
+        key.id == "parentheses" || key.id == "percent" -> intArrayOf(
+            Color.parseColor("#FDBA74"),
+            bracketFill,
+            Color.parseColor("#C2410C")
+        )
+        key.id in setOf("divide", "multiply", "subtract", "add", "modulo") -> intArrayOf(
+            Color.parseColor("#67E8F9"),
+            operatorFill,
+            Color.parseColor("#0891B2")
+        )
+        key.id in setOf(
+            "sqrt", "pi", "power", "factorial", "degree", "sin", "cos", "tan",
+            "inverse", "e", "ln", "log", "log2"
+        ) -> intArrayOf(
+            Color.parseColor("#D8B4FE"),
+            scientificFill,
+            Color.parseColor("#7E22CE")
+        )
+        else -> intArrayOf(
+            Color.parseColor("#6B7280"),
+            Color.parseColor("#3F4650"),
+            numberFill
+        )
     }
 
-    private fun buttonBorderWidth(key: CalculatorKey): Int = when (key.id) {
-        "equals" -> 2
-        else -> 1
+    private fun buttonBorderColors(key: CalculatorKey): IntArray = when {
+        key.id == "decimal" -> intArrayOf(Color.WHITE, Color.parseColor("#FFF7AE"))
+        key.id == "equals" -> intArrayOf(Color.WHITE, Color.parseColor("#F5D0FE"))
+        key.id == "clear" || key.id == "backspace" ->
+            intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#FCA5A5"))
+        key.id == "parentheses" || key.id == "percent" ->
+            intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#FED7AA"))
+        key.id in setOf("divide", "multiply", "subtract", "add", "modulo") ->
+            intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#A5F3FC"))
+        key.id in setOf(
+            "sqrt", "pi", "power", "factorial", "degree", "sin", "cos", "tan",
+            "inverse", "e", "ln", "log", "log2"
+        ) -> intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#E9D5FF"))
+        else -> intArrayOf(Color.parseColor("#E5E7EB"), Color.parseColor("#94A3B8"))
+    }
+
+    private fun buttonGlowColor(key: CalculatorKey): Int = when {
+        key.id == "decimal" -> Color.parseColor("#FACC15")
+        key.id == "equals" -> Color.parseColor("#D946EF")
+        key.id == "clear" || key.id == "backspace" -> Color.parseColor("#EF4444")
+        key.id == "parentheses" || key.id == "percent" -> Color.parseColor("#F97316")
+        key.id in setOf("divide", "multiply", "subtract", "add", "modulo") ->
+            Color.parseColor("#22D3EE")
+        key.id in setOf(
+            "sqrt", "pi", "power", "factorial", "degree", "sin", "cos", "tan",
+            "inverse", "e", "ln", "log", "log2"
+        ) -> Color.parseColor("#A855F7")
+        else -> Color.parseColor("#9CA3AF")
     }
 
     /**
@@ -758,12 +811,20 @@ class FloatingCalculatorView(
         private val radius: Float,
         private val fillColors: IntArray,
         private val borderColors: IntArray,
-        private val borderWidth: Float
+        private val borderWidth: Float,
+        private val glowColor: Int = Color.TRANSPARENT,
+        private val glowWidth: Float = 0f
     ) : android.graphics.drawable.Drawable() {
         private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
         private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
             style = Paint.Style.STROKE
             strokeWidth = borderWidth
+        }
+        private val glowPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = glowWidth
+            color = glowColor
+            alpha = 135
         }
         private val boundsRect = RectF()
 
@@ -788,6 +849,9 @@ class FloatingCalculatorView(
         }
 
         override fun draw(canvas: Canvas) {
+            if (glowColor != Color.TRANSPARENT && glowWidth > 0f) {
+                canvas.drawRoundRect(boundsRect, radius, radius, glowPaint)
+            }
             canvas.drawRoundRect(boundsRect, radius, radius, fillPaint)
             canvas.drawRoundRect(boundsRect, radius, radius, borderPaint)
         }
@@ -795,12 +859,14 @@ class FloatingCalculatorView(
         override fun setAlpha(alpha: Int) {
             fillPaint.alpha = alpha
             borderPaint.alpha = alpha
+            glowPaint.alpha = alpha
             invalidateSelf()
         }
 
         override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
             fillPaint.colorFilter = colorFilter
             borderPaint.colorFilter = colorFilter
+            glowPaint.colorFilter = colorFilter
             invalidateSelf()
         }
 
