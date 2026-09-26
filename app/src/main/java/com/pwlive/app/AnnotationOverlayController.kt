@@ -22,6 +22,7 @@ import android.view.GestureDetector
 import android.view.MotionEvent
 import android.view.PixelCopy
 import android.view.View
+import android.view.ViewConfiguration
 import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
@@ -99,9 +100,12 @@ internal class AnnotationOverlayController(
     val isAnnotationAlwaysVisible: Boolean
         get() = annotationAlwaysVisible
     private var toolbarExpanded = false
+    private var toolbarRotated = false
     private var floatingIcon: ImageView? = null
     private var toolbar: LinearLayout? = null
     private var eyeButton: ImageButton? = null
+    private var toolbarRotateButton: ImageButton? = null
+    private var toolbarStatusChip: TextView? = null
     private var settingsPanel: View? = null
     private var selectedTool = AnnotationTool.LASER
     private var annotationVisible = true
@@ -119,6 +123,8 @@ internal class AnnotationOverlayController(
     private var isPlaying = true
     private var showFadeSlider = false
     private val playbackHandler = Handler(Looper.getMainLooper())
+    private val toolbarGestureHandler = Handler(Looper.getMainLooper())
+    private var pendingToolbarClose: Runnable? = null
     private val playbackPoll = object : Runnable {
         override fun run() {
             if (!toolbarExpanded || !videoDetected || !annotationFeatureEnabled) return
@@ -193,6 +199,8 @@ internal class AnnotationOverlayController(
     fun dispose() {
         dropperSampleRequestId++
         playbackHandler.removeCallbacks(playbackPoll)
+        cancelPendingToolbarTap()
+        toolbarGestureHandler.removeCallbacksAndMessages(null)
         root.removeView(overlay)
     }
 
@@ -317,6 +325,9 @@ internal class AnnotationOverlayController(
         toolbar?.let { overlay.removeView(it) }
         toolbar = null
         eyeButton = null
+        toolbarRotateButton = null
+        toolbarStatusChip = null
+        toolbarRotated = false
         floatingIcon?.visibility = View.GONE
         stylusView.annotationEnabled = false
         stylusView.inkVisible = false
@@ -360,6 +371,7 @@ internal class AnnotationOverlayController(
         toolbar?.visibility = View.GONE
         floatingIcon?.visibility =
             if (isAnnotationAvailable()) View.VISIBLE else View.GONE
+        cancelPendingToolbarTap()
         notifyExternalFloatingIcon()
         stylusView.annotationEnabled = isAnnotationAvailable() && annotationVisible
         stylusView.inkVisible = annotationVisible
@@ -435,16 +447,81 @@ internal class AnnotationOverlayController(
         }
         row.addView(eye)
         row.addView(statusChip())
-        row.addView(toolButton(R.drawable.ic_annotation_close, "Close annotation tools") {
-            closeToolbar()
-        })
+        val status = row.getChildAt(row.childCount - 1) as TextView
+        val rotateClose = toolButton(
+            R.drawable.ic_annotation_rotate_close,
+            "Close annotation tools"
+        ) {
+            handleRotateCloseTap()
+        }
+        row.addView(rotateClose)
         toolbar = row
         eyeButton = eye
+        toolbarRotateButton = rotateClose
+        toolbarStatusChip = status
         overlay.addView(row)
         updateToolbarSelection()
         updateEyeButton()
+        applyToolbarOrientation()
         notifyExternalInputRegion()
         row.post { notifyExternalInputRegion() }
+    }
+
+    private fun handleRotateCloseTap() {
+        if (pendingToolbarClose != null) {
+            cancelPendingToolbarTap()
+            toolbarRotated = !toolbarRotated
+            applyToolbarOrientation()
+            return
+        }
+
+        val close = Runnable {
+            pendingToolbarClose = null
+            closeToolbar()
+        }
+        pendingToolbarClose = close
+        toolbarGestureHandler.postDelayed(
+            close,
+            ViewConfiguration.getDoubleTapTimeout().toLong()
+        )
+    }
+
+    private fun cancelPendingToolbarTap() {
+        pendingToolbarClose?.let { toolbarGestureHandler.removeCallbacks(it) }
+        pendingToolbarClose = null
+    }
+
+    private fun applyToolbarOrientation() {
+        val row = toolbar ?: return
+        row.post {
+            val axis = toolbarRotateButton
+            if (axis == null || row.width <= 0 || row.height <= 0) {
+                return@post
+            }
+
+            if (toolbarRotated) {
+                // Keep the combined rotate/close button fixed as the pivot.
+                row.pivotX = axis.left + axis.width / 2f
+                row.pivotY = axis.top + axis.height / 2f
+                row.rotation = 90f
+                for (index in 0 until row.childCount) {
+                    val child = row.getChildAt(index)
+                    child.rotation = if (child is ImageButton) -90f else 0f
+                }
+                // The status text should remain readable on screen even
+                // though its parent toolbar has rotated.
+                toolbarStatusChip?.rotation = -90f
+            } else {
+                row.rotation = 0f
+                row.pivotX = row.width / 2f
+                row.pivotY = row.height / 2f
+                for (index in 0 until row.childCount) {
+                    row.getChildAt(index).rotation = 0f
+                }
+            }
+            row.requestLayout()
+            notifyExternalInputRegion()
+        }
     }
 
     /**
@@ -569,9 +646,9 @@ internal class AnnotationOverlayController(
     private fun setStatusText(view: TextView) {
         val active = stylusIndicator != StylusIndicator.WAITING
         view.text = when (stylusIndicator) {
-            StylusIndicator.DETECTED -> "Stylus detected"
-            StylusIndicator.HOVERING -> "Stylus hovering"
-            StylusIndicator.WAITING -> "Waiting for stylus"
+            StylusIndicator.DETECTED -> "Detected"
+            StylusIndicator.HOVERING -> "Hovering"
+            StylusIndicator.WAITING -> "Waiting"
         }
         val dot = GradientDrawable().apply {
             shape = GradientDrawable.OVAL
