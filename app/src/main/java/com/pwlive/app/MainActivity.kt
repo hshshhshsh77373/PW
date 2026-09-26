@@ -469,8 +469,10 @@ class MainActivity : AppCompatActivity() {
             setImageResource(R.drawable.calculator_launcher)
             scaleType = ImageView.ScaleType.FIT_CENTER
             background = null
+            backgroundTintList = null
             contentDescription = "Open floating calculator"
             setPadding(0, 0, 0, 0)
+            clipToOutline = false
             setOnClickListener { openFloatingCalculator() }
         }
         val params = FrameLayout.LayoutParams(px(88), px(88)).apply {
@@ -3506,7 +3508,7 @@ class MainActivity : AppCompatActivity() {
             // Floating calculator launcher
             container.addView(toggleRow(
                 icon = "▦",
-                title = "Calculator",
+                title = "Floating Calculator",
                 sub = if (floatingCalculatorEnabled) {
                     "Show the transparent floating calculator icon"
                 } else {

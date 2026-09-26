@@ -47,12 +47,6 @@ class FloatingCalculatorView(
     private val pinkFill = Color.parseColor("#DB29F4")
     private val pressRipple = Color.parseColor("#80FFFFFF")
 
-    private var inverseEnabled = false
-    private var degreeModeEnabled = true
-    private var degreeButton: Button? = null
-    private var modeIndicator: TextView? = null
-    private val dynamicKeys = mutableMapOf<String, Button>()
-
     private data class CalculatorKey(
         val id: String,
         val label: String
@@ -176,7 +170,7 @@ class FloatingCalculatorView(
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(textSecondary)
             layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
-        }.also { modeIndicator = it })
+        })
         displayTop.addView(TextView(context).apply {
             text = "⋮"
             textSize = 26f
@@ -193,7 +187,7 @@ class FloatingCalculatorView(
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(textPrimary)
             gravity = Gravity.END
-            singleLine = true
+            isSingleLine = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
             )
@@ -204,7 +198,7 @@ class FloatingCalculatorView(
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(textPrimary)
             gravity = Gravity.END
-            singleLine = true
+            isSingleLine = true
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38)
             )
@@ -257,12 +251,7 @@ class FloatingCalculatorView(
             ))
         }
 
-        val resizeHandle = TextView(context).apply {
-            text = "◢"
-            textSize = 23f
-            setTextColor(Color.parseColor("#D6E0FF"))
-            gravity = Gravity.CENTER
-            alpha = 0.9f
+        val resizeHandle = ResizeHandleView(context).apply {
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
@@ -362,18 +351,9 @@ class FloatingCalculatorView(
             compoundDrawablePadding = 0
         }
         addPressFeedback(this)
-        dynamicKeys[key.id] = this
-        if (key.id == "degree") degreeButton = this
-        setOnClickListener {
-            when (key.id) {
-                "inverse" -> toggleInverseLabels()
-                "degree" -> toggleDegreeMode()
-                else -> {
-                    // Every key is intentionally interactive in this UI pass.
-                    // Calculator input and evaluation are connected later.
-                }
-            }
-        }
+        // The OpenCalc input/evaluation engine is intentionally not connected
+        // in this UI pass. The keys remain real views so the later logic pass
+        // can attach behavior without changing the visual layout.
     }
 
     /**
@@ -407,42 +387,6 @@ class FloatingCalculatorView(
             false
         }
     }
-
-    private fun toggleInverseLabels() {
-        inverseEnabled = !inverseEnabled
-        setDynamicLabel("sqrt", if (inverseEnabled) "x²" else "√")
-        setDynamicLabel("sin", if (inverseEnabled) "sin⁻¹" else "sin")
-        setDynamicLabel("cos", if (inverseEnabled) "cos⁻¹" else "cos")
-        setDynamicLabel("tan", if (inverseEnabled) "tan⁻¹" else "tan")
-        setDynamicLabel("ln", if (inverseEnabled) "e^" else "ln")
-        setDynamicLabel("log", if (inverseEnabled) "10^" else "log")
-    }
-
-    private fun setDynamicLabel(id: String, label: String) {
-        dynamicKeys[id]?.apply {
-            text = label
-            textSize = when {
-                label.length >= 5 -> 14f
-                label.length >= 3 -> 16f
-                label == "√" || label == "π" -> 22f
-                else -> 20f
-            }
-        }
-    }
-
-    private fun toggleDegreeMode() {
-        degreeModeEnabled = !degreeModeEnabled
-        val mode = if (degreeModeEnabled) "DEG" else "RAD"
-        degreeButton?.text = mode
-        modeIndicator?.text = mode
-    }
-
-    private fun rounded(fill: Int, stroke: Int, radius: Int): GradientDrawable =
-        GradientDrawable().apply {
-            setColor(fill)
-            cornerRadius = dp(radius).toFloat()
-            if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke)
-        }
 
     private fun gradientRounded(
         colors: IntArray,
@@ -509,5 +453,30 @@ class FloatingCalculatorView(
 
         @Deprecated("Drawable opacity is retained for API 21 compatibility")
         override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
+
+    /**
+     * The reference uses two slim diagonal strokes instead of a text glyph.
+     * Drawing them avoids font-dependent differences across Android devices.
+     */
+    private class ResizeHandleView(context: Context) : View(context) {
+        private val density = resources.displayMetrics.density
+        private val paint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            color = Color.parseColor("#D6E0FF")
+            style = Paint.Style.STROKE
+            strokeCap = Paint.Cap.SQUARE
+            alpha = 235
+        }
+
+        private fun dp(value: Float): Float = value * density
+
+        override fun onDraw(canvas: Canvas) {
+            super.onDraw(canvas)
+            paint.strokeWidth = dp(2f)
+            val w = width.toFloat()
+            val h = height.toFloat()
+            canvas.drawLine(dp(6f), h - dp(7f), w - dp(7f), dp(6f), paint)
+            canvas.drawLine(dp(13f), h - dp(5f), w - dp(5f), dp(13f), paint)
+        }
     }
 }
