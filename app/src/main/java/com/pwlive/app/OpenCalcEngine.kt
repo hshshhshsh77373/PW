@@ -46,8 +46,10 @@ class OpenCalcEngine(
         resetErrorFlags()
         if (input.isEmpty()) return Evaluation()
 
+        // The calculator UI uses a typographic minus for the keypad, while
+        // OpenCalc's parser expects the ASCII minus operator.
         val cleanExpression = Expression().getCleanExpression(
-            input,
+            input.replace('−', '-'),
             decimalSeparator,
             groupingSeparator
         )

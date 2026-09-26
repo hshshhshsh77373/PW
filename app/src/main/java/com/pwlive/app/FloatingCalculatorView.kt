@@ -13,6 +13,9 @@ import android.graphics.Typeface
 import android.graphics.drawable.Drawable
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
+import android.os.Handler
+import android.os.Looper
+import android.text.InputType
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
 import android.view.Gravity
@@ -20,10 +23,14 @@ import android.view.HapticFeedbackConstants
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
+import android.widget.EditText
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
+
+private const val BACKSPACE_REPEAT_START_DELAY_MS = 350L
+private const val BACKSPACE_REPEAT_INTERVAL_MS = 70L
 
 /**
  * UI-only floating calculator shell.
@@ -77,7 +84,7 @@ class FloatingCalculatorView(
     private var degreeModeEnabled = true
     private var degreeButton: Button? = null
     private var modeIndicator: TextView? = null
-    private var expressionDisplay: TextView? = null
+    private var expressionDisplay: EditText? = null
     private var expressionScrollView: HorizontalScrollView? = null
     private var resultDisplay: TextView? = null
     private val dynamicKeys = mutableMapOf<String, Button>()
@@ -85,6 +92,9 @@ class FloatingCalculatorView(
     private val engine = OpenCalcEngine()
     private val decimalSeparator = engine.decimalSeparator()
     private var equalLastAction = false
+    private val backspaceRepeatHandler = Handler(Looper.getMainLooper())
+    private var backspaceRepeatRunnable: Runnable? = null
+    private var backspaceRepeatTriggered = false
 
     private data class CalculatorKey(
         val id: String,
@@ -224,12 +234,18 @@ class FloatingCalculatorView(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
             )
         }
-        expressionScroll.addView(TextView(context).apply {
+        expressionScroll.addView(EditText(context).apply {
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(inputNumberText)
             gravity = Gravity.END or Gravity.CENTER_VERTICAL
             isSingleLine = true
+            inputType = InputType.TYPE_CLASS_TEXT or InputType.TYPE_TEXT_FLAG_NO_SUGGESTIONS
+            showSoftInputOnFocus = false
+            isFocusableInTouchMode = true
+            isCursorVisible = true
+            setSelectAllOnFocus(false)
+            background = null
             setPadding(0, 0, 0, 0)
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, dp(58)
@@ -383,7 +399,19 @@ class FloatingCalculatorView(
             setPadding(0, 0, 0, 0)
             compoundDrawablePadding = 0
         }
-        addPressFeedback(this)
+        addPressFeedback(
+            this,
+            onDown = if (key.id == "backspace") {
+                { startBackspaceRepeat() }
+            } else {
+                null
+            },
+            onUp = if (key.id == "backspace") {
+                { stopBackspaceRepeat() }
+            } else {
+                null
+            }
+        )
         dynamicKeys[key.id] = this
         if (key.id == "degree") degreeButton = this
         setOnClickListener { handleKeyPress(key) }
@@ -490,11 +518,16 @@ class FloatingCalculatorView(
      * Gives each key the short travel and release animation of a physical
      * keyboard key. Returning false preserves Android's normal click dispatch.
      */
-    private fun addPressFeedback(view: View) {
+    private fun addPressFeedback(
+        view: View,
+        onDown: (() -> Unit)? = null,
+        onUp: (() -> Unit)? = null
+    ) {
         view.isHapticFeedbackEnabled = true
         view.setOnTouchListener { pressedView, event ->
             when (event.actionMasked) {
                 MotionEvent.ACTION_DOWN -> {
+                    onDown?.invoke()
                     pressedView.animate()
                         .scaleX(0.94f)
                         .scaleY(0.94f)
@@ -506,6 +539,7 @@ class FloatingCalculatorView(
                     pressedView.performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
                 }
                 MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    onUp?.invoke()
                     pressedView.animate()
                         .scaleX(1f)
                         .scaleY(1f)
@@ -516,6 +550,25 @@ class FloatingCalculatorView(
             }
             false
         }
+    }
+
+    private fun startBackspaceRepeat() {
+        stopBackspaceRepeat()
+        backspaceRepeatTriggered = false
+        val repeat = object : Runnable {
+            override fun run() {
+                deleteLastInput()
+                backspaceRepeatTriggered = true
+                backspaceRepeatHandler.postDelayed(this, BACKSPACE_REPEAT_INTERVAL_MS)
+            }
+        }
+        backspaceRepeatRunnable = repeat
+        backspaceRepeatHandler.postDelayed(repeat, BACKSPACE_REPEAT_START_DELAY_MS)
+    }
+
+    private fun stopBackspaceRepeat() {
+        backspaceRepeatRunnable?.let { backspaceRepeatHandler.removeCallbacks(it) }
+        backspaceRepeatRunnable = null
     }
 
     /**
@@ -567,10 +620,14 @@ class FloatingCalculatorView(
             "clear" -> {
                 expression.setLength(0)
                 equalLastAction = false
-                updateDisplay(showError = false)
+                updateDisplay(showError = false, cursorPosition = 0)
             }
             "backspace" -> {
-                deleteLastInput()
+                if (backspaceRepeatTriggered) {
+                    backspaceRepeatTriggered = false
+                } else {
+                    deleteLastInput()
+                }
             }
             "equals" -> {
                 evaluateEquals()
@@ -600,22 +657,38 @@ class FloatingCalculatorView(
 
     private fun appendDecimal() {
         val current = expression.toString()
-        val start = current.indexOfLast { it in "+−×÷^#()" } + 1
-        if (current.substring(start).contains(decimalSeparator)) return
+        val cursor = currentCursorPosition()
+        val left = current.substring(0, cursor)
+        val start = left.indexOfLast { it in "+−×÷^#()" } + 1
+        val end = current.indexOfFirstFrom(cursor) { it in "+−×÷^#()" }
+            .takeIf { it >= 0 } ?: current.length
+        if (current.substring(start, end).contains(decimalSeparator)) return
         appendInput(decimalSeparator)
     }
 
     private fun appendParenthesis() {
-        if (equalLastAction) equalLastAction = false
+        val cursor = currentCursorPosition()
         val current = expression.toString()
-        if (current.isEmpty() || current.last() in " +−×÷^(") {
-            expression.append('(')
-        } else {
-            val open = current.count { it == '(' }
-            val close = current.count { it == ')' }
-            if (open > close) expression.append(')') else expression.append('(')
+        if (equalLastAction) {
+            equalLastAction = false
         }
-        updateDisplay(showError = false)
+        val previous = current.getOrNull(cursor - 1)
+        val next = current.getOrNull(cursor)
+        val openBefore = current.substring(0, cursor).count { it == '(' }
+        val closeBefore = current.substring(0, cursor).count { it == ')' }
+        val value = if (
+            cursor == 0 ||
+            previous == null ||
+            previous in " +−×÷^("
+        ) {
+            "("
+        } else if (openBefore > closeBefore && (next == null || next !in "+−×÷^")) {
+            ")"
+        } else {
+            "("
+        }
+        expression.insert(cursor, value)
+        updateDisplay(showError = false, cursorPosition = cursor + value.length)
     }
 
     private fun appendInput(value: String) {
@@ -623,31 +696,42 @@ class FloatingCalculatorView(
             appendSymbol(value)
             return
         }
+        var cursor = currentCursorPosition()
         if (equalLastAction) {
             if (value.length == 1 && (value[0].isDigit() || value == decimalSeparator)) {
                 expression.setLength(0)
+                cursor = 0
+            } else {
+                cursor = expression.length
             }
             equalLastAction = false
         }
-        expression.append(value)
-        updateDisplay(showError = false)
+        expression.insert(cursor, value)
+        updateDisplay(showError = false, cursorPosition = cursor + value.length)
     }
 
     private fun appendSymbol(symbol: String) {
         equalLastAction = false
         val current = expression.toString()
+        val cursor = currentCursorPosition()
         if (current.isEmpty()) {
-            if (symbol == "−") expression.append(symbol)
-            updateDisplay(showError = false)
+            if (symbol == "−") {
+                expression.append(symbol)
+                updateDisplay(showError = false, cursorPosition = 1)
+            } else {
+                updateDisplay(showError = false, cursorPosition = 0)
+            }
             return
         }
 
-        val previous = current.last().toString()
-        val previousBeforeSymbol = current.getOrNull(current.lastIndex - 1)?.toString()
+        val previous = current.getOrNull(cursor - 1)?.toString().orEmpty()
+        val next = current.getOrNull(cursor)?.toString().orEmpty()
+        val previousBeforeSymbol = current.getOrNull(cursor - 2)?.toString().orEmpty()
 
         // OpenCalc ignores a repeated symbol and does not allow two binary
         // symbols in a row, except for a unary minus after ×, ÷, ^, or #.
         if (symbol == previous ||
+            symbol == next ||
             previous == "√" ||
             previous == decimalSeparator ||
             (previous == "(" && symbol != "−") ||
@@ -661,15 +745,24 @@ class FloatingCalculatorView(
         val replaceableOperators = setOf("+", "−", "×", "÷", "^", "#")
         if (previous in replaceableOperators) {
             if (symbol == "−" && previous !in setOf("+", "−")) {
-                expression.append(symbol)
+                expression.insert(cursor, symbol)
+                updateDisplay(showError = false, cursorPosition = cursor + 1)
             } else {
-                expression.setLength(expression.length - 1)
-                expression.append(symbol)
+                expression.setCharAt(cursor - 1, symbol.single())
+                updateDisplay(showError = false, cursorPosition = cursor)
+            }
+        } else if (next in setOf("+", "−", "×", "÷", "^", "%", "!") && symbol != "%") {
+            if (cursor > 0 && previous != "(") {
+                expression.setCharAt(cursor, symbol.single())
+                updateDisplay(showError = false, cursorPosition = cursor + 1)
+            } else if (symbol == "+") {
+                expression.deleteCharAt(cursor)
+                updateDisplay(showError = false, cursorPosition = cursor)
             }
         } else {
-            expression.append(symbol)
+            expression.insert(cursor, symbol)
+            updateDisplay(showError = false, cursorPosition = cursor + symbol.length)
         }
-        updateDisplay(showError = false)
     }
 
     private fun deleteLastInput() {
@@ -680,13 +773,39 @@ class FloatingCalculatorView(
             "ln(", "log(", "log₂(", "exp("
         )
         val current = expression.toString()
-        val function = functions.firstOrNull { current.endsWith(it) }
-        if (function != null) {
-            repeat(function.length) { expression.deleteCharAt(expression.lastIndex) }
+        var cursor = currentCursorPosition()
+        if (equalLastAction) cursor = current.length
+        if (cursor == 0) return
+
+        var deleteEnd = cursor
+        while (deleteEnd > 0 && current[deleteEnd - 1] == ',') deleteEnd--
+        if (deleteEnd == 0) return
+
+        val left = current.substring(0, deleteEnd)
+        val function = functions.firstOrNull { left.endsWith(it) }
+        val deleteStart = if (function != null) {
+            deleteEnd - function.length
         } else {
-            expression.deleteCharAt(expression.lastIndex)
+            deleteEnd - 1
         }
-        updateDisplay(showError = false)
+        expression.delete(deleteStart, cursor)
+        equalLastAction = false
+        updateDisplay(showError = false, cursorPosition = deleteStart)
+    }
+
+    private fun currentCursorPosition(): Int {
+        val cursor = expressionDisplay?.selectionStart ?: expression.length
+        return cursor.coerceIn(0, expression.length)
+    }
+
+    private fun String.indexOfFirstFrom(
+        startIndex: Int,
+        predicate: (Char) -> Boolean
+    ): Int {
+        for (index in startIndex until length) {
+            if (predicate(this[index])) return index
+        }
+        return -1
     }
 
     private fun evaluateEquals() {
@@ -696,7 +815,7 @@ class FloatingCalculatorView(
             expression.setLength(0)
             expression.append(evaluation.formattedValue)
             equalLastAction = true
-            setExpressionDisplay()
+            setExpressionDisplay(cursorPosition = expression.length)
             resultDisplay?.text = ""
             expressionScrollView?.post {
                 expressionScrollView?.fullScroll(View.FOCUS_RIGHT)
@@ -706,8 +825,8 @@ class FloatingCalculatorView(
         }
     }
 
-    private fun updateDisplay(showError: Boolean) {
-        setExpressionDisplay()
+    private fun updateDisplay(showError: Boolean, cursorPosition: Int? = null) {
+        setExpressionDisplay(cursorPosition)
         expressionScrollView?.post {
             expressionScrollView?.fullScroll(View.FOCUS_RIGHT)
         }
@@ -719,7 +838,9 @@ class FloatingCalculatorView(
         }
     }
 
-    private fun setExpressionDisplay() {
+    private fun setExpressionDisplay(cursorPosition: Int? = null) {
+        val display = expressionDisplay ?: return
+        val oldCursor = display.selectionStart
         val value = expression.toString()
         val styled = SpannableString(value)
         value.forEachIndexed { index, character ->
@@ -739,7 +860,10 @@ class FloatingCalculatorView(
                 SpannableString.SPAN_EXCLUSIVE_EXCLUSIVE
             )
         }
-        expressionDisplay?.text = styled
+        display.setText(styled, TextView.BufferType.SPANNABLE)
+        val desiredCursor = (cursorPosition ?: oldCursor.takeIf { it >= 0 } ?: value.length)
+            .coerceIn(0, value.length)
+        display.setSelection(desiredCursor)
     }
 
     private fun updateResultPreview() {

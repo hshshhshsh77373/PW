@@ -16,6 +16,14 @@ class OpenCalcEngineTest {
     }
 
     @Test
+    fun unicodeMinusPreservesLargeSubtraction() {
+        assertEquals(
+            "56,822,580,033,001",
+            engine.evaluate("56822586669526−6636525", false).formattedValue
+        )
+    }
+
+    @Test
     fun factorialAndPowerMatchOpenCalc() {
         assertEquals("720", engine.evaluate("(3!)!", false).formattedValue)
         assertEquals("120", engine.evaluate("5!", false).formattedValue)

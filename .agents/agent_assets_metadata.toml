@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "PW Live neon calculator APK"
-description = "Calculator keys now use dimensional neon gradients, glowing boundaries, and gray-to-black number pills without changing behavior or layout."
+title = "Floating Calculator release APK"
+description = "Signed release build with the large-number subtraction fix, cursor editing, and press-and-hold backspace deletion."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:97074ff4cfe86edbfbc2a03efce71514c991aad4fbc5a26d71e8f4baccb1bfa7"
-size = 10675778
-mtime_ms = 1790425685260
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:53551f63-3dc0-497c-94be-2cdbcfdec8d5/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/7889723b-9103-4497-bfe3-7d54e8477357"
-storage_version_token = "1790425736898972"
+content_hash = "sha256:169d87bcaea0a937cf1c5862b888e4417bf2730efdc9ddbe64c961b3b692f16f"
+size = 10678112
+mtime_ms = 1790427796832
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:53551f63-3dc0-497c-94be-2cdbcfdec8d5/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/ac6872a7-e34f-40fc-a729-eed48d0cf0dd"
+storage_version_token = "1790427847569214"
 content_type = "application/octet-stream"
 
 [[outputs]]
