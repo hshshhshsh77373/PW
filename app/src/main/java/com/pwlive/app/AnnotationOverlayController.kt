@@ -107,7 +107,6 @@ internal class AnnotationOverlayController(
     private var toolbar: LinearLayout? = null
     private var eyeButton: ImageButton? = null
     private var toolbarRotateButton: ImageButton? = null
-    private var toolbarStatusAnchor: TextView? = null
     private var toolbarStatusChip: TextView? = null
     private var settingsPanel: View? = null
     private var selectedTool = AnnotationTool.LASER
@@ -326,11 +325,9 @@ internal class AnnotationOverlayController(
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
         toolbar?.let { overlay.removeView(it) }
-        toolbarStatusChip?.let { overlay.removeView(it) }
         toolbar = null
         eyeButton = null
         toolbarRotateButton = null
-        toolbarStatusAnchor = null
         toolbarStatusChip = null
         toolbarRotated = false
         floatingIcon?.visibility = View.GONE
@@ -356,8 +353,6 @@ internal class AnnotationOverlayController(
         if (toolbar == null) createToolbar()
         toolbar?.visibility = View.VISIBLE
         toolbar?.bringToFront()
-        toolbarStatusChip?.visibility = View.VISIBLE
-        toolbarStatusChip?.bringToFront()
         stylusView.annotationEnabled = isAnnotationAvailable() && annotationVisible
         stylusView.inkVisible = annotationVisible
         syncPlaybackState()
@@ -376,7 +371,6 @@ internal class AnnotationOverlayController(
         settingsPanel?.let { overlay.removeView(it) }
         settingsPanel = null
         toolbar?.visibility = View.GONE
-        toolbarStatusChip?.visibility = View.GONE
         floatingIcon?.visibility =
             if (isAnnotationAvailable()) View.VISIBLE else View.GONE
         cancelPendingToolbarTap()
@@ -454,11 +448,8 @@ internal class AnnotationOverlayController(
             setAnnotationVisible(!annotationVisible)
         }
         row.addView(eye)
-        // Keep an invisible status slot in the row so the existing horizontal
-        // spacing stays intact. The visible chip is an overlay sibling so it
-        // can remain completely outside the toolbar rotation transform.
-        val statusAnchor = statusChip().apply { alpha = 0f }
-        row.addView(statusAnchor)
+        val status = statusChip()
+        row.addView(status)
         val rotateClose = toolButton(
             R.drawable.ic_annotation_rotate_close,
             "Close annotation tools"
@@ -469,29 +460,13 @@ internal class AnnotationOverlayController(
         toolbar = row
         eyeButton = eye
         toolbarRotateButton = rotateClose
-        toolbarStatusAnchor = statusAnchor
-        val visibleStatus = statusChip().apply {
-            isClickable = false
-            isFocusable = false
-        }
-        toolbarStatusChip = visibleStatus
+        toolbarStatusChip = status
         overlay.addView(row)
-        overlay.addView(
-            visibleStatus,
-            FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT,
-                Gravity.TOP or Gravity.START
-            )
-        )
         updateToolbarSelection()
         updateEyeButton()
         applyToolbarOrientation()
         notifyExternalInputRegion()
-        row.post {
-            syncToolbarStatusPosition()
-            notifyExternalInputRegion()
-        }
+        row.post { notifyExternalInputRegion() }
     }
 
     private fun handleRotateCloseTap() {
@@ -543,29 +518,9 @@ internal class AnnotationOverlayController(
                     row.getChildAt(index).rotation = 0f
                 }
             }
-            toolbarStatusChip?.rotation = 0f
-            syncToolbarStatusPosition()
             row.requestLayout()
             notifyExternalInputRegion()
         }
-    }
-
-    private fun syncToolbarStatusPosition() {
-        val anchor = toolbarStatusAnchor ?: return
-        val chip = toolbarStatusChip ?: return
-        if (anchor.width <= 0 || anchor.height <= 0 || chip.width <= 0 || chip.height <= 0) {
-            chip.post { syncToolbarStatusPosition() }
-            return
-        }
-
-        val anchorLocation = IntArray(2)
-        val overlayLocation = IntArray(2)
-        anchor.getLocationOnScreen(anchorLocation)
-        overlay.getLocationOnScreen(overlayLocation)
-        chip.translationX =
-            anchorLocation[0] - overlayLocation[0] + (anchor.width - chip.width) / 2f
-        chip.translationY =
-            anchorLocation[1] - overlayLocation[1] + (anchor.height - chip.height) / 2f
     }
 
     /**
@@ -675,7 +630,6 @@ internal class AnnotationOverlayController(
                         limits[2],
                         limits[3]
                     )
-                    syncToolbarStatusPosition()
                     notifyExternalInputRegion()
                     return true
                 }
@@ -743,7 +697,6 @@ internal class AnnotationOverlayController(
     }
 
     private fun updateStatusChip() {
-        toolbarStatusAnchor?.let { setStatusText(it) }
         toolbarStatusChip?.let { setStatusText(it) }
     }
 
