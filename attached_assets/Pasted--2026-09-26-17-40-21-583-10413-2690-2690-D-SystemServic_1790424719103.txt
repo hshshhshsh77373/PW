@@ -1,0 +1,1930 @@
+[ 2026-09-26 17:40:21.583 10413: 2690: 2690 D/SystemServiceRegistry ]
+ zuiHandwriting new zuihandwritingmanager
+
+[ 2026-09-26 17:40:21.705 10413: 2690: 2690 I/DisplayManager ]
+Implicitly registering for refresh rate
+
+[ 2026-09-26 17:40:22.057 10413: 2690: 2775 D/MbrainDebugManagerImpl ]
+getService failed
+
+[ 2026-09-26 17:40:28.183 10413: 2690: 2690 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.pwlive.app, PID: 2690
+java.lang.IllegalArgumentException: needs >= 2 number of colors
+	at android.graphics.Shader.convertColors(Shader.java:216)
+	at android.graphics.LinearGradient.<init>(LinearGradient.java:72)
+	at android.graphics.drawable.GradientDrawable.ensureValidRect(GradientDrawable.java:1450)
+	at android.graphics.drawable.GradientDrawable.draw(GradientDrawable.java:764)
+	at android.graphics.drawable.RippleDrawable.drawContent(RippleDrawable.java:1161)
+	at android.graphics.drawable.RippleDrawable.drawPatterned(RippleDrawable.java:904)
+	at android.graphics.drawable.RippleDrawable.draw(RippleDrawable.java:811)
+	at android.view.View.getDrawableRenderNode(View.java:25635)
+	at android.view.View.drawBackground(View.java:25564)
+	at android.view.View.draw(View.java:25314)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.ThreadedRenderer.updateViewTreeDisplayList(ThreadedRenderer.java:711)
+	at android.view.ThreadedRenderer.updateRootDisplayList(ThreadedRenderer.java:717)
+	at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:815)
+	at android.view.ViewRootImpl.draw(ViewRootImpl.java:6406)
+	at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:6045)
+	at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:5012)
+	at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:3473)
+	at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:11900)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2011)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2020)
+	at android.view.Choreographer.doCallbacks(Choreographer.java:1583)
+	at android.view.Choreographer.doFrame(Choreographer.java:1474)
+	at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1994)
+	at android.os.Handler.handleCallback(Handler.java:1012)
+	at android.os.Handler.dispatchMessage(Handler.java:113)
+	at android.os.Looper.loopOnce(Looper.java:249)
+	at android.os.Looper.loop(Looper.java:339)
+	at android.app.ActivityThread.main(ActivityThread.java:9785)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:618)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1022)
+
+[ 2026-09-26 17:40:21.583 10413: 2690: 2690 D/SystemServiceRegistry ]
+ zuiHandwriting new zuihandwritingmanager
+
+[ 2026-09-26 17:40:21.705 10413: 2690: 2690 I/DisplayManager ]
+Implicitly registering for refresh rate
+
+[ 2026-09-26 17:40:22.057 10413: 2690: 2775 D/MbrainDebugManagerImpl ]
+getService failed
+
+[ 2026-09-26 17:40:28.183 10413: 2690: 2690 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.pwlive.app, PID: 2690
+java.lang.IllegalArgumentException: needs >= 2 number of colors
+	at android.graphics.Shader.convertColors(Shader.java:216)
+	at android.graphics.LinearGradient.<init>(LinearGradient.java:72)
+	at android.graphics.drawable.GradientDrawable.ensureValidRect(GradientDrawable.java:1450)
+	at android.graphics.drawable.GradientDrawable.draw(GradientDrawable.java:764)
+	at android.graphics.drawable.RippleDrawable.drawContent(RippleDrawable.java:1161)
+	at android.graphics.drawable.RippleDrawable.drawPatterned(RippleDrawable.java:904)
+	at android.graphics.drawable.RippleDrawable.draw(RippleDrawable.java:811)
+	at android.view.View.getDrawableRenderNode(View.java:25635)
+	at android.view.View.drawBackground(View.java:25564)
+	at android.view.View.draw(View.java:25314)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.ThreadedRenderer.updateViewTreeDisplayList(ThreadedRenderer.java:711)
+	at android.view.ThreadedRenderer.updateRootDisplayList(ThreadedRenderer.java:717)
+	at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:815)
+	at android.view.ViewRootImpl.draw(ViewRootImpl.java:6406)
+	at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:6045)
+	at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:5012)
+	at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:3473)
+	at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:11900)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2011)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2020)
+	at android.view.Choreographer.doCallbacks(Choreographer.java:1583)
+	at android.view.Choreographer.doFrame(Choreographer.java:1474)
+	at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1994)
+	at android.os.Handler.handleCallback(Handler.java:1012)
+	at android.os.Handler.dispatchMessage(Handler.java:113)
+	at android.os.Looper.loopOnce(Looper.java:249)
+	at android.os.Looper.loop(Looper.java:339)
+	at android.app.ActivityThread.main(ActivityThread.java:9785)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:618)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1022)
+
+[ 2026-09-26 17:40:21.583 10413: 2690: 2690 D/SystemServiceRegistry ]
+ zuiHandwriting new zuihandwritingmanager
+
+[ 2026-09-26 17:40:21.705 10413: 2690: 2690 I/DisplayManager ]
+Implicitly registering for refresh rate
+
+[ 2026-09-26 17:40:22.057 10413: 2690: 2775 D/MbrainDebugManagerImpl ]
+getService failed
+
+[ 2026-09-26 17:40:28.183 10413: 2690: 2690 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.pwlive.app, PID: 2690
+java.lang.IllegalArgumentException: needs >= 2 number of colors
+	at android.graphics.Shader.convertColors(Shader.java:216)
+	at android.graphics.LinearGradient.<init>(LinearGradient.java:72)
+	at android.graphics.drawable.GradientDrawable.ensureValidRect(GradientDrawable.java:1450)
+	at android.graphics.drawable.GradientDrawable.draw(GradientDrawable.java:764)
+	at android.graphics.drawable.RippleDrawable.drawContent(RippleDrawable.java:1161)
+	at android.graphics.drawable.RippleDrawable.drawPatterned(RippleDrawable.java:904)
+	at android.graphics.drawable.RippleDrawable.draw(RippleDrawable.java:811)
+	at android.view.View.getDrawableRenderNode(View.java:25635)
+	at android.view.View.drawBackground(View.java:25564)
+	at android.view.View.draw(View.java:25314)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.ThreadedRenderer.updateViewTreeDisplayList(ThreadedRenderer.java:711)
+	at android.view.ThreadedRenderer.updateRootDisplayList(ThreadedRenderer.java:717)
+	at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:815)
+	at android.view.ViewRootImpl.draw(ViewRootImpl.java:6406)
+	at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:6045)
+	at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:5012)
+	at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:3473)
+	at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:11900)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2011)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2020)
+	at android.view.Choreographer.doCallbacks(Choreographer.java:1583)
+	at android.view.Choreographer.doFrame(Choreographer.java:1474)
+	at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1994)
+	at android.os.Handler.handleCallback(Handler.java:1012)
+	at android.os.Handler.dispatchMessage(Handler.java:113)
+	at android.os.Looper.loopOnce(Looper.java:249)
+	at android.os.Looper.loop(Looper.java:339)
+	at android.app.ActivityThread.main(ActivityThread.java:9785)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:618)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1022)
+
+[ 2026-09-26 17:41:08.022 10413: 3240: 3240 I/com.pwlive.app ]
+Using generational CollectorTypeCC GC.
+
+[ 2026-09-26 17:41:08.038 10413: 3240: 3240 D/nativeloader ]
+Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+
+[ 2026-09-26 17:41:08.172 10413: 3240: 3240 D/CompatChangeReporter ]
+Compat change id reported: 242716250; UID 10413; state: ENABLED
+
+[ 2026-09-26 17:41:08.224 10413: 3240: 3240 D/nativeloader ]
+Configuring clns-9 for other apk /data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/lib/arm64, permitted_path=/data:/mnt/expand:/data/user/0/com.pwlive.app
+
+[ 2026-09-26 17:41:08.417 10413: 3240: 3240 I/com.pwlive.app ]
+AssetManager2(0xb4000071f7e4b838) locale list changing from [] to [en-IN]
+
+[ 2026-09-26 17:41:08.500 10413: 3240: 3240 V/GraphicsEnvironment ]
+Currently set values for:
+
+[ 2026-09-26 17:41:08.500 10413: 3240: 3240 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_pkgs=[]
+
+[ 2026-09-26 17:41:08.500 10413: 3240: 3240 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_values=[]
+
+[ 2026-09-26 17:41:08.500 10413: 3240: 3240 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in per-application setting
+
+[ 2026-09-26 17:41:08.500 10413: 3240: 3240 V/GraphicsEnvironment ]
+ANGLE allowlist from config: 
+
+[ 2026-09-26 17:41:08.500 10413: 3240: 3240 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in ANGLE allowlist or settings, returning default
+
+[ 2026-09-26 17:41:08.501 10413: 3240: 3240 V/GraphicsEnvironment ]
+App is not on the allowlist for updatable production driver.
+
+[ 2026-09-26 17:41:08.573 10413: 3240: 3240 I/LoadedApk ]
+No resource references to update in package com.zuisdk
+
+[ 2026-09-26 17:41:08.720 10413: 3240: 3240 D/Choreographer ]
+mBindCoreEnabled? true
+
+[ 2026-09-26 17:41:08.733 10413: 3240: 3240 D/ZuiPerformanceManager ]
+getAppBindCoreConfigs in!
+
+[ 2026-09-26 17:41:08.821 10413: 3240: 3240 D/ZuiPerformanceConfigList ]
+config end
+
+[ 2026-09-26 17:41:08.821 10413: 3240: 3240 D/ZuiPerformanceManager ]
+mAppBindCoreConfigs,[Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:08.821 10413: 3240: 3240 D/ZuiPerformanceManager ]
+mservice getAppBindCoreConfigs done! [Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:08.822 10413: 3240: 3240 D/ZuiPerformanceManager ]
+appbindcoreconfig,Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1
+
+[ 2026-09-26 17:41:08.824 10413: 3240: 3240 D/ZuiPerformanceManager ]
+appbindcoreconfig,LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1
+
+[ 2026-09-26 17:41:08.824 10413: 3240: 3240 D/ZuiPerformanceManager ]
+appbindcoreconfig,pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:08.824 10413: 3240: 3240 D/ZuiPerformanceManager ]
+appbindcoreconfig,UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:08.824 10413: 3240: 3240 D/ZuiPerformanceManager ]
+appbindcoreconfig,HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:08.825 10413: 3240: 3240 D/ZuiPerformanceManager ]
+appbindcoreconfig,DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:08.825 10413: 3240: 3240 D/ZuiPerformanceManager ]
+appbindcoreconfig,JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1
+
+[ 2026-09-26 17:41:08.826 10413: 3240: 3240 D/Choreographer ]
+targetPkg: shi.benchmark2
+
+[ 2026-09-26 17:41:08.826 10413: 3240: 3240 D/Choreographer ]
+pidKey: shi.benchmark2
+
+[ 2026-09-26 17:41:08.826 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.826 10413: 3240: 3240 D/Choreographer ]
+pkg LuDaShipid3240 targetpid -1
+
+[ 2026-09-26 17:41:08.826 10413: 3240: 3240 D/Choreographer ]
+pkgLuDaShifalsetruefalse
+
+[ 2026-09-26 17:41:08.826 10413: 3240: 3240 D/Choreographer ]
+3d Game policy LuDaShi enabled false
+
+[ 2026-09-26 17:41:08.897 10413: 3240: 3240 D/Choreographer ]
+targetPkg: duawan kiwi
+
+[ 2026-09-26 17:41:08.897 10413: 3240: 3240 D/Choreographer ]
+pidKey: duawan
+
+[ 2026-09-26 17:41:08.897 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.897 10413: 3240: 3240 D/Choreographer ]
+pkg HuYapid3240 targetpid -1
+
+[ 2026-09-26 17:41:08.897 10413: 3240: 3240 D/Choreographer ]
+pkgHuYafalsetruefalse
+
+[ 2026-09-26 17:41:08.897 10413: 3240: 3240 D/Choreographer ]
+3d Game policy HuYa enabled false
+
+[ 2026-09-26 17:41:08.904 10413: 3240: 3240 D/Choreographer ]
+targetPkg: ugc.aweme
+
+[ 2026-09-26 17:41:08.904 10413: 3240: 3240 D/Choreographer ]
+pidKey: ugc.aweme
+
+[ 2026-09-26 17:41:08.904 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.906 10413: 3240: 3240 D/Choreographer ]
+pkg DouYinpid3240 targetpid -1
+
+[ 2026-09-26 17:41:08.909 10413: 3240: 3240 D/Choreographer ]
+pkgDouYinfalsetruefalse
+
+[ 2026-09-26 17:41:08.910 10413: 3240: 3240 D/Choreographer ]
+3d Game policy DouYin enabled false
+
+[ 2026-09-26 17:41:08.912 10413: 3240: 3240 D/Choreographer ]
+targetPkg: jkchess
+
+[ 2026-09-26 17:41:08.912 10413: 3240: 3240 D/Choreographer ]
+pidKey: jkchess
+
+[ 2026-09-26 17:41:08.912 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.912 10413: 3240: 3240 D/Choreographer ]
+pkg JkChesspid3240 targetpid -1
+
+[ 2026-09-26 17:41:08.913 10413: 3240: 3240 D/Choreographer ]
+pkgJkChessfalsetruefalse
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+3d Game policy JkChess enabled false
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+targetPkg: Yuanshen
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+pidKey: Yuanshen
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+targetPkg: toStch
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+pidKey: toStch
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+pkg Yuanshenpid3240 targetpid -1
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+pkgYuanshenfalsetruefalse
+
+[ 2026-09-26 17:41:08.914 10413: 3240: 3240 D/Choreographer ]
+3d Game policy Yuanshen enabled false
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+targetPkg: MainThread-UE4
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+pidKey: MainThread-UE4
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+targetPkg: tmgp.pubg
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+pidKey: tmgp.pubg
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+pkg pubgpid3240 targetpid -1
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+pkgpubgfalsetruefalse
+
+[ 2026-09-26 17:41:08.915 10413: 3240: 3240 D/Choreographer ]
+3d Game policy pubg enabled false
+
+[ 2026-09-26 17:41:08.916 10413: 3240: 3240 D/Choreographer ]
+targetPkg: UnityMain
+
+[ 2026-09-26 17:41:08.916 10413: 3240: 3240 D/Choreographer ]
+pidKey: UnityMain
+
+[ 2026-09-26 17:41:08.916 10413: 3240: 3240 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:08.916 10413: 3240: 3240 D/Choreographer ]
+pkgUnityMainfalsetruefalse
+
+[ 2026-09-26 17:41:08.916 10413: 3240: 3240 D/Choreographer ]
+3d Game policy UnityMain enabled false
+
+[ 2026-09-26 17:41:09.135 10413: 3240: 3240 D/nativeloader ]
+Load libpowerhalwrap_jni.so using system ns (caller=/system_ext/framework/mediatek-framework.jar): ok
+
+[ 2026-09-26 17:41:09.135 10413: 3240: 3240 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:09.136 10413: 3240: 3240 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:09.136 10413: 3240: 3240 I/M-ProMotion ]
+M-ProMotion is disabled
+
+[ 2026-09-26 17:41:09.230 10413: 3240: 3318 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:09.571 10413: 3240: 3318 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:10.851 10413: 3356: 3356 I/com.pwlive.app ]
+Using generational CollectorTypeCC GC.
+
+[ 2026-09-26 17:41:10.959 10413: 3356: 3356 D/nativeloader ]
+Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+
+[ 2026-09-26 17:41:11.103 10413: 3356: 3356 D/CompatChangeReporter ]
+Compat change id reported: 242716250; UID 10413; state: ENABLED
+
+[ 2026-09-26 17:41:11.535 10413: 3356: 3356 D/nativeloader ]
+Configuring clns-9 for other apk /data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/lib/arm64, permitted_path=/data:/mnt/expand:/data/user/0/com.pwlive.app
+
+[ 2026-09-26 17:41:11.621 10413: 3356: 3356 I/com.pwlive.app ]
+AssetManager2(0xb4000071f7e4b838) locale list changing from [] to [en-IN]
+
+[ 2026-09-26 17:41:11.638 10413: 3356: 3356 V/GraphicsEnvironment ]
+Currently set values for:
+
+[ 2026-09-26 17:41:11.638 10413: 3356: 3356 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_pkgs=[]
+
+[ 2026-09-26 17:41:11.638 10413: 3356: 3356 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_values=[]
+
+[ 2026-09-26 17:41:11.638 10413: 3356: 3356 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in per-application setting
+
+[ 2026-09-26 17:41:11.639 10413: 3356: 3356 V/GraphicsEnvironment ]
+ANGLE allowlist from config: 
+
+[ 2026-09-26 17:41:11.639 10413: 3356: 3356 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in ANGLE allowlist or settings, returning default
+
+[ 2026-09-26 17:41:11.640 10413: 3356: 3356 V/GraphicsEnvironment ]
+App is not on the allowlist for updatable production driver.
+
+[ 2026-09-26 17:41:11.651 10413: 3356: 3356 I/LoadedApk ]
+No resource references to update in package com.zuisdk
+
+[ 2026-09-26 17:41:11.693 10413: 3356: 3356 D/Choreographer ]
+mBindCoreEnabled? true
+
+[ 2026-09-26 17:41:11.711 10413: 3356: 3356 D/ZuiPerformanceManager ]
+getAppBindCoreConfigs in!
+
+[ 2026-09-26 17:41:11.839 10413: 3356: 3356 D/ZuiPerformanceConfigList ]
+config end
+
+[ 2026-09-26 17:41:11.840 10413: 3356: 3356 D/ZuiPerformanceManager ]
+mAppBindCoreConfigs,[Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+mservice getAppBindCoreConfigs done! [Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+appbindcoreconfig,Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+appbindcoreconfig,LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+appbindcoreconfig,pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+appbindcoreconfig,UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+appbindcoreconfig,HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+appbindcoreconfig,DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:11.841 10413: 3356: 3356 D/ZuiPerformanceManager ]
+appbindcoreconfig,JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1
+
+[ 2026-09-26 17:41:11.844 10413: 3356: 3356 D/Choreographer ]
+targetPkg: shi.benchmark2
+
+[ 2026-09-26 17:41:11.844 10413: 3356: 3356 D/Choreographer ]
+pidKey: shi.benchmark2
+
+[ 2026-09-26 17:41:11.844 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.844 10413: 3356: 3356 D/Choreographer ]
+pkg LuDaShipid3356 targetpid -1
+
+[ 2026-09-26 17:41:11.844 10413: 3356: 3356 D/Choreographer ]
+pkgLuDaShifalsetruefalse
+
+[ 2026-09-26 17:41:11.844 10413: 3356: 3356 D/Choreographer ]
+3d Game policy LuDaShi enabled false
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+targetPkg: duawan kiwi
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+pidKey: duawan
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+pkg HuYapid3356 targetpid -1
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+pkgHuYafalsetruefalse
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+3d Game policy HuYa enabled false
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+targetPkg: ugc.aweme
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+pidKey: ugc.aweme
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+pkg DouYinpid3356 targetpid -1
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+pkgDouYinfalsetruefalse
+
+[ 2026-09-26 17:41:11.845 10413: 3356: 3356 D/Choreographer ]
+3d Game policy DouYin enabled false
+
+[ 2026-09-26 17:41:11.846 10413: 3356: 3356 D/Choreographer ]
+targetPkg: jkchess
+
+[ 2026-09-26 17:41:11.846 10413: 3356: 3356 D/Choreographer ]
+pidKey: jkchess
+
+[ 2026-09-26 17:41:11.846 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.847 10413: 3356: 3356 D/Choreographer ]
+pkg JkChesspid3356 targetpid -1
+
+[ 2026-09-26 17:41:11.847 10413: 3356: 3356 D/Choreographer ]
+pkgJkChessfalsetruefalse
+
+[ 2026-09-26 17:41:11.847 10413: 3356: 3356 D/Choreographer ]
+3d Game policy JkChess enabled false
+
+[ 2026-09-26 17:41:11.851 10413: 3356: 3356 D/Choreographer ]
+targetPkg: Yuanshen
+
+[ 2026-09-26 17:41:11.851 10413: 3356: 3356 D/Choreographer ]
+pidKey: Yuanshen
+
+[ 2026-09-26 17:41:11.851 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.851 10413: 3356: 3356 D/Choreographer ]
+targetPkg: toStch
+
+[ 2026-09-26 17:41:11.851 10413: 3356: 3356 D/Choreographer ]
+pidKey: toStch
+
+[ 2026-09-26 17:41:11.851 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.865 10413: 3356: 3356 D/Choreographer ]
+pkg Yuanshenpid3356 targetpid -1
+
+[ 2026-09-26 17:41:11.865 10413: 3356: 3356 D/Choreographer ]
+pkgYuanshenfalsetruefalse
+
+[ 2026-09-26 17:41:11.865 10413: 3356: 3356 D/Choreographer ]
+3d Game policy Yuanshen enabled false
+
+[ 2026-09-26 17:41:11.867 10413: 3356: 3356 D/Choreographer ]
+targetPkg: MainThread-UE4
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+pidKey: MainThread-UE4
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+targetPkg: tmgp.pubg
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+pidKey: tmgp.pubg
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+pkg pubgpid3356 targetpid -1
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+pkgpubgfalsetruefalse
+
+[ 2026-09-26 17:41:11.868 10413: 3356: 3356 D/Choreographer ]
+3d Game policy pubg enabled false
+
+[ 2026-09-26 17:41:11.871 10413: 3356: 3356 D/Choreographer ]
+targetPkg: UnityMain
+
+[ 2026-09-26 17:41:11.871 10413: 3356: 3356 D/Choreographer ]
+pidKey: UnityMain
+
+[ 2026-09-26 17:41:11.871 10413: 3356: 3356 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:11.871 10413: 3356: 3356 D/Choreographer ]
+pkgUnityMainfalsetruefalse
+
+[ 2026-09-26 17:41:11.872 10413: 3356: 3356 D/Choreographer ]
+3d Game policy UnityMain enabled false
+
+[ 2026-09-26 17:41:12.101 10413: 3356: 3356 D/nativeloader ]
+Load libpowerhalwrap_jni.so using system ns (caller=/system_ext/framework/mediatek-framework.jar): ok
+
+[ 2026-09-26 17:41:12.102 10413: 3356: 3356 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:12.102 10413: 3356: 3356 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:12.110 10413: 3356: 3356 I/M-ProMotion ]
+M-ProMotion is disabled
+
+[ 2026-09-26 17:41:12.234 10413: 3356: 3387 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:12.372 10413: 3356: 3387 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:12.521 10413: 3356: 3387 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:12.747 10413: 3356: 3387 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:17.774 10413: 3886: 3886 I/com.pwlive.app ]
+Using generational CollectorTypeCC GC.
+
+[ 2026-09-26 17:41:17.800 10413: 3886: 3886 D/nativeloader ]
+Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+
+[ 2026-09-26 17:41:17.832 10413: 3886: 3886 D/CompatChangeReporter ]
+Compat change id reported: 242716250; UID 10413; state: ENABLED
+
+[ 2026-09-26 17:41:17.877 10413: 3886: 3886 D/nativeloader ]
+Configuring clns-9 for other apk /data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/lib/arm64, permitted_path=/data:/mnt/expand:/data/user/0/com.pwlive.app
+
+[ 2026-09-26 17:41:17.891 10413: 3886: 3886 I/com.pwlive.app ]
+AssetManager2(0xb4000071f7e4b838) locale list changing from [] to [en-IN]
+
+[ 2026-09-26 17:41:17.903 10413: 3886: 3886 V/GraphicsEnvironment ]
+Currently set values for:
+
+[ 2026-09-26 17:41:17.903 10413: 3886: 3886 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_pkgs=[]
+
+[ 2026-09-26 17:41:17.903 10413: 3886: 3886 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_values=[]
+
+[ 2026-09-26 17:41:17.903 10413: 3886: 3886 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in per-application setting
+
+[ 2026-09-26 17:41:17.903 10413: 3886: 3886 V/GraphicsEnvironment ]
+ANGLE allowlist from config: 
+
+[ 2026-09-26 17:41:17.903 10413: 3886: 3886 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in ANGLE allowlist or settings, returning default
+
+[ 2026-09-26 17:41:17.904 10413: 3886: 3886 V/GraphicsEnvironment ]
+App is not on the allowlist for updatable production driver.
+
+[ 2026-09-26 17:41:17.912 10413: 3886: 3886 I/LoadedApk ]
+No resource references to update in package com.zuisdk
+
+[ 2026-09-26 17:41:17.968 10413: 3886: 3886 D/Choreographer ]
+mBindCoreEnabled? true
+
+[ 2026-09-26 17:41:17.969 10413: 3886: 3886 D/ZuiPerformanceManager ]
+getAppBindCoreConfigs in!
+
+[ 2026-09-26 17:41:17.977 10413: 3886: 3886 D/ZuiPerformanceConfigList ]
+config end
+
+[ 2026-09-26 17:41:17.978 10413: 3886: 3886 D/ZuiPerformanceManager ]
+mAppBindCoreConfigs,[Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:17.979 10413: 3886: 3886 D/ZuiPerformanceManager ]
+mservice getAppBindCoreConfigs done! [Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:17.979 10413: 3886: 3886 D/ZuiPerformanceManager ]
+appbindcoreconfig,Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1
+
+[ 2026-09-26 17:41:17.979 10413: 3886: 3886 D/ZuiPerformanceManager ]
+appbindcoreconfig,LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1
+
+[ 2026-09-26 17:41:17.979 10413: 3886: 3886 D/ZuiPerformanceManager ]
+appbindcoreconfig,pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:17.979 10413: 3886: 3886 D/ZuiPerformanceManager ]
+appbindcoreconfig,UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:17.979 10413: 3886: 3886 D/ZuiPerformanceManager ]
+appbindcoreconfig,HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/ZuiPerformanceManager ]
+appbindcoreconfig,DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/ZuiPerformanceManager ]
+appbindcoreconfig,JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/Choreographer ]
+targetPkg: shi.benchmark2
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/Choreographer ]
+pidKey: shi.benchmark2
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/Choreographer ]
+pkg LuDaShipid3886 targetpid -1
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/Choreographer ]
+pkgLuDaShifalsetruefalse
+
+[ 2026-09-26 17:41:17.980 10413: 3886: 3886 D/Choreographer ]
+3d Game policy LuDaShi enabled false
+
+[ 2026-09-26 17:41:17.981 10413: 3886: 3886 D/Choreographer ]
+targetPkg: duawan kiwi
+
+[ 2026-09-26 17:41:17.981 10413: 3886: 3886 D/Choreographer ]
+pidKey: duawan
+
+[ 2026-09-26 17:41:17.981 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.983 10413: 3886: 3886 D/Choreographer ]
+pkg HuYapid3886 targetpid -1
+
+[ 2026-09-26 17:41:17.983 10413: 3886: 3886 D/Choreographer ]
+pkgHuYafalsetruefalse
+
+[ 2026-09-26 17:41:17.983 10413: 3886: 3886 D/Choreographer ]
+3d Game policy HuYa enabled false
+
+[ 2026-09-26 17:41:17.985 10413: 3886: 3886 D/Choreographer ]
+targetPkg: ugc.aweme
+
+[ 2026-09-26 17:41:17.985 10413: 3886: 3886 D/Choreographer ]
+pidKey: ugc.aweme
+
+[ 2026-09-26 17:41:17.985 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.985 10413: 3886: 3886 D/Choreographer ]
+pkg DouYinpid3886 targetpid -1
+
+[ 2026-09-26 17:41:17.985 10413: 3886: 3886 D/Choreographer ]
+pkgDouYinfalsetruefalse
+
+[ 2026-09-26 17:41:17.985 10413: 3886: 3886 D/Choreographer ]
+3d Game policy DouYin enabled false
+
+[ 2026-09-26 17:41:17.986 10413: 3886: 3886 D/Choreographer ]
+targetPkg: jkchess
+
+[ 2026-09-26 17:41:17.986 10413: 3886: 3886 D/Choreographer ]
+pidKey: jkchess
+
+[ 2026-09-26 17:41:17.986 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.987 10413: 3886: 3886 D/Choreographer ]
+pkg JkChesspid3886 targetpid -1
+
+[ 2026-09-26 17:41:17.987 10413: 3886: 3886 D/Choreographer ]
+pkgJkChessfalsetruefalse
+
+[ 2026-09-26 17:41:17.987 10413: 3886: 3886 D/Choreographer ]
+3d Game policy JkChess enabled false
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+targetPkg: Yuanshen
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pidKey: Yuanshen
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+targetPkg: toStch
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pidKey: toStch
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pkg Yuanshenpid3886 targetpid -1
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pkgYuanshenfalsetruefalse
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+3d Game policy Yuanshen enabled false
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+targetPkg: MainThread-UE4
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pidKey: MainThread-UE4
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+targetPkg: tmgp.pubg
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pidKey: tmgp.pubg
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pkg pubgpid3886 targetpid -1
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+pkgpubgfalsetruefalse
+
+[ 2026-09-26 17:41:17.988 10413: 3886: 3886 D/Choreographer ]
+3d Game policy pubg enabled false
+
+[ 2026-09-26 17:41:17.989 10413: 3886: 3886 D/Choreographer ]
+targetPkg: UnityMain
+
+[ 2026-09-26 17:41:17.989 10413: 3886: 3886 D/Choreographer ]
+pidKey: UnityMain
+
+[ 2026-09-26 17:41:17.989 10413: 3886: 3886 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:17.989 10413: 3886: 3886 D/Choreographer ]
+pkgUnityMainfalsetruefalse
+
+[ 2026-09-26 17:41:17.989 10413: 3886: 3886 D/Choreographer ]
+3d Game policy UnityMain enabled false
+
+[ 2026-09-26 17:41:18.047 10413: 3886: 3886 D/nativeloader ]
+Load libpowerhalwrap_jni.so using system ns (caller=/system_ext/framework/mediatek-framework.jar): ok
+
+[ 2026-09-26 17:41:18.048 10413: 3886: 3886 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:18.048 10413: 3886: 3886 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:18.049 10413: 3886: 3886 I/M-ProMotion ]
+M-ProMotion is disabled
+
+[ 2026-09-26 17:41:18.187 10413: 3886: 3907 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:18.306 10413: 3886: 3907 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:18.481 10413: 3886: 3907 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:18.623 10413: 3886: 3907 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:29.218 10413: 4101: 4101 I/com.pwlive.app ]
+Using generational CollectorTypeCC GC.
+
+[ 2026-09-26 17:41:29.250 10413: 4101: 4101 D/nativeloader ]
+Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+
+[ 2026-09-26 17:41:29.421 10413: 4101: 4101 D/CompatChangeReporter ]
+Compat change id reported: 242716250; UID 10413; state: ENABLED
+
+[ 2026-09-26 17:41:29.493 10413: 4101: 4101 D/nativeloader ]
+Configuring clns-9 for other apk /data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/lib/arm64, permitted_path=/data:/mnt/expand:/data/user/0/com.pwlive.app
+
+[ 2026-09-26 17:41:29.505 10413: 4101: 4101 I/com.pwlive.app ]
+AssetManager2(0xb4000071f7e4b838) locale list changing from [] to [en-IN]
+
+[ 2026-09-26 17:41:29.513 10413: 4101: 4101 V/GraphicsEnvironment ]
+Currently set values for:
+
+[ 2026-09-26 17:41:29.514 10413: 4101: 4101 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_pkgs=[]
+
+[ 2026-09-26 17:41:29.514 10413: 4101: 4101 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_values=[]
+
+[ 2026-09-26 17:41:29.514 10413: 4101: 4101 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in per-application setting
+
+[ 2026-09-26 17:41:29.515 10413: 4101: 4101 V/GraphicsEnvironment ]
+ANGLE allowlist from config: 
+
+[ 2026-09-26 17:41:29.517 10413: 4101: 4101 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in ANGLE allowlist or settings, returning default
+
+[ 2026-09-26 17:41:29.518 10413: 4101: 4101 V/GraphicsEnvironment ]
+App is not on the allowlist for updatable production driver.
+
+[ 2026-09-26 17:41:29.531 10413: 4101: 4101 I/LoadedApk ]
+No resource references to update in package com.zuisdk
+
+[ 2026-09-26 17:41:29.599 10413: 4101: 4101 D/Choreographer ]
+mBindCoreEnabled? true
+
+[ 2026-09-26 17:41:29.600 10413: 4101: 4101 D/ZuiPerformanceManager ]
+getAppBindCoreConfigs in!
+
+[ 2026-09-26 17:41:29.624 10413: 4101: 4101 D/ZuiPerformanceConfigList ]
+config end
+
+[ 2026-09-26 17:41:29.625 10413: 4101: 4101 D/ZuiPerformanceManager ]
+mAppBindCoreConfigs,[Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:29.625 10413: 4101: 4101 D/ZuiPerformanceManager ]
+mservice getAppBindCoreConfigs done! [Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:29.625 10413: 4101: 4101 D/ZuiPerformanceManager ]
+appbindcoreconfig,Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1
+
+[ 2026-09-26 17:41:29.625 10413: 4101: 4101 D/ZuiPerformanceManager ]
+appbindcoreconfig,LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1
+
+[ 2026-09-26 17:41:29.626 10413: 4101: 4101 D/ZuiPerformanceManager ]
+appbindcoreconfig,pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:29.626 10413: 4101: 4101 D/ZuiPerformanceManager ]
+appbindcoreconfig,UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:29.626 10413: 4101: 4101 D/ZuiPerformanceManager ]
+appbindcoreconfig,HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:29.626 10413: 4101: 4101 D/ZuiPerformanceManager ]
+appbindcoreconfig,DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:29.626 10413: 4101: 4101 D/ZuiPerformanceManager ]
+appbindcoreconfig,JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1
+
+[ 2026-09-26 17:41:29.629 10413: 4101: 4101 D/Choreographer ]
+targetPkg: shi.benchmark2
+
+[ 2026-09-26 17:41:29.629 10413: 4101: 4101 D/Choreographer ]
+pidKey: shi.benchmark2
+
+[ 2026-09-26 17:41:29.631 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.631 10413: 4101: 4101 D/Choreographer ]
+pkg LuDaShipid4101 targetpid -1
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+pkgLuDaShifalsetruefalse
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+3d Game policy LuDaShi enabled false
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+targetPkg: duawan kiwi
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+pidKey: duawan
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+pkg HuYapid4101 targetpid -1
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+pkgHuYafalsetruefalse
+
+[ 2026-09-26 17:41:29.632 10413: 4101: 4101 D/Choreographer ]
+3d Game policy HuYa enabled false
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+targetPkg: ugc.aweme
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+pidKey: ugc.aweme
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+pkg DouYinpid4101 targetpid -1
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+pkgDouYinfalsetruefalse
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+3d Game policy DouYin enabled false
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+targetPkg: jkchess
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+pidKey: jkchess
+
+[ 2026-09-26 17:41:29.634 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+pkg JkChesspid4101 targetpid -1
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+pkgJkChessfalsetruefalse
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+3d Game policy JkChess enabled false
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+targetPkg: Yuanshen
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+pidKey: Yuanshen
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+targetPkg: toStch
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+pidKey: toStch
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+pkg Yuanshenpid4101 targetpid -1
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+pkgYuanshenfalsetruefalse
+
+[ 2026-09-26 17:41:29.635 10413: 4101: 4101 D/Choreographer ]
+3d Game policy Yuanshen enabled false
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+targetPkg: MainThread-UE4
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+pidKey: MainThread-UE4
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+targetPkg: tmgp.pubg
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+pidKey: tmgp.pubg
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+pkg pubgpid4101 targetpid -1
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+pkgpubgfalsetruefalse
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+3d Game policy pubg enabled false
+
+[ 2026-09-26 17:41:29.636 10413: 4101: 4101 D/Choreographer ]
+targetPkg: UnityMain
+
+[ 2026-09-26 17:41:29.637 10413: 4101: 4101 D/Choreographer ]
+pidKey: UnityMain
+
+[ 2026-09-26 17:41:29.637 10413: 4101: 4101 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:29.637 10413: 4101: 4101 D/Choreographer ]
+pkgUnityMainfalsetruefalse
+
+[ 2026-09-26 17:41:29.637 10413: 4101: 4101 D/Choreographer ]
+3d Game policy UnityMain enabled false
+
+[ 2026-09-26 17:41:29.687 10413: 4101: 4101 D/nativeloader ]
+Load libpowerhalwrap_jni.so using system ns (caller=/system_ext/framework/mediatek-framework.jar): ok
+
+[ 2026-09-26 17:41:29.688 10413: 4101: 4101 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:29.688 10413: 4101: 4101 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:29.698 10413: 4101: 4101 I/M-ProMotion ]
+M-ProMotion is disabled
+
+[ 2026-09-26 17:41:29.937 10413: 4101: 4123 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:30.084 10413: 4101: 4101 E/ashmem   ]
+Pinning is deprecated since Android Q. Please use trim or other methods.
+
+[ 2026-09-26 17:41:30.215 10413: 4101: 4101 I/SurfaceFactory ]
+[static] sSurfaceFactory = com.mediatek.view.impl.SurfaceFactoryImpl@9aad52
+
+[ 2026-09-26 17:41:30.221 10413: 4101: 4101 D/SystemServiceRegistry ]
+ zuiHandwriting new zuihandwritingmanager
+
+[ 2026-09-26 17:41:30.222 10413: 4101: 4101 E/ZuiHandWritingManager ]
+Constructor called
+
+[ 2026-09-26 17:41:30.340 10413: 4101: 4123 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:30.399 10413: 4101: 4101 D/WindowManager ]
+_DEBUG_  ultra-wide feature from packageName: com.pwlive.app View: android.widget.FrameLayout{28f7be4 V.E...... ......I. 0,0-0,0} windowingMode: 1
+
+[ 2026-09-26 17:41:30.446 10413: 4101: 4101 I/DisplayManager ]
+Implicitly registering for refresh rate
+
+[ 2026-09-26 17:41:30.446 10413: 4101: 4101 W/HWUI     ]
+Unknown dataspace 0
+
+[ 2026-09-26 17:41:30.575 10413: 4101: 4101 D/VRI[]    ]
+hardware acceleration = true, forceHwAccelerated = false
+
+[ 2026-09-26 17:41:30.655 10413: 4101: 4101 D/InputEventReceiver ]
+Input log is disabled in InputEventReceiver.
+
+[ 2026-09-26 17:41:30.851 10413: 4101: 4101 D/DesktopModeFlags ]
+Toggle override initialized to: OVERRIDE_UNSET
+
+[ 2026-09-26 17:41:30.863 10413: 4101: 4123 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:31.104 10413: 4101: 4101 E/com.pwlive.app ]
+[perfctl] 4101 4101 FPSGO ver:0
+
+[ 2026-09-26 17:41:31.104 10413: 4101: 4101 E/com.pwlive.app ]
+[perfctl] 0 0 0 0
+
+[ 2026-09-26 17:41:31.106 10413: 4101: 4101 D/BufferQueueConsumer ]
+[](id:100500000000,api:0,p:-1,c:4101) connect: controlledByApp=false
+
+[ 2026-09-26 17:41:31.112 10413: 4101: 4101 D/BLASTBufferQueue ]
+[VRI[]#0](f:0,a:0) constructor()
+
+[ 2026-09-26 17:41:31.113 10413: 4101: 4101 D/BLASTBufferQueue ]
+[VRI[]#0](f:0,a:0) update width=164 height=164 format=-3 mTransformHint=0
+
+[ 2026-09-26 17:41:31.126 10413: 4101: 4159 D/libMEOW  ]
+meow new tls: 0xb400007217ecd0a0
+
+[ 2026-09-26 17:41:31.127 10413: 4101: 4159 D/libMEOW  ]
+meow reload base cfg path: na
+
+[ 2026-09-26 17:41:31.127 10413: 4101: 4159 D/libMEOW  ]
+meow reload overlay cfg path: na
+
+[ 2026-09-26 17:41:31.127 10413: 4101: 4159 W/QT       ]
+qt_process_init() called
+
+[ 2026-09-26 17:41:31.127 10413: 4101: 4159 E/QT       ]
+[QT]file does not exist
+
+[ 2026-09-26 17:41:31.127 10413: 4101: 4159 W/QT       ]
+Support!!
+
+[ 2026-09-26 17:41:31.127 10413: 4101: 4159 D/libMEOW  ]
+applied 0 plugin for [com.pwlive.app].
+
+[ 2026-09-26 17:41:31.258 10413: 4101: 4123 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:31.273 10413: 4101: 4159 D/com.pwlive.app ]
+Can't load libmbrainSDK
+
+[ 2026-09-26 17:41:31.273 10413: 4101: 4159 D/com.pwlive.app ]
+initMbrain failed
+
+[ 2026-09-26 17:41:31.387 10413: 4101: 4159 I/GrallocExtra ]
+gralloc_extra_query:is_SW3D 0
+
+[ 2026-09-26 17:41:31.389 10413: 4101: 4159 D/BLASTBufferQueue ]
+[VRI[]#0](f:0,a:1) acquireNextBufferLocked size=164x164 mFrameNumber=1 applyTransaction=true mTimestamp=95545013039001(auto) mPendingTransactions.size=0 graphicBufferId=17613660880897 transform=0
+
+[ 2026-09-26 17:41:31.391 10413: 4101: 4159 D/com.pwlive.app ]
+Can't load libmbrainSDK
+
+[ 2026-09-26 17:41:31.391 10413: 4101: 4159 D/com.pwlive.app ]
+initMbrain failed
+
+[ 2026-09-26 17:41:31.399 10413: 4101: 4101 D/View     ]
+[Warning] assignParent to null: this = android.widget.FrameLayout{28f7be4 V.E...... ........ 0,0-164,164}
+
+[ 2026-09-26 17:41:31.420 10413: 4101: 4101 W/WindowOnBackDispatcher ]
+sendCancelIfRunning: isInProgress=false callback=android.view.ViewRootImpl$$ExternalSyntheticLambda12@6b9194e
+
+[ 2026-09-26 17:41:31.423 10413: 4101: 4193 D/MbrainDebugManagerImpl ]
+getService failed
+
+[ 2026-09-26 17:41:31.540 10413: 4101: 4101 D/BLASTBufferQueue ]
+[VRI[]#0](f:0,a:1) destructor()
+
+[ 2026-09-26 17:41:31.540 10413: 4101: 4101 D/BufferQueueConsumer ]
+[VRI[]#0(BLAST Consumer)0](id:100500000000,api:0,p:-1,c:4101) disconnect
+
+[ 2026-09-26 17:41:37.305 10413: 4388: 4388 I/com.pwlive.app ]
+Using generational CollectorTypeCC GC.
+
+[ 2026-09-26 17:41:37.318 10413: 4388: 4388 D/nativeloader ]
+Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+
+[ 2026-09-26 17:41:37.347 10413: 4388: 4388 D/CompatChangeReporter ]
+Compat change id reported: 242716250; UID 10413; state: ENABLED
+
+[ 2026-09-26 17:41:37.399 10413: 4388: 4388 D/nativeloader ]
+Configuring clns-9 for other apk /data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/lib/arm64, permitted_path=/data:/mnt/expand:/data/user/0/com.pwlive.app
+
+[ 2026-09-26 17:41:37.412 10413: 4388: 4388 I/com.pwlive.app ]
+AssetManager2(0xb4000071f7e4b838) locale list changing from [] to [en-IN]
+
+[ 2026-09-26 17:41:37.426 10413: 4388: 4388 V/GraphicsEnvironment ]
+Currently set values for:
+
+[ 2026-09-26 17:41:37.426 10413: 4388: 4388 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_pkgs=[]
+
+[ 2026-09-26 17:41:37.426 10413: 4388: 4388 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_values=[]
+
+[ 2026-09-26 17:41:37.426 10413: 4388: 4388 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in per-application setting
+
+[ 2026-09-26 17:41:37.426 10413: 4388: 4388 V/GraphicsEnvironment ]
+ANGLE allowlist from config: 
+
+[ 2026-09-26 17:41:37.426 10413: 4388: 4388 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in ANGLE allowlist or settings, returning default
+
+[ 2026-09-26 17:41:37.426 10413: 4388: 4388 V/GraphicsEnvironment ]
+App is not on the allowlist for updatable production driver.
+
+[ 2026-09-26 17:41:37.432 10413: 4388: 4388 I/LoadedApk ]
+No resource references to update in package com.zuisdk
+
+[ 2026-09-26 17:41:37.468 10413: 4388: 4388 D/Choreographer ]
+mBindCoreEnabled? true
+
+[ 2026-09-26 17:41:37.470 10413: 4388: 4388 D/ZuiPerformanceManager ]
+getAppBindCoreConfigs in!
+
+[ 2026-09-26 17:41:37.479 10413: 4388: 4388 D/ZuiPerformanceConfigList ]
+config end
+
+[ 2026-09-26 17:41:37.479 10413: 4388: 4388 D/ZuiPerformanceManager ]
+mAppBindCoreConfigs,[Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:37.479 10413: 4388: 4388 D/ZuiPerformanceManager ]
+mservice getAppBindCoreConfigs done! [Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:37.480 10413: 4388: 4388 D/ZuiPerformanceManager ]
+appbindcoreconfig,Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1
+
+[ 2026-09-26 17:41:37.480 10413: 4388: 4388 D/ZuiPerformanceManager ]
+appbindcoreconfig,LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1
+
+[ 2026-09-26 17:41:37.480 10413: 4388: 4388 D/ZuiPerformanceManager ]
+appbindcoreconfig,pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:37.480 10413: 4388: 4388 D/ZuiPerformanceManager ]
+appbindcoreconfig,UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:37.480 10413: 4388: 4388 D/ZuiPerformanceManager ]
+appbindcoreconfig,HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:37.480 10413: 4388: 4388 D/ZuiPerformanceManager ]
+appbindcoreconfig,DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:37.480 10413: 4388: 4388 D/ZuiPerformanceManager ]
+appbindcoreconfig,JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1
+
+[ 2026-09-26 17:41:37.481 10413: 4388: 4388 D/Choreographer ]
+targetPkg: shi.benchmark2
+
+[ 2026-09-26 17:41:37.481 10413: 4388: 4388 D/Choreographer ]
+pidKey: shi.benchmark2
+
+[ 2026-09-26 17:41:37.481 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+pkg LuDaShipid4388 targetpid -1
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+pkgLuDaShifalsetruefalse
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+3d Game policy LuDaShi enabled false
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+targetPkg: duawan kiwi
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+pidKey: duawan
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+pkg HuYapid4388 targetpid -1
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+pkgHuYafalsetruefalse
+
+[ 2026-09-26 17:41:37.482 10413: 4388: 4388 D/Choreographer ]
+3d Game policy HuYa enabled false
+
+[ 2026-09-26 17:41:37.483 10413: 4388: 4388 D/Choreographer ]
+targetPkg: ugc.aweme
+
+[ 2026-09-26 17:41:37.483 10413: 4388: 4388 D/Choreographer ]
+pidKey: ugc.aweme
+
+[ 2026-09-26 17:41:37.483 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.483 10413: 4388: 4388 D/Choreographer ]
+pkg DouYinpid4388 targetpid -1
+
+[ 2026-09-26 17:41:37.483 10413: 4388: 4388 D/Choreographer ]
+pkgDouYinfalsetruefalse
+
+[ 2026-09-26 17:41:37.483 10413: 4388: 4388 D/Choreographer ]
+3d Game policy DouYin enabled false
+
+[ 2026-09-26 17:41:37.484 10413: 4388: 4388 D/Choreographer ]
+targetPkg: jkchess
+
+[ 2026-09-26 17:41:37.484 10413: 4388: 4388 D/Choreographer ]
+pidKey: jkchess
+
+[ 2026-09-26 17:41:37.484 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.484 10413: 4388: 4388 D/Choreographer ]
+pkg JkChesspid4388 targetpid -1
+
+[ 2026-09-26 17:41:37.484 10413: 4388: 4388 D/Choreographer ]
+pkgJkChessfalsetruefalse
+
+[ 2026-09-26 17:41:37.484 10413: 4388: 4388 D/Choreographer ]
+3d Game policy JkChess enabled false
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+targetPkg: Yuanshen
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+pidKey: Yuanshen
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+targetPkg: toStch
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+pidKey: toStch
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+pkg Yuanshenpid4388 targetpid -1
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+pkgYuanshenfalsetruefalse
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+3d Game policy Yuanshen enabled false
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+targetPkg: MainThread-UE4
+
+[ 2026-09-26 17:41:37.485 10413: 4388: 4388 D/Choreographer ]
+pidKey: MainThread-UE4
+
+[ 2026-09-26 17:41:37.486 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.486 10413: 4388: 4388 D/Choreographer ]
+targetPkg: tmgp.pubg
+
+[ 2026-09-26 17:41:37.486 10413: 4388: 4388 D/Choreographer ]
+pidKey: tmgp.pubg
+
+[ 2026-09-26 17:41:37.486 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.486 10413: 4388: 4388 D/Choreographer ]
+pkg pubgpid4388 targetpid -1
+
+[ 2026-09-26 17:41:37.486 10413: 4388: 4388 D/Choreographer ]
+pkgpubgfalsetruefalse
+
+[ 2026-09-26 17:41:37.486 10413: 4388: 4388 D/Choreographer ]
+3d Game policy pubg enabled false
+
+[ 2026-09-26 17:41:37.487 10413: 4388: 4388 D/Choreographer ]
+targetPkg: UnityMain
+
+[ 2026-09-26 17:41:37.487 10413: 4388: 4388 D/Choreographer ]
+pidKey: UnityMain
+
+[ 2026-09-26 17:41:37.487 10413: 4388: 4388 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:37.487 10413: 4388: 4388 D/Choreographer ]
+pkgUnityMainfalsetruefalse
+
+[ 2026-09-26 17:41:37.487 10413: 4388: 4388 D/Choreographer ]
+3d Game policy UnityMain enabled false
+
+[ 2026-09-26 17:41:37.558 10413: 4388: 4388 D/nativeloader ]
+Load libpowerhalwrap_jni.so using system ns (caller=/system_ext/framework/mediatek-framework.jar): ok
+
+[ 2026-09-26 17:41:37.559 10413: 4388: 4388 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:37.561 10413: 4388: 4388 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:37.563 10413: 4388: 4388 I/M-ProMotion ]
+M-ProMotion is disabled
+
+[ 2026-09-26 17:41:37.720 10413: 4388: 4405 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:37.861 10413: 4388: 4388 E/ashmem   ]
+Pinning is deprecated since Android Q. Please use trim or other methods.
+
+[ 2026-09-26 17:41:37.883 10413: 4388: 4405 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:37.961 10413: 4388: 4388 I/SurfaceFactory ]
+[static] sSurfaceFactory = com.mediatek.view.impl.SurfaceFactoryImpl@8924c9e
+
+[ 2026-09-26 17:41:37.971 10413: 4388: 4388 D/SystemServiceRegistry ]
+ zuiHandwriting new zuihandwritingmanager
+
+[ 2026-09-26 17:41:37.971 10413: 4388: 4388 E/ZuiHandWritingManager ]
+Constructor called
+
+[ 2026-09-26 17:41:38.067 10413: 4388: 4405 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:38.251 10413: 4388: 4388 D/WindowManager ]
+_DEBUG_  ultra-wide feature from packageName: com.pwlive.app View: android.widget.FrameLayout{3c63013 V.E...... ......I. 0,0-0,0} windowingMode: 1
+
+[ 2026-09-26 17:41:38.356 10413: 4388: 4388 I/DisplayManager ]
+Implicitly registering for refresh rate
+
+[ 2026-09-26 17:41:38.357 10413: 4388: 4388 W/HWUI     ]
+Unknown dataspace 0
+
+[ 2026-09-26 17:41:38.458 10413: 4388: 4388 D/VRI[]    ]
+hardware acceleration = true, forceHwAccelerated = false
+
+[ 2026-09-26 17:41:38.524 10413: 4388: 4388 D/InputEventReceiver ]
+Input log is disabled in InputEventReceiver.
+
+[ 2026-09-26 17:41:38.565 10413: 4388: 4388 D/DesktopModeFlags ]
+Toggle override initialized to: OVERRIDE_UNSET
+
+[ 2026-09-26 17:41:38.641 10413: 4388: 4405 W/HWUI     ]
+Image decoding logging dropped!
+
+[ 2026-09-26 17:41:38.739 10413: 4388: 4388 E/com.pwlive.app ]
+[perfctl] 4388 4388 FPSGO ver:0
+
+[ 2026-09-26 17:41:38.739 10413: 4388: 4388 E/com.pwlive.app ]
+[perfctl] 0 0 0 0
+
+[ 2026-09-26 17:41:38.753 10413: 4388: 4388 D/BufferQueueConsumer ]
+[](id:112400000000,api:0,p:-1,c:4388) connect: controlledByApp=false
+
+[ 2026-09-26 17:41:38.756 10413: 4388: 4388 D/BLASTBufferQueue ]
+[VRI[]#0](f:0,a:0) constructor()
+
+[ 2026-09-26 17:41:38.757 10413: 4388: 4388 D/BLASTBufferQueue ]
+[VRI[]#0](f:0,a:0) update width=164 height=164 format=-3 mTransformHint=0
+
+[ 2026-09-26 17:41:38.769 10413: 4388: 4463 D/libMEOW  ]
+meow new tls: 0xb400007217ecd0a0
+
+[ 2026-09-26 17:41:38.770 10413: 4388: 4463 D/libMEOW  ]
+meow reload base cfg path: na
+
+[ 2026-09-26 17:41:38.770 10413: 4388: 4463 D/libMEOW  ]
+meow reload overlay cfg path: na
+
+[ 2026-09-26 17:41:38.770 10413: 4388: 4463 W/QT       ]
+qt_process_init() called
+
+[ 2026-09-26 17:41:38.770 10413: 4388: 4463 E/QT       ]
+[QT]file does not exist
+
+[ 2026-09-26 17:41:38.770 10413: 4388: 4463 W/QT       ]
+Support!!
+
+[ 2026-09-26 17:41:38.770 10413: 4388: 4463 D/libMEOW  ]
+applied 0 plugin for [com.pwlive.app].
+
+[ 2026-09-26 17:41:39.186 10413: 4388: 4463 D/com.pwlive.app ]
+Can't load libmbrainSDK
+
+[ 2026-09-26 17:41:39.186 10413: 4388: 4463 D/com.pwlive.app ]
+initMbrain failed
+
+[ 2026-09-26 17:41:39.386 10413: 4388: 4463 I/GrallocExtra ]
+gralloc_extra_query:is_SW3D 0
+
+[ 2026-09-26 17:41:39.387 10413: 4388: 4463 D/BLASTBufferQueue ]
+[VRI[]#0](f:0,a:1) acquireNextBufferLocked size=164x164 mFrameNumber=1 applyTransaction=true mTimestamp=95553012220002(auto) mPendingTransactions.size=0 graphicBufferId=18846316494853 transform=0
+
+[ 2026-09-26 17:41:39.389 10413: 4388: 4463 D/com.pwlive.app ]
+Can't load libmbrainSDK
+
+[ 2026-09-26 17:41:39.389 10413: 4388: 4463 D/com.pwlive.app ]
+initMbrain failed
+
+[ 2026-09-26 17:41:39.405 10413: 4388: 4407 I/HWUI     ]
+Davey! duration=925ms; Flags=1, FrameTimelineVsyncId=97362337, IntendedVsync=95552089563365, Vsync=95552167339420, InputEventId=0, HandleInputStart=95552174660925, AnimationStart=95552174664925, PerformTraversalsStart=95552174666156, DrawStart=95552806440233, FrameDeadline=95552106763365, FrameStartTime=95552173998694, FrameInterval=11110865, WorkloadTarget=17200000, SyncQueued=95552807063925, SyncStart=95552807569463, IssueDrawCommandsStart=95552808257848, SwapBuffers=95552987736309, FrameCompleted=95553015505233, DequeueBufferDuration=25230, QueueBufferDuration=648616, GpuCompleted=95553011075617, SwapBuffersCompleted=95553015505233, DisplayPresentTime=0, CommandSubmissionCompleted=95552987736309, 
+
+[ 2026-09-26 17:41:39.455 10413: 4388: 4518 D/MbrainDebugManagerImpl ]
+getService failed
+
+[ 2026-09-26 17:41:41.579 10413: 4388: 4388 V/ViewRootImpl ]
+title =  enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=113.299805, y[0]=73.59961, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=95555200, downTime=95537341, deviceId=4, source=0x5002, displayId=0, eventId=775294947 }
+
+[ 2026-09-26 17:41:41.589 10413: 4388: 4388 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-09-26 17:41:41.623 10413: 4388: 4388 V/ViewRootImpl ]
+title =  enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=113.299805, y[0]=73.59961, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=95555230, downTime=95537341, deviceId=4, source=0x5002, displayId=0, eventId=831784542 }
+
+[ 2026-09-26 17:41:41.631 10413: 4388: 4388 V/ViewRootImpl ]
+title =  enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=108.90039, y[0]=68.40039, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=95555230, downTime=95555230, deviceId=4, source=0x5002, displayId=0, eventId=1061460806 }
+
+[ 2026-09-26 17:41:41.655 10413: 4388: 4388 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-09-26 17:41:41.663 10413: 4388: 4388 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-09-26 17:41:41.663 10413: 4388: 4388 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-09-26 17:41:41.679 10413: 4388: 4388 V/ViewRootImpl ]
+title =  enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=108.799805, y[0]=68.40039, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=95555260, downTime=95555230, deviceId=4, source=0x5002, displayId=0, eventId=709035834 }
+
+[ 2026-09-26 17:41:41.828 10413: 4388: 4388 D/WindowManager ]
+_DEBUG_  ultra-wide feature from packageName: com.pwlive.app View: android.widget.FrameLayout{8731022 V.E...... ......I. 0,0-0,0} windowingMode: 1
+
+[ 2026-09-26 17:41:41.850 10413: 4388: 4388 D/VRI[]    ]
+hardware acceleration = true, forceHwAccelerated = false
+
+[ 2026-09-26 17:41:41.887 10413: 4388: 4388 D/InputEventReceiver ]
+Input log is disabled in InputEventReceiver.
+
+[ 2026-09-26 17:41:41.903 10413: 4388: 4388 V/ViewRootImpl ]
+title =  enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=115.40039, y[0]=79.700195, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=95555260, downTime=95555230, deviceId=4, source=0x5002, displayId=0, eventId=888549643 }
+
+[ 2026-09-26 17:41:41.911 10413: 4388: 4388 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-09-26 17:41:41.933 10413: 4388: 4388 V/ViewRootImpl ]
+title =  enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=115.0, y[0]=50.09961, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=95555366, downTime=95555230, deviceId=4, source=0x5002, displayId=0, eventId=409606923 }
+
+[ 2026-09-26 17:41:41.998 10413: 4388: 4388 D/BufferQueueConsumer ]
+[](id:112400000001,api:0,p:-1,c:4388) connect: controlledByApp=false
+
+[ 2026-09-26 17:41:41.999 10413: 4388: 4388 D/BLASTBufferQueue ]
+[VRI[]#1](f:0,a:0) constructor()
+
+[ 2026-09-26 17:41:41.999 10413: 4388: 4388 D/BLASTBufferQueue ]
+[VRI[]#1](f:0,a:0) update width=1120 height=1538 format=-3 mTransformHint=0
+
+[ 2026-09-26 17:41:42.029 10413: 4388: 4388 D/AndroidRuntime ]
+Shutting down VM
+
+[ 2026-09-26 17:41:42.045 10413: 4388: 4388 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.pwlive.app, PID: 4388
+java.lang.IllegalArgumentException: needs >= 2 number of colors
+	at android.graphics.Shader.convertColors(Shader.java:216)
+	at android.graphics.LinearGradient.<init>(LinearGradient.java:72)
+	at android.graphics.drawable.GradientDrawable.ensureValidRect(GradientDrawable.java:1450)
+	at android.graphics.drawable.GradientDrawable.draw(GradientDrawable.java:764)
+	at android.graphics.drawable.RippleDrawable.drawContent(RippleDrawable.java:1161)
+	at android.graphics.drawable.RippleDrawable.drawPatterned(RippleDrawable.java:904)
+	at android.graphics.drawable.RippleDrawable.draw(RippleDrawable.java:811)
+	at android.view.View.getDrawableRenderNode(View.java:25635)
+	at android.view.View.drawBackground(View.java:25564)
+	at android.view.View.draw(View.java:25314)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.updateDisplayListIfDirty(View.java:24099)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.View.draw(View.java:25044)
+	at android.view.ViewGroup.drawChild(ViewGroup.java:4632)
+	at android.view.ViewGroup.dispatchDraw(ViewGroup.java:4388)
+	at android.view.View.draw(View.java:25334)
+	at android.view.View.updateDisplayListIfDirty(View.java:24108)
+	at android.view.ThreadedRenderer.updateViewTreeDisplayList(ThreadedRenderer.java:711)
+	at android.view.ThreadedRenderer.updateRootDisplayList(ThreadedRenderer.java:717)
+	at android.view.ThreadedRenderer.draw(ThreadedRenderer.java:815)
+	at android.view.ViewRootImpl.draw(ViewRootImpl.java:6406)
+	at android.view.ViewRootImpl.performDraw(ViewRootImpl.java:6045)
+	at android.view.ViewRootImpl.performTraversals(ViewRootImpl.java:5012)
+	at android.view.ViewRootImpl.doTraversal(ViewRootImpl.java:3473)
+	at android.view.ViewRootImpl$TraversalRunnable.run(ViewRootImpl.java:11900)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2011)
+	at android.view.Choreographer$CallbackRecord.run(Choreographer.java:2020)
+	at android.view.Choreographer.doCallbacks(Choreographer.java:1583)
+	at android.view.Choreographer.doFrame(Choreographer.java:1474)
+	at android.view.Choreographer$FrameDisplayEventReceiver.run(Choreographer.java:1994)
+	at android.os.Handler.handleCallback(Handler.java:1012)
+	at android.os.Handler.dispatchMessage(Handler.java:113)
+	at android.os.Looper.loopOnce(Looper.java:249)
+	at android.os.Looper.loop(Looper.java:339)
+	at android.app.ActivityThread.main(ActivityThread.java:9785)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:618)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1022)
+
+[ 2026-09-26 17:41:42.069 10413: 4388: 4388 D/Process  ]
+call killProcess from uid 10413 pid 4388 tid 4388 to kill pid 4388
+java.lang.Exception: log killProcess callstack for debug:
+	at android.os.Process.killProcess(Process.java:1429)
+	at com.android.internal.os.RuntimeInit$KillApplicationHandler.uncaughtException(RuntimeInit.java:211)
+	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1098)
+	at java.lang.ThreadGroup.uncaughtException(ThreadGroup.java:1093)
+	at java.lang.Thread.dispatchUncaughtException(Thread.java:3387)
+
+[ 2026-09-26 17:41:42.069 10413: 4388: 4388 I/Process  ]
+Sending signal. PID: 4388 SIG: 9
+
+[ 2026-09-26 17:41:43.604 10413: 4571: 4571 I/com.pwlive.app ]
+Using generational CollectorTypeCC GC.
+
+[ 2026-09-26 17:41:43.645 10413: 4571: 4571 D/nativeloader ]
+Load libframework-connectivity-tiramisu-jni.so using APEX ns com_android_tethering for caller /apex/com.android.tethering/javalib/framework-connectivity-t.jar: ok
+
+[ 2026-09-26 17:41:43.701 10413: 4571: 4571 D/CompatChangeReporter ]
+Compat change id reported: 242716250; UID 10413; state: ENABLED
+
+[ 2026-09-26 17:41:43.730 10413: 4571: 4571 D/nativeloader ]
+Configuring clns-9 for other apk /data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/base.apk. target_sdk_version=34, uses_libraries=, library_path=/data/app/~~nBwezyiKEmHwBSwjkTaJ1g==/com.pwlive.app-sfz330M5O1LFNGrxjFCCnQ==/lib/arm64, permitted_path=/data:/mnt/expand:/data/user/0/com.pwlive.app
+
+[ 2026-09-26 17:41:43.738 10413: 4571: 4571 I/com.pwlive.app ]
+AssetManager2(0xb4000071f7e4b838) locale list changing from [] to [en-IN]
+
+[ 2026-09-26 17:41:43.747 10413: 4571: 4571 V/GraphicsEnvironment ]
+Currently set values for:
+
+[ 2026-09-26 17:41:43.747 10413: 4571: 4571 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_pkgs=[]
+
+[ 2026-09-26 17:41:43.747 10413: 4571: 4571 V/GraphicsEnvironment ]
+  angle_gl_driver_selection_values=[]
+
+[ 2026-09-26 17:41:43.747 10413: 4571: 4571 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in per-application setting
+
+[ 2026-09-26 17:41:43.748 10413: 4571: 4571 V/GraphicsEnvironment ]
+ANGLE allowlist from config: 
+
+[ 2026-09-26 17:41:43.748 10413: 4571: 4571 V/GraphicsEnvironment ]
+com.pwlive.app is not listed in ANGLE allowlist or settings, returning default
+
+[ 2026-09-26 17:41:43.748 10413: 4571: 4571 V/GraphicsEnvironment ]
+App is not on the allowlist for updatable production driver.
+
+[ 2026-09-26 17:41:43.756 10413: 4571: 4571 I/LoadedApk ]
+No resource references to update in package com.zuisdk
+
+[ 2026-09-26 17:41:43.804 10413: 4571: 4571 D/Choreographer ]
+mBindCoreEnabled? true
+
+[ 2026-09-26 17:41:43.806 10413: 4571: 4571 D/ZuiPerformanceManager ]
+getAppBindCoreConfigs in!
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceConfigList ]
+config end
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+mAppBindCoreConfigs,[Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+mservice getAppBindCoreConfigs done! [Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1, LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1, pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1, UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1, HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1, DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1, JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1]
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+appbindcoreconfig,Yuanshen:Yuanshen,toStch:Worker Thread:5:240:0:false:-1
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+appbindcoreconfig,LuDaShi:shi.benchmark2:benchmark2,Render Thread:300:15:0:false:-1
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+appbindcoreconfig,pubg:MainThread-UE4,tmgp.pubg:MainThread-UE4,TaskGraphNP,PoolThread,FAsyncLoading,RenderThread:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+appbindcoreconfig,UnityMain:UnityMain:Worker Thread,Job Worker:8000:240:0:false:-1
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+appbindcoreconfig,HuYa:duawan kiwi:[HY] HYMedia,KT RxComputa:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:43.814 10413: 4571: 4571 D/ZuiPerformanceManager ]
+appbindcoreconfig,DouYin:ugc.aweme:pop view thread,Render Thread:10000:15:1000:false:-1
+
+[ 2026-09-26 17:41:43.815 10413: 4571: 4571 D/ZuiPerformanceManager ]
+appbindcoreconfig,JkChess:jkchess:Job Worker, UnityMain:5:240:0:false:-1
+
+[ 2026-09-26 17:41:43.815 10413: 4571: 4571 D/Choreographer ]
+targetPkg: shi.benchmark2
+
+[ 2026-09-26 17:41:43.815 10413: 4571: 4571 D/Choreographer ]
+pidKey: shi.benchmark2
+
+[ 2026-09-26 17:41:43.815 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.815 10413: 4571: 4571 D/Choreographer ]
+pkg LuDaShipid4571 targetpid -1
+
+[ 2026-09-26 17:41:43.815 10413: 4571: 4571 D/Choreographer ]
+pkgLuDaShifalsetruefalse
+
+[ 2026-09-26 17:41:43.815 10413: 4571: 4571 D/Choreographer ]
+3d Game policy LuDaShi enabled false
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+targetPkg: duawan kiwi
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pidKey: duawan
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pkg HuYapid4571 targetpid -1
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pkgHuYafalsetruefalse
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+3d Game policy HuYa enabled false
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+targetPkg: ugc.aweme
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pidKey: ugc.aweme
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pkg DouYinpid4571 targetpid -1
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pkgDouYinfalsetruefalse
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+3d Game policy DouYin enabled false
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+targetPkg: jkchess
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pidKey: jkchess
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pkg JkChesspid4571 targetpid -1
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+pkgJkChessfalsetruefalse
+
+[ 2026-09-26 17:41:43.816 10413: 4571: 4571 D/Choreographer ]
+3d Game policy JkChess enabled false
+
+[ 2026-09-26 17:41:43.820 10413: 4571: 4571 D/Choreographer ]
+targetPkg: Yuanshen
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pidKey: Yuanshen
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+targetPkg: toStch
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pidKey: toStch
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pkg Yuanshenpid4571 targetpid -1
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pkgYuanshenfalsetruefalse
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+3d Game policy Yuanshen enabled false
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+targetPkg: MainThread-UE4
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pidKey: MainThread-UE4
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+targetPkg: tmgp.pubg
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pidKey: tmgp.pubg
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pkg pubgpid4571 targetpid -1
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pkgpubgfalsetruefalse
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+3d Game policy pubg enabled false
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+targetPkg: UnityMain
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pidKey: UnityMain
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+commvalue: com.pwlive.app
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+pkgUnityMainfalsetruefalse
+
+[ 2026-09-26 17:41:43.821 10413: 4571: 4571 D/Choreographer ]
+3d Game policy UnityMain enabled false
+
+[ 2026-09-26 17:41:43.907 10413: 4571: 4571 D/nativeloader ]
+Load libpowerhalwrap_jni.so using system ns (caller=/system_ext/framework/mediatek-framework.jar): ok
+
+[ 2026-09-26 17:41:43.908 10413: 4571: 4571 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:43.911 10413: 4571: 4571 I/PowerHalWrapper ]
+PowerHalWrapper.getInstance 
+
+[ 2026-09-26 17:41:43.916 10413: 4571: 4571 I/M-ProMotion ]
+M-ProMotion is disabled
+
+[ 2026-09-26 17:41:43.954 10413: 4571: 4571 E/ashmem   ]
+Pinning is deprecated since Android Q. Please use trim or other methods.
+
+[ 2026-09-26 17:41:44.260 10413: 4571: 4591 W/HWUI     ]
+Image decoding logging dropped!
+

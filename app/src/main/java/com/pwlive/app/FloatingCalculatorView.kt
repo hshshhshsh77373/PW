@@ -709,12 +709,19 @@ class FloatingCalculatorView(
         stroke: Int,
         radius: Int,
         strokeWidth: Int = 1
-    ): GradientDrawable = GradientDrawable(
-        GradientDrawable.Orientation.TOP_BOTTOM,
-        colors
-    ).apply {
-        cornerRadius = dp(radius).toFloat()
-        if (stroke != Color.TRANSPARENT) setStroke(dp(strokeWidth), stroke)
+    ): GradientDrawable {
+        val drawable = if (colors.size == 1) {
+            GradientDrawable().apply { setColor(colors[0]) }
+        } else {
+            GradientDrawable(
+                GradientDrawable.Orientation.TOP_BOTTOM,
+                colors
+            )
+        }
+        return drawable.apply {
+            cornerRadius = dp(radius).toFloat()
+            if (stroke != Color.TRANSPARENT) setStroke(dp(strokeWidth), stroke)
+        }
     }
 
     private fun toggleInverseLabels() {

@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "PW Live calculator color update APK"
-description = "Release APK with the requested calculator button and input-bar color palette."
+title = "PW Live calculator crash fix APK"
+description = "Fixed the Android crash caused by creating a one-color GradientDrawable for the new calculator button colors."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:ae5113ea1268beebf75c7aee54a833404139c3206763686f92cab3223578b7c9"
-size = 10674502
-mtime_ms = 1790424360433
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:53551f63-3dc0-497c-94be-2cdbcfdec8d5/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/f0e9cd2a-5fe0-4a9c-b6ee-d3927e652fe4"
-storage_version_token = "1790424430038977"
+content_hash = "sha256:d32d9569bfc5c16e8edebfc80d68694d5e2887ee92d5d52d102652daeaf83263"
+size = 10674325
+mtime_ms = 1790424825404
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:53551f63-3dc0-497c-94be-2cdbcfdec8d5/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/c84e92cc-9aef-43bb-8c5b-93e56fc33771"
+storage_version_token = "1790424868640995"
 content_type = "application/octet-stream"
 
 [[outputs]]
