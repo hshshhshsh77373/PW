@@ -18,6 +18,7 @@ import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
 import android.widget.FrameLayout
+import android.widget.HorizontalScrollView
 import android.widget.LinearLayout
 import android.widget.TextView
 
@@ -55,6 +56,7 @@ class FloatingCalculatorView(
     private var degreeButton: Button? = null
     private var modeIndicator: TextView? = null
     private var expressionDisplay: TextView? = null
+    private var expressionScrollView: HorizontalScrollView? = null
     private var resultDisplay: TextView? = null
     private val dynamicKeys = mutableMapOf<String, Button>()
     private val expression = StringBuilder()
@@ -188,20 +190,34 @@ class FloatingCalculatorView(
             layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
         }.also { modeIndicator = it })
         display.addView(displayTop)
-        display.addView(TextView(context).apply {
-            text = ""
-            textSize = 34f
-            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
-            setTextColor(textPrimary)
-            gravity = Gravity.END
-            isSingleLine = true
+        val expressionScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = true
+            isVerticalScrollBarEnabled = false
+            isFillViewport = true
+            overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
             )
+        }
+        expressionScroll.addView(TextView(context).apply {
+            textSize = 34f
+            typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
+            setTextColor(textPrimary)
+            gravity = Gravity.END or Gravity.CENTER_VERTICAL
+            isSingleLine = true
+            setPadding(0, 0, 0, 0)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.WRAP_CONTENT, dp(58)
+            )
         }.also {
             expressionDisplay = it
-            it.text = ""
+            expressionScroll.post {
+                it.minWidth = (expressionScroll.width - expressionScroll.paddingLeft -
+                    expressionScroll.paddingRight).coerceAtLeast(0)
+            }
         })
+        display.addView(expressionScroll)
+        expressionScrollView = expressionScroll
         display.addView(TextView(context).apply {
             text = ""
             textSize = 20f
@@ -367,6 +383,8 @@ class FloatingCalculatorView(
         elevation = dp(if (key.label == "=" || key.label == "AC") 7 else 4).toFloat()
         if (key.id == "backspace") {
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.calculator_backspace, 0, 0, 0)
+            gravity = Gravity.CENTER
+            setPadding(0, 0, 0, 0)
             compoundDrawablePadding = 0
         }
         addPressFeedback(this)
@@ -493,6 +511,9 @@ class FloatingCalculatorView(
 
     private fun updateDisplay() {
         expressionDisplay?.text = expression.toString()
+        expressionScrollView?.post {
+            expressionScrollView?.fullScroll(View.FOCUS_RIGHT)
+        }
     }
 
     private fun gradientRounded(

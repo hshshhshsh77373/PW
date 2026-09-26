@@ -559,15 +559,8 @@ class MainActivity : AppCompatActivity() {
 
     private fun moveFloatingCalculator(dx: Float, dy: Float) {
         val calculator = calculatorWindow ?: return
-        val root = binding.root as? FrameLayout ?: return
-        val minX = -calculator.left.toFloat()
-        val maxX = (root.width - calculator.right).toFloat().coerceAtLeast(minX)
-        val minY = -calculator.top.toFloat()
-        val maxY = (root.height - calculator.bottom).toFloat().coerceAtLeast(minY)
-        calculator.translationX =
-            (calculator.translationX + dx).coerceIn(minX, maxX)
-        calculator.translationY =
-            (calculator.translationY + dy).coerceIn(minY, maxY)
+        calculator.translationX += dx
+        calculator.translationY += dy
     }
 
     private fun resizeFloatingCalculator(dx: Float, dy: Float) {
@@ -577,9 +570,10 @@ class MainActivity : AppCompatActivity() {
         calculator.pivotX = 0f
         calculator.pivotY = 0f
         val delta = ((dx + dy) / 2f) / calculator.width.toFloat()
-        calculator.scaleX = (calculator.scaleX + delta).coerceIn(0.72f, 1.4f)
+        // Keep only a tiny positive floor so the resize handle never becomes
+        // mathematically inverted, but do not impose a practical size limit.
+        calculator.scaleX = (calculator.scaleX + delta).coerceAtLeast(0.05f)
         calculator.scaleY = calculator.scaleX
-        moveFloatingCalculator(0f, 0f)
     }
 
     private fun toggleCalculatorMaximize() {
