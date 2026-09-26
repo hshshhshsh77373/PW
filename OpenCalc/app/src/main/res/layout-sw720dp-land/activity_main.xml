@@ -14,9 +14,9 @@
         android:layout_width="0dp"
         android:layout_height="0dp"
         android:background="?attr/foreground_color"
-        app:layout_constraintBottom_toTopOf="@+id/sliding_layout"
+        app:layout_constraintBottom_toTopOf="@+id/guideline2"
         app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintStart_toStartOf="@+id/menuButton"
+        app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent" />
 
     <HorizontalScrollView
@@ -27,7 +27,7 @@
         android:overScrollMode="never"
         android:scrollbars="none"
         app:layout_constraintBottom_toTopOf="@+id/guideline1"
-        app:layout_constraintEnd_toStartOf="@+id/menuButton"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="parent">
 
@@ -81,7 +81,7 @@
         android:overScrollMode="never"
         android:scrollbars="none"
         app:layout_constraintBottom_toTopOf="@+id/guideline2"
-        app:layout_constraintEnd_toStartOf="@+id/top_background"
+        app:layout_constraintEnd_toEndOf="parent"
         app:layout_constraintStart_toStartOf="parent"
         app:layout_constraintTop_toTopOf="@+id/guideline1">
 
@@ -111,21 +111,17 @@
 
     </HorizontalScrollView>
 
-    <com.sothree.slidinguppanel.SlidingUpPanelLayout
-        android:id="@+id/sliding_layout"
+    <androidx.constraintlayout.widget.ConstraintLayout
         android:layout_width="match_parent"
         android:layout_height="0dp"
-        android:gravity="top"
         app:layout_constraintBottom_toBottomOf="parent"
-        app:layout_constraintTop_toBottomOf="@+id/resultDisplayHorizontalScrollView"
-        app:umanoPanelHeight="41dp"
-        app:umanoShadowHeight="0dp"
-        tools:ignore="MissingConstraints">
-
+        app:layout_constraintTop_toBottomOf="@+id/resultDisplayHorizontalScrollView">
         <androidx.constraintlayout.widget.ConstraintLayout
             android:id="@+id/constraintLayout2"
             android:layout_width="match_parent"
-            android:layout_height="match_parent"
+            android:layout_height="0dp"
+            app:layout_constraintBottom_toBottomOf="parent"
+            app:layout_constraintTop_toTopOf="parent"
             tools:context=".activities.MainActivity"
             >
 
@@ -616,67 +612,7 @@
 
         </androidx.constraintlayout.widget.ConstraintLayout>
 
-        <androidx.constraintlayout.widget.ConstraintLayout
-            android:id="@+id/constraintLayout3"
-            android:layout_width="match_parent"
-            android:layout_height="match_parent"
-            tools:context=".activities.MainActivity"
-            android:background="@drawable/display_background">
-            
-            <androidx.recyclerview.widget.RecyclerView
-                android:id="@+id/history_recylcle_view"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:layout_marginBottom="25dp"
-                android:background="?attr/history_background_color"
-                app:layout_constraintTop_toTopOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintBottom_toTopOf="@+id/sliding_layout_button"/>
-
-            <TextView
-                android:id="@+id/no_history_text"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                android:text="@string/no_history_available"
-                android:textSize="18sp"
-                android:textColor="?attr/text_color"
-                android:visibility="gone"
-                android:gravity="center"
-                android:layout_marginBottom="32dp"
-                android:background="?attr/history_background_color"
-                app:layout_constraintBottom_toTopOf="@+id/sliding_layout_button"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toTopOf="parent"/>
-
-            <View
-                android:id="@+id/history_sliding_layout_button"
-                android:layout_width="match_parent"
-                android:layout_height="0dp"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                app:layout_constraintTop_toBottomOf="@+id/history_recylcle_view"/>
-
-
-            <View
-                android:id="@+id/sliding_layout_button"
-                android:layout_width="30dp"
-                android:layout_height="4dp"
-                android:layout_marginBottom="15dp"
-                android:layout_marginTop="24dp"
-                android:background="?attr/text_color"
-                app:layout_constraintBottom_toBottomOf="parent"
-                app:layout_constraintEnd_toEndOf="parent"
-                app:layout_constraintStart_toStartOf="parent"
-                tools:ignore="MissingConstraints" />
-
-        </androidx.constraintlayout.widget.ConstraintLayout>
-
-
-
-    </com.sothree.slidinguppanel.SlidingUpPanelLayout>
+    </androidx.constraintlayout.widget.ConstraintLayout>
 
     <androidx.constraintlayout.widget.Guideline
         android:id="@+id/guideline1"
@@ -691,30 +627,6 @@
         android:layout_height="wrap_content"
         android:orientation="horizontal"
         app:layout_constraintGuide_percent="0.26" />
-
-    <!--<View
-        android:id="@+id/separator"
-        android:layout_width="wrap_content"
-        android:layout_height="1dp"
-        android:background="?attr/separator_color"
-        app:layout_constraintTop_toTopOf="@+id/sliding_layout"
-        tools:ignore="MissingConstraints" />-->
-
-    <ImageButton
-        android:id="@+id/menuButton"
-        style="@style/RobotoFontCondensedLight"
-        android:layout_width="wrap_content"
-        android:layout_height="wrap_content"
-        android:layout_margin="8dp"
-        android:background="@drawable/ic_baseline_more_vert_24"
-        android:fontFamily="@style/RobotoFontCondensedLight"
-        android:minWidth="48dp"
-        android:minHeight="48dp"
-        android:onClick="openAppMenu"
-        app:layout_constraintEnd_toEndOf="parent"
-        app:layout_constraintTop_toTopOf="parent"
-        app:srcCompat="@drawable/ic_baseline_more_vert_24"
-        tools:ignore="SpeakableTextPresentCheck" />
 
     <TextView
         android:id="@+id/degreeTextView"

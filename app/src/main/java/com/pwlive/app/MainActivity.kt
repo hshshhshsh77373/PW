@@ -93,6 +93,11 @@ class MainActivity : AppCompatActivity() {
     private var panelWidth       = 0      // 0 = use default
     private var panelScrollHeight = 0     // 0 = use default (55 % screen)
 
+    // ── Floating calculator ────────────────────────────────────────────────────
+    private var floatingCalculatorEnabled = false
+    private var calculatorLauncher: ImageView? = null
+    private var calculatorWindow: FloatingCalculatorView? = null
+
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
     private var chipOrder = mutableListOf("all", "controls", "terminal", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
@@ -252,6 +257,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_VIDEO_PLAYBACK_RATE    = "video_playback_rate"
         const val PREF_PIP_ENABLED             = "picture_in_picture_enabled"
         const val PREF_GLOBAL_ANNOTATION       = "global_annotation_enabled"
+        const val PREF_FLOATING_CALCULATOR     = "floating_calculator_enabled"
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
@@ -352,6 +358,7 @@ class MainActivity : AppCompatActivity() {
         videoPlaybackRate     = prefs.getFloat(PREF_VIDEO_PLAYBACK_RATE, 1.0f).coerceIn(0.25f, 5.0f)
         pipFeatureEnabled     = prefs.getBoolean(PREF_PIP_ENABLED, false)
         globalAnnotationEnabled = prefs.getBoolean(PREF_GLOBAL_ANNOTATION, false)
+        floatingCalculatorEnabled = prefs.getBoolean(PREF_FLOATING_CALCULATOR, false)
 
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
@@ -396,6 +403,9 @@ class MainActivity : AppCompatActivity() {
 
         binding = ActivityMainBinding.inflate(layoutInflater)
         setContentView(binding.root)
+        binding.root.post {
+            if (floatingCalculatorEnabled) showCalculatorLauncher()
+        }
         annotationOverlayController = AnnotationOverlayController(
             this,
             binding.root as FrameLayout,
@@ -434,6 +444,70 @@ class MainActivity : AppCompatActivity() {
         binding.root.post {
             if (!isFinishing) openSettingsPanel("tools")
         }
+    }
+
+    private fun setFloatingCalculatorEnabled(enabled: Boolean) {
+        floatingCalculatorEnabled = enabled
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putBoolean(PREF_FLOATING_CALCULATOR, enabled).apply()
+        if (enabled) {
+            showCalculatorLauncher()
+        } else {
+            closeFloatingCalculator()
+            calculatorLauncher?.let { (binding.root as FrameLayout).removeView(it) }
+            calculatorLauncher = null
+        }
+    }
+
+    private fun showCalculatorLauncher() {
+        if (calculatorLauncher != null || !::binding.isInitialized) return
+        val root = binding.root as FrameLayout
+        val dp = resources.displayMetrics.density
+        fun px(value: Int) = (value * dp + 0.5f).toInt()
+
+        val launcher = ImageView(this).apply {
+            setImageResource(R.drawable.calculator_launcher)
+            scaleType = ImageView.ScaleType.FIT_CENTER
+            background = null
+            contentDescription = "Open floating calculator"
+            setPadding(0, 0, 0, 0)
+            setOnClickListener { openFloatingCalculator() }
+        }
+        val params = FrameLayout.LayoutParams(px(88), px(88)).apply {
+            gravity = Gravity.TOP or Gravity.START
+            leftMargin = px(14)
+            topMargin = px(210)
+        }
+        root.addView(launcher, params)
+        launcher.bringToFront()
+        calculatorLauncher = launcher
+    }
+
+    private fun openFloatingCalculator() {
+        if (calculatorWindow != null || !::binding.isInitialized) return
+        val root = binding.root as FrameLayout
+        val dp = resources.displayMetrics.density
+        fun px(value: Int) = (value * dp + 0.5f).toInt()
+        val availableWidth = root.width.takeIf { it > 0 } ?: resources.displayMetrics.widthPixels
+        val width = (availableWidth - px(24)).coerceAtLeast(px(320)).coerceAtMost(px(560))
+        val calculator = FloatingCalculatorView(
+            context = this,
+            onClose = { closeFloatingCalculator() },
+            onMinimize = { closeFloatingCalculator() }
+        )
+        val params = FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
+            gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
+            topMargin = px(26)
+        }
+        root.addView(calculator, params)
+        calculator.bringToFront()
+        calculatorWindow = calculator
+    }
+
+    private fun closeFloatingCalculator() {
+        calculatorWindow?.let { (binding.root as FrameLayout).removeView(it) }
+        calculatorWindow = null
+        calculatorLauncher?.bringToFront()
     }
 
     private fun makeFullScreen() {
@@ -3428,6 +3502,23 @@ class MainActivity : AppCompatActivity() {
         // ═══════════════════════════════════════════════════════════════════════
         if (showSec("tools")) {
             container.addView(sectionLabel("TOOLS"))
+
+            // Floating calculator launcher
+            container.addView(toggleRow(
+                icon = "▦",
+                title = "Calculator",
+                sub = if (floatingCalculatorEnabled) {
+                    "Show the transparent floating calculator icon"
+                } else {
+                    "Show a floating calculator icon over this app"
+                },
+                iconColor = if (floatingCalculatorEnabled) cSuccess else cAccent2,
+                checked = floatingCalculatorEnabled
+            ) { isOn ->
+                setFloatingCalculatorEnabled(isOn)
+                binding.root.post { refreshPanelContent() }
+            })
+            container.addView(div())
 
             // 7. Go Home
             val goHomeUrl = prefs.getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
@@ -7236,6 +7327,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         pendingGeolocationCallback = null
         annotationOverlayController?.dispose()
         annotationOverlayController = null
+        calculatorWindow?.let { (binding.root as? FrameLayout)?.removeView(it) }
+        calculatorWindow = null
+        calculatorLauncher?.let { (binding.root as? FrameLayout)?.removeView(it) }
+        calculatorLauncher = null
         // Remove floating panel before destroying
         floatingPanel?.let { (binding.root as? FrameLayout)?.removeView(it) }
         floatingPanel = null

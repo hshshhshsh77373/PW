@@ -5,14 +5,12 @@ import android.annotation.SuppressLint
 import android.app.Activity
 import android.content.ClipData
 import android.content.ClipboardManager
-import android.content.Intent
 import android.content.res.Configuration
 import android.os.Build
 import android.os.Bundle
 import android.text.Editable
 import android.text.TextWatcher
 import android.view.HapticFeedbackConstants
-import android.view.MenuItem
 import android.view.View
 import android.view.WindowManager
 import android.view.accessibility.AccessibilityEvent
@@ -20,7 +18,6 @@ import android.widget.Button
 import android.widget.HorizontalScrollView
 import android.widget.TableRow
 import android.widget.Toast
-import androidx.activity.addCallback
 import androidx.appcompat.app.AppCompatActivity
 import androidx.appcompat.widget.PopupMenu
 import androidx.core.content.ContextCompat
@@ -29,9 +26,6 @@ import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.isVisible
 import androidx.core.view.updatePadding
 import androidx.lifecycle.lifecycleScope
-import androidx.recyclerview.widget.ItemTouchHelper
-import androidx.recyclerview.widget.LinearLayoutManager
-import androidx.recyclerview.widget.RecyclerView
 import com.darkempire78.opencalculator.MyPreferences
 import com.darkempire78.opencalculator.R
 import com.darkempire78.opencalculator.TextSizeAdjuster
@@ -47,13 +41,8 @@ import com.darkempire78.opencalculator.calculator.parser.NumberingSystem.Compani
 import com.darkempire78.opencalculator.calculator.require_real_number
 import com.darkempire78.opencalculator.calculator.syntax_error
 import com.darkempire78.opencalculator.databinding.ActivityMainBinding
-import com.darkempire78.opencalculator.dialogs.DonationDialog
-import com.darkempire78.opencalculator.history.History
-import com.darkempire78.opencalculator.history.HistoryAdapter
 import com.darkempire78.opencalculator.util.ScientificMode
 import com.darkempire78.opencalculator.util.ScientificModeTypes
-import com.sothree.slidinguppanel.PanelSlideListener
-import com.sothree.slidinguppanel.PanelState
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
@@ -61,7 +50,6 @@ import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
 import java.util.Locale
-import java.util.UUID
 
 
 var appLanguage: Locale = Locale.getDefault()
@@ -83,16 +71,9 @@ class MainActivity : AppCompatActivity() {
     private var isDegreeModeActivated = true // Set degree by default
     private var errorStatusOld = false
 
-    private var isStillTheSameCalculation_autoSaveCalculationWithoutEqualOption = false
-    private var lastHistoryElementId = ""
-
     private var calculationResult = BigDecimal.ZERO
 
-    private lateinit var itemTouchHelper: ItemTouchHelper
-
     private lateinit var binding: ActivityMainBinding
-    private lateinit var historyAdapter: HistoryAdapter
-    private lateinit var historyLayoutMgr: LinearLayoutManager
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -128,7 +109,6 @@ class MainActivity : AppCompatActivity() {
         binding.backspaceButton.setOnLongClickListener {
             binding.input.setText("")
             binding.resultDisplay.text = ""
-            isStillTheSameCalculation_autoSaveCalculationWithoutEqualOption = false
             true
         }
 
@@ -146,72 +126,6 @@ class MainActivity : AppCompatActivity() {
 
         // Set decimalSeparator
         binding.pointButton.setImageResource(if (decimalSeparatorSymbol == ",") R.drawable.comma else R.drawable.dot)
-
-        // Set history
-        historyLayoutMgr = LinearLayoutManager(
-            this,
-            LinearLayoutManager.VERTICAL,
-            false
-        )
-        binding.historyRecylcleView.layoutManager = historyLayoutMgr
-        historyAdapter = HistoryAdapter(
-            mutableListOf(),
-            { value ->
-                updateDisplay(window.decorView, value)
-            },
-            this // Assuming this is an Activity or Fragment with a Context
-        )
-        historyAdapter.updateHistoryList()
-        binding.historyRecylcleView.adapter = historyAdapter
-
-        // Scroll to the bottom of the recycle view
-        if (historyAdapter.itemCount > 0) {
-            binding.historyRecylcleView.scrollToPosition(historyAdapter.itemCount - 1)
-        }
-
-        setSwipeTouchHelperForRecyclerView()
-
-        // Disable history if setting enabled
-        val historySize = MyPreferences(this).historySize!!.toInt()
-        if (historySize == 0) {
-            binding.historyRecylcleView.visibility = View.GONE
-            binding.slidingLayoutButton.visibility = View.GONE
-            binding.slidingLayout.isEnabled = false
-        } else {
-            binding.slidingLayoutButton.visibility = View.VISIBLE
-            binding.slidingLayout.isEnabled = true
-            checkEmptyHistoryForNoHistoryLabel()
-        }
-
-
-        // Set the sliding layout
-        binding.slidingLayout.addPanelSlideListener(object : PanelSlideListener {
-            override fun onPanelSlide(panel: View, slideOffset: Float) {
-                if (slideOffset == 0f) { // If the panel got collapsed
-                    binding.slidingLayout.scrollableView = binding.historyRecylcleView
-                }
-            }
-
-            override fun onPanelStateChanged(
-                panel: View,
-                previousState: PanelState,
-                newState: PanelState
-            ) {
-                if (newState == PanelState.ANCHORED) { // To prevent the panel from getting stuck in the middle
-                    binding.slidingLayout.setPanelState(PanelState.EXPANDED)
-                }
-            }
-        })
-
-        // Set the history sliding layout button (click to open or close the history panel)
-        binding.historySlidingLayoutButton.setOnClickListener {
-            if (binding.slidingLayout.getPanelState() == PanelState.EXPANDED) {
-                binding.slidingLayout.setPanelState(PanelState.COLLAPSED)
-            } else {
-                binding.slidingLayout.setPanelState(PanelState.EXPANDED)
-            }
-        }
-
 
         val textSizeAdjuster = TextSizeAdjuster(this)
 
@@ -313,16 +227,6 @@ class MainActivity : AppCompatActivity() {
             }
         })
 
-        // Close the history panel if the user use the back button else close the app
-        // https://developer.android.com/guide/navigation/navigation-custom-back#kotlin
-        this.onBackPressedDispatcher.addCallback(this) {
-            if (binding.slidingLayout.getPanelState() == PanelState.EXPANDED) {
-                binding.slidingLayout.setPanelState(PanelState.COLLAPSED)
-            } else {
-                finish()
-            }
-        }
-
     }
 
     private fun handleOnLockScreenAppStatus(canShow: Boolean) {
@@ -368,69 +272,6 @@ class MainActivity : AppCompatActivity() {
         }
         popupMenu.show()
 
-    }
-
-    private fun setSwipeTouchHelperForRecyclerView() {
-        val callBack = object :
-            ItemTouchHelper.SimpleCallback(0, ItemTouchHelper.LEFT or ItemTouchHelper.RIGHT) {
-            override fun onMove(
-                recyclerView: RecyclerView,
-                viewHolder: RecyclerView.ViewHolder,
-                target: RecyclerView.ViewHolder
-            ): Boolean {
-                return false
-            }
-            override fun isItemViewSwipeEnabled(): Boolean {
-                return MyPreferences(this@MainActivity).deleteHistoryOnSwipe
-            }
-
-            override fun onSwiped(viewHolder: RecyclerView.ViewHolder, direction: Int) {
-                val position = viewHolder.bindingAdapterPosition
-                historyAdapter.removeHistoryElement(position)
-                checkEmptyHistoryForNoHistoryLabel()
-                deleteElementFromHistory(position)
-            }
-        }
-
-        itemTouchHelper = ItemTouchHelper(callBack)
-        itemTouchHelper.attachToRecyclerView(binding.historyRecylcleView)
-    }
-
-    private fun deleteElementFromHistory(position: Int) {
-        lifecycleScope.launch(Dispatchers.Default) {
-            val history = MyPreferences(this@MainActivity).getHistory()
-            history.removeAt(position)
-            MyPreferences(this@MainActivity).saveHistory(history)
-        }
-    }
-
-    fun openAppMenu(view: View) {
-        val popup = PopupMenu(this, view)
-        val inflater = popup.menuInflater
-        inflater.inflate(R.menu.app_menu, popup.menu)
-        popup.show()
-    }
-
-    fun openAbout(menuItem: MenuItem) {
-        val intent = Intent(this, AboutActivity::class.java)
-        startActivity(intent, null)
-    }
-
-    fun openSettings(menuItem: MenuItem) {
-        val intent = Intent(this, SettingsActivity::class.java)
-        startActivity(intent, null)
-    }
-
-    fun openDonation(menuItem: MenuItem) {
-        DonationDialog(this, layoutInflater).openDonationDialog()
-    }
-
-    fun clearHistory(menuItem: MenuItem) {
-        // Clear preferences
-        MyPreferences(this@MainActivity).saveHistory(mutableListOf())
-        // Clear drawer
-        historyAdapter.clearHistory()
-        checkEmptyHistoryForNoHistoryLabel()
     }
 
     private fun keyVibration(view: View) {
@@ -659,73 +500,6 @@ class MainActivity : AppCompatActivity() {
                             binding.resultDisplay.text = formattedResult
                         } else {
                             binding.resultDisplay.text = ""
-                        }
-                    }
-
-                    // Save to history if the option autoSaveCalculationWithoutEqualButton is enabled
-                    if (MyPreferences(this@MainActivity).autoSaveCalculationWithoutEqualButton) {
-                        if (calculation != formattedResult) {
-                            val history = MyPreferences(this@MainActivity).getHistory()
-
-                            if (isStillTheSameCalculation_autoSaveCalculationWithoutEqualOption) {
-                                // If it's the same calculation as the previous one
-                                // Get previous calculation and update it
-                                val previousHistoryElement = MyPreferences(this@MainActivity).getHistoryElementById(
-                                    lastHistoryElementId
-                                )
-                                if (previousHistoryElement != null) {
-                                    previousHistoryElement.calculation = calculation
-                                    previousHistoryElement.result = formattedResult
-                                    previousHistoryElement.time = System.currentTimeMillis().toString()
-                                    MyPreferences(this@MainActivity).updateHistoryElementById(lastHistoryElementId, previousHistoryElement)
-                                    withContext(Dispatchers.Main) {
-                                        historyAdapter.updateHistoryElement(previousHistoryElement)
-                                    }
-                                }
-                            } else {
-                                // if it's a new calculation
-
-                                // Store time
-                                val currentTime = System.currentTimeMillis().toString()
-
-                                // Save to history
-                                val historyElementId = UUID.randomUUID().toString()
-                                history.add(
-                                    History(
-                                        calculation = calculation,
-                                        result = formattedResult,
-                                        time = currentTime,
-                                        id = historyElementId
-                                    )
-                                )
-
-                                lastHistoryElementId = historyElementId
-                                isStillTheSameCalculation_autoSaveCalculationWithoutEqualOption = true
-
-                                MyPreferences(this@MainActivity).saveHistory(history)
-
-                                // Update history variables in the UI
-                                withContext(Dispatchers.Main) {
-                                    historyAdapter.appendOneHistoryElement(
-                                        History(
-                                            calculation = calculation,
-                                            result = formattedResult,
-                                            time = currentTime,
-                                            id = UUID.randomUUID().toString() // Generate a random id
-                                        )
-                                    )
-
-                                    // Remove former results if > historySize preference
-                                    val historySize = MyPreferences(this@MainActivity).historySize!!.toInt()
-                                    while (historySize != -1 && historyAdapter.itemCount >= historySize && historyAdapter.itemCount > 0) {
-                                        historyAdapter.removeFirstHistoryElement()
-                                    }
-                                    checkEmptyHistoryForNoHistoryLabel()
-
-                                    // Scroll to the bottom of the recycle view
-                                    binding.historyRecylcleView.scrollToPosition(historyAdapter.itemCount - 1)
-                                }
-                            }
                         }
                     }
 
@@ -1002,7 +776,6 @@ class MainActivity : AppCompatActivity() {
         keyVibration(view)
         binding.input.setText("")
         binding.resultDisplay.text = ""
-        isStillTheSameCalculation_autoSaveCalculationWithoutEqualOption = false
     }
 
     @SuppressLint("SetTextI18n")
@@ -1066,51 +839,6 @@ class MainActivity : AppCompatActivity() {
                     }
 
                     if (calculation != formattedResult) {
-                        val history = MyPreferences(this@MainActivity).getHistory()
-
-                        isStillTheSameCalculation_autoSaveCalculationWithoutEqualOption = false
-
-                        // Do not save to history if the previous entry is the same as the current one
-                        if (history.isEmpty() || history[history.size - 1].calculation != calculation) {
-                            // Store time
-                            val currentTime = System.currentTimeMillis().toString()
-
-                            // Save to history
-                            val historyElementId = UUID.randomUUID().toString()
-                            history.add(
-                                History(
-                                    calculation = calculation,
-                                    result = formattedResult,
-                                    time = currentTime,
-                                    id = historyElementId // Generate a random id
-                                )
-                            )
-
-                            MyPreferences(this@MainActivity).saveHistory(history)
-
-                            lastHistoryElementId = historyElementId
-
-                            // Update history variables in the UI
-                            withContext(Dispatchers.Main) {
-                                historyAdapter.appendOneHistoryElement(
-                                    History(
-                                        calculation = calculation,
-                                        result = formattedResult,
-                                        time = currentTime,
-                                        id = UUID.randomUUID().toString() // Generate a random id
-                                    )
-                                )
-
-                                // Remove former results if > historySize preference
-                                val historySize = MyPreferences(this@MainActivity).historySize!!.toInt()
-                                while (historySize != -1 && historyAdapter.itemCount >= historySize && historyAdapter.itemCount > 0) {
-                                    historyAdapter.removeFirstHistoryElement()
-                                }
-                                checkEmptyHistoryForNoHistoryLabel()
-                                // Scroll to the bottom of the recycle view
-                                binding.historyRecylcleView.scrollToPosition(historyAdapter.itemCount - 1)
-                            }
-                        }
                     }
                     isEqualLastAction = true
                 } else {
@@ -1350,30 +1078,6 @@ class MainActivity : AppCompatActivity() {
         // Prevent phone from sleeping while the app is in foreground
         view.keepScreenOn = MyPreferences(this).preventPhoneFromSleepingMode
 
-        // Remove former results if > historySize preference
-        // Remove from the RecycleView
-        val historySize = MyPreferences(this@MainActivity).historySize!!.toInt()
-        while (historySize != -1 && historyAdapter.itemCount >= historySize && historyAdapter.itemCount > 0) {
-            historyAdapter.removeFirstHistoryElement()
-        }
-        // Remove from the preference store data
-        val history = MyPreferences(this@MainActivity).getHistory()
-        while (historySize > 0 && history.size > historySize) {
-            history.removeAt(0)
-        }
-        MyPreferences(this@MainActivity).saveHistory(history)
-
-        // Disable history if setting enabled
-        if (historySize == 0) {
-            binding.historyRecylcleView.visibility = View.GONE
-            binding.slidingLayoutButton.visibility = View.GONE
-            binding.slidingLayout.isEnabled = false
-        } else {
-            binding.slidingLayoutButton.visibility = View.VISIBLE
-            binding.slidingLayout.isEnabled = true
-            checkEmptyHistoryForNoHistoryLabel()
-        }
-
         // Check backspace location preference
         checkBackspacePosition()
 
@@ -1384,16 +1088,6 @@ class MainActivity : AppCompatActivity() {
         val canShowOnLockScreen = MyPreferences(this).showOnLockScreen
         handleOnLockScreenAppStatus(canShowOnLockScreen)
 }
-
-    fun checkEmptyHistoryForNoHistoryLabel() {
-        if (historyAdapter.itemCount==0) {
-            binding.historyRecylcleView.visibility = View.GONE
-            binding.noHistoryText.visibility = View.VISIBLE
-        }else {
-            binding.noHistoryText.visibility = View.GONE
-            binding.historyRecylcleView.visibility = View.VISIBLE
-        }
-    }
 
     private fun manageScientificMode(scientificModeTypes: ScientificModeTypes) {
         when (scientificModeTypes) {

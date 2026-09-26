@@ -19,7 +19,6 @@
         <item name="background_color">@color/background_color</item>
         <item name="popup_background_color">@color/popup_background_color</item>
         <item name="android:colorBackground">@color/background_color</item>
-        <item name="history_background_color">@color/history_background_color</item>
 
         <item name="text_color">@color/text_color</item>
         <item name="text_second_color">@color/text_second_color</item>
@@ -33,7 +32,6 @@
         <item name="button_ripple_color">@color/button_ripple_color</item>
 
         <item name="separator_color">@color/background_color</item>
-        <item name="about_button_color">@color/button_color</item>
 
         <item name="popupMenuStyle">@style/Widget.Material3.PopupMenu</item>
 
@@ -55,7 +53,6 @@
         <item name="foreground_color">@color/amoled_foreground_color</item>
         <item name="background_color">@color/amoled_background_color</item>
         <item name="popup_background_color">@color/amoled_popup_background_color</item>
-        <item name="history_background_color">@color/amoled_history_background_color</item>
 
         <item name="text_color">@color/amoled_text_color</item>
         <item name="text_second_color">@color/amoled_text_second_color</item>
@@ -69,7 +66,6 @@
         <item name="button_ripple_color">@color/amoled_button_ripple_color</item>
 
         <item name="separator_color">@color/amoled_separator_color</item>
-        <item name="about_button_color">@color/amoled_text_third_color</item>
 
         <item name="colorSecondary">@color/amoled_text_third_color</item>
 
@@ -84,7 +80,6 @@
         <item name="foreground_color">@color/material_dynamic_secondary90</item>
         <item name="background_color">@color/background_color</item>
         <item name="popup_background_color">@color/material_dynamic_secondary95</item>
-        <item name="history_background_color">@color/material_dynamic_secondary95</item>
 
         <item name="button_color">@color/material_dynamic_neutral95</item>
         <item name="button_symbol_color">@color/material_dynamic_secondary90</item>
@@ -93,7 +88,6 @@
 
         <item name="text_category_color">@color/material_dynamic_primary70</item>
 
-        <item name="about_button_color">@color/material_dynamic_tertiary90</item>
 
         <item name="colorSecondary">@color/material_dynamic_primary70</item>
         <item name="materialSwitchStyle">@style/Widget.App.Switch.Light_Material</item>
