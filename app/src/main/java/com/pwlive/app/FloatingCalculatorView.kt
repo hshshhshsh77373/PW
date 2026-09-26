@@ -60,6 +60,9 @@ class FloatingCalculatorView(
     private var resultDisplay: TextView? = null
     private val dynamicKeys = mutableMapOf<String, Button>()
     private val expression = StringBuilder()
+    private val engine = OpenCalcEngine()
+    private val decimalSeparator = engine.decimalSeparator()
+    private var equalLastAction = false
 
     private data class CalculatorKey(
         val id: String,
@@ -250,9 +253,9 @@ class FloatingCalculatorView(
 
         val rows = listOf(
             listOf(CalculatorKey("sqrt", "√"), CalculatorKey("pi", "π"), CalculatorKey("power", "^"), CalculatorKey("factorial", "!")),
-            listOf(CalculatorKey("degree", "DEG"), CalculatorKey("sin", "sin"), CalculatorKey("cos", "cos"), CalculatorKey("tan", "tan")),
-            listOf(CalculatorKey("inverse", "INV"), CalculatorKey("e", "e"), CalculatorKey("ln", "ln"), CalculatorKey("log", "log")),
-            listOf(CalculatorKey("clear", "AC"), CalculatorKey("parentheses", "( )"), CalculatorKey("percent", "%"), CalculatorKey("divide", "÷")),
+            listOf(CalculatorKey("degree", "RAD"), CalculatorKey("sin", "sin"), CalculatorKey("cos", "cos"), CalculatorKey("tan", "tan")),
+            listOf(CalculatorKey("inverse", "INV"), CalculatorKey("e", "e"), CalculatorKey("ln", "ln"), CalculatorKey("log", "log"), CalculatorKey("log2", "log₂")),
+            listOf(CalculatorKey("clear", "AC"), CalculatorKey("parentheses", "( )"), CalculatorKey("percent", "%"), CalculatorKey("modulo", "#"), CalculatorKey("divide", "÷")),
             listOf(CalculatorKey("seven", "7"), CalculatorKey("eight", "8"), CalculatorKey("nine", "9"), CalculatorKey("multiply", "×")),
             listOf(CalculatorKey("four", "4"), CalculatorKey("five", "5"), CalculatorKey("six", "6"), CalculatorKey("subtract", "−")),
             listOf(CalculatorKey("one", "1"), CalculatorKey("two", "2"), CalculatorKey("three", "3"), CalculatorKey("add", "+")),
@@ -305,7 +308,7 @@ class FloatingCalculatorView(
             bottomMargin = dp(2)
         })
 
-        // Only the reference panel chrome is active in this pass.
+        // The full OpenCalc evaluator is connected below the reference panel.
         isClickable = true
     }
 
@@ -362,7 +365,7 @@ class FloatingCalculatorView(
                     Color.parseColor("#7AFFC6"),
                     28
                 )
-                key.label in setOf("÷", "×", "−", "+") -> gradientRounded(
+                key.label in setOf("÷", "×", "−", "+", "#") -> gradientRounded(
                     intArrayOf(Color.parseColor("#56C8FF"), blueFill, Color.parseColor("#075AC8")),
                     Color.parseColor("#59C8FF"),
                     28
@@ -473,15 +476,14 @@ class FloatingCalculatorView(
             "degree" -> toggleDegreeMode()
             "clear" -> {
                 expression.setLength(0)
-                updateDisplay()
+                equalLastAction = false
+                updateDisplay(showError = false)
             }
             "backspace" -> {
-                if (expression.isNotEmpty()) expression.deleteCharAt(expression.lastIndex)
-                updateDisplay()
+                deleteLastInput()
             }
             "equals" -> {
-                // Evaluation is deliberately deferred to the OpenCalc pass.
-                resultDisplay?.text = ""
+                evaluateEquals()
             }
             "sqrt" -> appendInput(if (inverseEnabled) "^2" else "√")
             "sin" -> appendInput(if (inverseEnabled) "sin⁻¹(" else "sin(")
@@ -489,30 +491,147 @@ class FloatingCalculatorView(
             "tan" -> appendInput(if (inverseEnabled) "tan⁻¹(" else "tan(")
             "ln" -> appendInput(if (inverseEnabled) "exp(" else "ln(")
             "log" -> appendInput(if (inverseEnabled) "10^" else "log(")
-            "parentheses" -> appendInput("()")
+            "log2" -> appendInput(if (inverseEnabled) "2^" else "log₂(")
+            "parentheses" -> appendParenthesis()
             "e" -> appendInput("e")
             "pi" -> appendInput("π")
             "factorial" -> appendInput("!")
             "power" -> appendInput("^")
             "percent" -> appendInput("%")
+            "modulo" -> appendInput("#")
             "divide" -> appendInput("÷")
             "multiply" -> appendInput("×")
             "subtract" -> appendInput("−")
             "add" -> appendInput("+")
-            "decimal" -> appendInput(".")
+            "decimal" -> appendDecimal()
             else -> appendInput(key.label)
         }
     }
 
-    private fun appendInput(value: String) {
-        expression.append(value)
-        updateDisplay()
+    private fun appendDecimal() {
+        val current = expression.toString()
+        val start = current.indexOfLast { it in "+−×÷^()" } + 1
+        if (current.substring(start).contains(decimalSeparator)) return
+        appendInput(decimalSeparator)
     }
 
-    private fun updateDisplay() {
+    private fun appendParenthesis() {
+        if (equalLastAction) equalLastAction = false
+        val current = expression.toString()
+        if (current.isEmpty() || current.last() in " +−×÷^(") {
+            expression.append('(')
+        } else {
+            val open = current.count { it == '(' }
+            val close = current.count { it == ')' }
+            if (open > close) expression.append(')') else expression.append('(')
+        }
+        updateDisplay(showError = false)
+    }
+
+    private fun appendInput(value: String) {
+        if (value in setOf("+", "−", "×", "÷", "^", "%", "!", "#")) {
+            appendSymbol(value)
+            return
+        }
+        if (equalLastAction) {
+            if (value.length == 1 && (value[0].isDigit() || value == decimalSeparator)) {
+                expression.setLength(0)
+            }
+            equalLastAction = false
+        }
+        expression.append(value)
+        updateDisplay(showError = false)
+    }
+
+    private fun appendSymbol(symbol: String) {
+        if (equalLastAction) equalLastAction = false
+        val current = expression.toString()
+        if (current.isEmpty()) {
+            if (symbol == "−") expression.append(symbol)
+            updateDisplay(showError = false)
+            return
+        }
+
+        val previous = current.last().toString()
+        if (previous == "√" || previous == decimalSeparator || previous == "(") {
+            if (symbol != "−") return
+        }
+
+        val operators = setOf("+", "−", "×", "÷", "^", "#")
+        if (previous in operators && symbol != "!") {
+            if (symbol == "−" && previous !in setOf("+", "−")) {
+                expression.append(symbol)
+            } else {
+                expression.setLength(expression.length - 1)
+                if (!(symbol == "+" && previous == "(")) expression.append(symbol)
+            }
+        } else {
+            expression.append(symbol)
+        }
+        updateDisplay(showError = false)
+    }
+
+    private fun deleteLastInput() {
+        if (expression.isEmpty()) return
+        if (equalLastAction) equalLastAction = false
+
+        val functions = listOf(
+            "cos⁻¹(", "sin⁻¹(", "tan⁻¹(", "cos(", "sin(", "tan(",
+            "ln(", "log(", "log₂(", "exp("
+        )
+        val current = expression.toString()
+        val function = functions.firstOrNull { current.endsWith(it) }
+        if (function != null) {
+            repeat(function.length) { expression.deleteCharAt(expression.lastIndex) }
+        } else {
+            expression.deleteCharAt(expression.lastIndex)
+        }
+        updateDisplay(showError = false)
+    }
+
+    private fun evaluateEquals() {
+        if (expression.isEmpty()) return
+        val evaluation = engine.evaluate(expression.toString(), degreeModeEnabled)
+        if (evaluation.isSuccess) {
+            expression.setLength(0)
+            expression.append(evaluation.formattedValue)
+            equalLastAction = true
+            expressionDisplay?.text = expression.toString()
+            resultDisplay?.text = ""
+            expressionScrollView?.post {
+                expressionScrollView?.fullScroll(View.FOCUS_RIGHT)
+            }
+        } else {
+            resultDisplay?.text = evaluation.errorMessage.orEmpty()
+        }
+    }
+
+    private fun updateDisplay(showError: Boolean) {
         expressionDisplay?.text = expression.toString()
         expressionScrollView?.post {
             expressionScrollView?.fullScroll(View.FOCUS_RIGHT)
+        }
+        if (showError) {
+            val evaluation = engine.evaluate(expression.toString(), degreeModeEnabled)
+            resultDisplay?.text = evaluation.errorMessage.orEmpty()
+        } else {
+            updateResultPreview()
+        }
+    }
+
+    private fun updateResultPreview() {
+        val current = expression.toString()
+        if (current.isEmpty()) {
+            resultDisplay?.text = ""
+            return
+        }
+        val evaluation = engine.evaluate(current, degreeModeEnabled)
+        resultDisplay?.text = if (evaluation.isSuccess &&
+            evaluation.formattedValue != current
+        ) {
+            evaluation.formattedValue
+        } else {
+            ""
         }
     }
 
@@ -535,8 +654,9 @@ class FloatingCalculatorView(
         setDynamicLabel("sin", if (inverseEnabled) "sin⁻¹" else "sin")
         setDynamicLabel("cos", if (inverseEnabled) "cos⁻¹" else "cos")
         setDynamicLabel("tan", if (inverseEnabled) "tan⁻¹" else "tan")
-        setDynamicLabel("ln", if (inverseEnabled) "exp" else "ln")
+        setDynamicLabel("ln", if (inverseEnabled) "e^" else "ln")
         setDynamicLabel("log", if (inverseEnabled) "10^" else "log")
+        setDynamicLabel("log2", if (inverseEnabled) "2^" else "log₂")
     }
 
     private fun setDynamicLabel(id: String, label: String) {
@@ -553,9 +673,9 @@ class FloatingCalculatorView(
 
     private fun toggleDegreeMode() {
         degreeModeEnabled = !degreeModeEnabled
-        val mode = if (degreeModeEnabled) "DEG" else "RAD"
-        degreeButton?.text = mode
-        modeIndicator?.text = mode
+        degreeButton?.text = if (degreeModeEnabled) "RAD" else "DEG"
+        modeIndicator?.text = if (degreeModeEnabled) "DEG" else "RAD"
+        updateResultPreview()
     }
 
     private class NeonRoundedDrawable(

@@ -59,6 +59,12 @@ android {
             excludes += ['/META-INF/{AL2.0,LGPL2.1}']
         }
     }
+
+    // Compile the original OpenCalc calculator/parser sources directly so the
+    // floating calculator uses the same evaluator implementation.
+    sourceSets {
+        main.java.srcDirs += file('../OpenCalc/app/src/main/java/com/darkempire78/opencalculator/calculator')
+    }
 }
 
 dependencies {
@@ -74,4 +80,5 @@ dependencies {
     implementation 'org.jetbrains.kotlinx:kotlinx-coroutines-android:1.7.3'
     implementation 'androidx.lifecycle:lifecycle-runtime-ktx:2.8.3'
     implementation 'androidx.documentfile:documentfile:1.0.1'
+    testImplementation 'junit:junit:4.13.2'
 }
