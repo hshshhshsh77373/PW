@@ -2,7 +2,13 @@ package com.pwlive.app
 
 import android.content.Context
 import android.content.res.ColorStateList
+import android.graphics.Canvas
 import android.graphics.Color
+import android.graphics.LinearGradient
+import android.graphics.Paint
+import android.graphics.PixelFormat
+import android.graphics.RectF
+import android.graphics.Shader
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.graphics.drawable.RippleDrawable
@@ -54,11 +60,20 @@ class FloatingCalculatorView(
 
     init {
         setPadding(dp(10), dp(8), dp(10), dp(8))
-        background = GradientDrawable().apply {
-            setColor(panelBackground)
-            cornerRadius = dp(28).toFloat()
-            setStroke(dp(1), Color.parseColor("#6DA6FF"))
-        }
+        background = NeonRoundedDrawable(
+            dp(28).toFloat(),
+            intArrayOf(
+                Color.parseColor("#263A63"),
+                panelBackground,
+                Color.parseColor("#1B1638")
+            ),
+            intArrayOf(
+                Color.parseColor("#51C5FF"),
+                Color.parseColor("#778FFF"),
+                Color.parseColor("#E05BFF")
+            ),
+            dp(2).toFloat()
+        )
         elevation = dp(24).toFloat()
         clipChildren = false
         clipToPadding = false
@@ -77,12 +92,37 @@ class FloatingCalculatorView(
             gravity = Gravity.CENTER_VERTICAL
             setPadding(dp(2), 0, 0, dp(4))
         }
-        val headerIcon = TextView(context).apply {
-            text = "▦"
-            textSize = 24f
+        val headerIcon = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
-            setTextColor(Color.parseColor("#B9D8FF"))
-            background = rounded(Color.parseColor("#344467"), Color.parseColor("#8DBFFF"), 14)
+            background = gradientRounded(
+                intArrayOf(Color.parseColor("#526C9F"), Color.parseColor("#1C2B4B")),
+                Color.parseColor("#9BC6FF"),
+                14
+            )
+            repeat(3) {
+                val dotRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER
+                }
+                repeat(3) {
+                    dotRow.addView(View(context).apply {
+                        background = GradientDrawable().apply {
+                            shape = GradientDrawable.OVAL
+                            setColor(Color.parseColor("#8DCCFF"))
+                        }
+                    }, LinearLayout.LayoutParams(dp(4), dp(4)).apply {
+                        leftMargin = dp(2)
+                        rightMargin = dp(2)
+                        topMargin = dp(1)
+                        bottomMargin = dp(1)
+                    })
+                }
+                addView(dotRow, LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    dp(8)
+                ))
+            }
         }
         header.addView(headerIcon, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
             rightMargin = dp(10)
@@ -114,7 +154,17 @@ class FloatingCalculatorView(
         val display = LinearLayout(context).apply {
             orientation = LinearLayout.VERTICAL
             setPadding(dp(16), dp(10), dp(16), dp(10))
-            background = rounded(displayBackground, Color.parseColor("#8EAFFF"), 24)
+            background = gradientRounded(
+                intArrayOf(
+                    Color.parseColor("#3A5281"),
+                    displayBackground,
+                    Color.parseColor("#172039")
+                ),
+                Color.parseColor("#9EC5FF"),
+                24,
+                1
+            )
+            elevation = dp(7).toFloat()
         }
         val displayTop = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
@@ -167,7 +217,11 @@ class FloatingCalculatorView(
         })
 
         val displayHandle = View(context).apply {
-            background = rounded(Color.parseColor("#59B9FF"), Color.TRANSPARENT, 6)
+            background = gradientRounded(
+                intArrayOf(Color.parseColor("#9BE5FF"), Color.parseColor("#2DAEFF")),
+                Color.TRANSPARENT,
+                6
+            )
         }
         content.addView(displayHandle, LinearLayout.LayoutParams(dp(48), dp(5)).apply {
             gravity = Gravity.CENTER_HORIZONTAL
@@ -241,9 +295,13 @@ class FloatingCalculatorView(
         textSize = 21f
         gravity = Gravity.CENTER
         setTextColor(color)
-        background = rounded(
-            if (danger) Color.parseColor("#6B365C") else Color.parseColor("#334365"),
-            if (danger) Color.parseColor("#FF83A6") else Color.parseColor("#86A7E9"),
+        background = gradientRounded(
+            if (danger) {
+                intArrayOf(Color.parseColor("#D86290"), Color.parseColor("#6B365C"))
+            } else {
+                intArrayOf(Color.parseColor("#607BAE"), Color.parseColor("#283858"))
+            },
+            if (danger) Color.parseColor("#FF9DBA") else Color.parseColor("#96B8F4"),
             12
         )
         layoutParams = LinearLayout.LayoutParams(dp(42), dp(38)).apply {
@@ -270,14 +328,35 @@ class FloatingCalculatorView(
         background = RippleDrawable(
             ColorStateList.valueOf(pressRipple),
             when {
-                key.label == "=" -> rounded(pinkFill, Color.parseColor("#FF74FF"), 28)
-                key.label == "AC" -> rounded(greenFill, Color.parseColor("#87FFC7"), 28)
-                key.label in setOf("÷", "×", "−", "+") -> rounded(blueFill, Color.parseColor("#63C0FF"), 28)
-                row < 3 || key.label == "%" -> rounded(Color.parseColor("#2B3A61"), Color.parseColor("#8AB8FF"), 28)
-                else -> rounded(grayFill, Color.parseColor("#AAB9D6"), 28)
+                key.label == "=" -> gradientRounded(
+                    intArrayOf(Color.parseColor("#FF7BFF"), pinkFill, Color.parseColor("#A916E9")),
+                    Color.parseColor("#FFB4FF"),
+                    28
+                )
+                key.label == "AC" -> gradientRounded(
+                    intArrayOf(Color.parseColor("#9BFFDB"), greenFill, Color.parseColor("#05B96D")),
+                    Color.parseColor("#7AFFC6"),
+                    28
+                )
+                key.label in setOf("÷", "×", "−", "+") -> gradientRounded(
+                    intArrayOf(Color.parseColor("#56C8FF"), blueFill, Color.parseColor("#075AC8")),
+                    Color.parseColor("#59C8FF"),
+                    28
+                )
+                row < 3 || key.label == "%" -> gradientRounded(
+                    intArrayOf(Color.parseColor("#5274A9"), Color.parseColor("#2B3A61"), Color.parseColor("#1D2948")),
+                    Color.parseColor("#A4C7FF"),
+                    28
+                )
+                else -> gradientRounded(
+                    intArrayOf(Color.parseColor("#8494B0"), grayFill, Color.parseColor("#2C3751")),
+                    Color.parseColor("#B6C8EA"),
+                    28
+                )
             },
             null
         )
+        elevation = dp(if (key.label == "=" || key.label == "AC") 7 else 4).toFloat()
         if (key.id == "backspace") {
             setCompoundDrawablesWithIntrinsicBounds(R.drawable.calculator_backspace, 0, 0, 0)
             compoundDrawablePadding = 0
@@ -364,4 +443,71 @@ class FloatingCalculatorView(
             cornerRadius = dp(radius).toFloat()
             if (stroke != Color.TRANSPARENT) setStroke(dp(1), stroke)
         }
+
+    private fun gradientRounded(
+        colors: IntArray,
+        stroke: Int,
+        radius: Int,
+        strokeWidth: Int = 1
+    ): GradientDrawable = GradientDrawable(
+        GradientDrawable.Orientation.TOP_BOTTOM,
+        colors
+    ).apply {
+        cornerRadius = dp(radius).toFloat()
+        if (stroke != Color.TRANSPARENT) setStroke(dp(strokeWidth), stroke)
+    }
+
+    private class NeonRoundedDrawable(
+        private val radius: Float,
+        private val fillColors: IntArray,
+        private val borderColors: IntArray,
+        private val borderWidth: Float
+    ) : android.graphics.drawable.Drawable() {
+        private val fillPaint = Paint(Paint.ANTI_ALIAS_FLAG)
+        private val borderPaint = Paint(Paint.ANTI_ALIAS_FLAG).apply {
+            style = Paint.Style.STROKE
+            strokeWidth = borderWidth
+        }
+        private val boundsRect = RectF()
+
+        override fun onBoundsChange(bounds: android.graphics.Rect) {
+            val inset = borderWidth / 2f
+            boundsRect.set(
+                bounds.left + inset,
+                bounds.top + inset,
+                bounds.right - inset,
+                bounds.bottom - inset
+            )
+            val left = bounds.left.toFloat()
+            val right = bounds.right.toFloat()
+            val top = bounds.top.toFloat()
+            val bottom = bounds.bottom.toFloat()
+            fillPaint.shader = LinearGradient(
+                left, top, right, bottom, fillColors, null, Shader.TileMode.CLAMP
+            )
+            borderPaint.shader = LinearGradient(
+                left, top, right, bottom, borderColors, null, Shader.TileMode.CLAMP
+            )
+        }
+
+        override fun draw(canvas: Canvas) {
+            canvas.drawRoundRect(boundsRect, radius, radius, fillPaint)
+            canvas.drawRoundRect(boundsRect, radius, radius, borderPaint)
+        }
+
+        override fun setAlpha(alpha: Int) {
+            fillPaint.alpha = alpha
+            borderPaint.alpha = alpha
+            invalidateSelf()
+        }
+
+        override fun setColorFilter(colorFilter: android.graphics.ColorFilter?) {
+            fillPaint.colorFilter = colorFilter
+            borderPaint.colorFilter = colorFilter
+            invalidateSelf()
+        }
+
+        @Deprecated("Drawable opacity is retained for API 21 compatibility")
+        override fun getOpacity(): Int = PixelFormat.TRANSLUCENT
+    }
 }
