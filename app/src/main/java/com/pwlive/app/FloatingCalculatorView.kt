@@ -936,7 +936,7 @@ class FloatingCalculatorView(
             resultDisplay?.text = ""
             return
         }
-        val evaluation = engine.evaluate(current, degreeModeEnabled)
+        val evaluation = engine.evaluatePreview(current, degreeModeEnabled)
         resultDisplay?.text = when {
             evaluation.isSuccess && evaluation.formattedValue != current ->
                 evaluation.formattedValue

@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "Floating Calculator release APK"
-description = "Signed release build with the large-number subtraction fix, cursor editing, and press-and-hold backspace deletion."
+title = "Signed PW Live release APK"
+description = "Release APK built after calculator evaluator hardening and regression tests."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:169d87bcaea0a937cf1c5862b888e4417bf2730efdc9ddbe64c961b3b692f16f"
-size = 10678112
-mtime_ms = 1790427796832
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:53551f63-3dc0-497c-94be-2cdbcfdec8d5/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/ac6872a7-e34f-40fc-a729-eed48d0cf0dd"
-storage_version_token = "1790427847569214"
+content_hash = "sha256:37108cd9360e411d8da6d4f0e3d2e8ab46c6aad9dd2312adabd5bcad15f3b1d3"
+size = 10684074
+mtime_ms = 1790435767210
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:0801c03c-caa5-4694-b6e2-9f476b99d8c1/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/3967aa67-5f39-4eb8-ae3d-b24bfbf7e3cf"
+storage_version_token = "1790435877933040"
 content_type = "application/octet-stream"
 
 [[outputs]]

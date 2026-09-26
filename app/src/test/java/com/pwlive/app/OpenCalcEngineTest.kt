@@ -1,6 +1,9 @@
 package com.pwlive.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertNull
+import org.junit.Assert.assertNotNull
 import org.junit.Assert.assertTrue
 import org.junit.Test
 
@@ -12,6 +15,7 @@ class OpenCalcEngineTest {
         assertEquals("95", engine.evaluate("100*95%", false).formattedValue)
         assertEquals("5.2", engine.evaluate("5+4%", false).formattedValue)
         assertEquals("53.56", engine.evaluate("(50+2)+3%", false).formattedValue)
+        assertEquals("0.52", engine.evaluate("(50+2)%", false).formattedValue)
         assertEquals("1", engine.evaluate("5#2", false).formattedValue)
     }
 
@@ -84,5 +88,51 @@ class OpenCalcEngineTest {
         val evaluation = engine.evaluate("10^10001", false)
         assertTrue(evaluation.isInfinity)
         assertEquals("Value too large", evaluation.errorMessage)
+    }
+
+    @Test
+    fun strictEvaluationRejectsTrailingAndMalformedInput() {
+        val invalidExpressions = listOf(
+            "2 3",
+            "2+3abc",
+            "2+",
+            "1..2",
+            ".",
+            "(2+3",
+            "2+3)"
+        )
+
+        invalidExpressions.forEach { expression ->
+            assertEquals(
+                "Expected strict syntax rejection for $expression",
+                "Syntax error",
+                engine.evaluate(expression, false).errorMessage
+            )
+        }
+    }
+
+    @Test
+    fun previewMayCloseIncompleteParenthesesButEqualsDoesNot() {
+        assertEquals("5", engine.evaluatePreview("(2+3", false).formattedValue)
+        assertEquals("Syntax error", engine.evaluate("(2+3", false).errorMessage)
+    }
+
+    @Test
+    fun tangentSingularitiesRespectTheSelectedAngleMode() {
+        assertEquals("Domain error", engine.evaluate("tan(90)", true).errorMessage)
+        assertEquals("Domain error", engine.evaluate("tan(π/2)", false).errorMessage)
+        assertEquals("1", engine.evaluate("tan(45)", true).formattedValue)
+        assertNotNull(engine.evaluate("tan(89)", true).formattedValue)
+    }
+
+    @Test
+    fun zeroToNegativePowerIsRejectedWithoutLeakingToNextEvaluation() {
+        assertEquals("Can't divide by 0", engine.evaluate("0^-1", false).errorMessage)
+
+        val next = engine.evaluate("2+2", false)
+        assertTrue(next.isSuccess)
+        assertEquals("4", next.formattedValue)
+        assertNull(next.errorMessage)
+        assertFalse(next.isInfinity)
     }
 }

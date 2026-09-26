@@ -1,14 +1,10 @@
 package com.pwlive.app
 
 import com.darkempire78.opencalculator.calculator.Calculator
-import com.darkempire78.opencalculator.calculator.division_by_0
-import com.darkempire78.opencalculator.calculator.domain_error
-import com.darkempire78.opencalculator.calculator.is_infinity
+import com.darkempire78.opencalculator.calculator.CalculatorError
 import com.darkempire78.opencalculator.calculator.parser.Expression
 import com.darkempire78.opencalculator.calculator.parser.NumberFormatter
 import com.darkempire78.opencalculator.calculator.parser.NumberingSystem
-import com.darkempire78.opencalculator.calculator.require_real_number
-import com.darkempire78.opencalculator.calculator.syntax_error
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
@@ -18,9 +14,9 @@ import java.util.Locale
  * PW-facing adapter around the original OpenCalc evaluator.
  *
  * The parser, evaluator, factorial implementation, percentage normalization,
- * error flags, and number formatter are compiled from OpenCalc unchanged.
- * This class only supplies the activity-level behavior that OpenCalc's
- * MainActivity normally provides around those classes.
+ * and number formatter are compiled from OpenCalc. This adapter adds strict
+ * final evaluation, preview-only normalization, and per-call error results
+ * around the activity-level behavior OpenCalc's MainActivity normally provides.
  */
 class OpenCalcEngine(
     private val numberPrecision: Int = 10,
@@ -42,39 +38,57 @@ class OpenCalcEngine(
             get() = errorMessage == null
     }
 
-    fun evaluate(input: String, degreeMode: Boolean): Evaluation {
-        resetErrorFlags()
+    fun evaluate(input: String, degreeMode: Boolean): Evaluation =
+        evaluateInternal(input, degreeMode, autoCloseParentheses = false)
+
+    /**
+     * Preview evaluation is intentionally forgiving while the user is still
+     * typing. It can close unfinished parentheses for the preview only; final
+     * equals evaluation always uses the strict path above.
+     */
+    fun evaluatePreview(input: String, degreeMode: Boolean): Evaluation =
+        evaluateInternal(input, degreeMode, autoCloseParentheses = true)
+
+    private fun evaluateInternal(
+        input: String,
+        degreeMode: Boolean,
+        autoCloseParentheses: Boolean
+    ): Evaluation {
         if (input.isEmpty()) return Evaluation()
 
         // The calculator UI uses a typographic minus for the keypad, while
         // OpenCalc's parser expects the ASCII minus operator.
-        val cleanExpression = Expression().getCleanExpression(
+        val cleaned = Expression().getCleanExpressionResult(
             input.replace('−', '-'),
             decimalSeparator,
-            groupingSeparator
+            groupingSeparator,
+            autoCloseParentheses
         )
-        val value = calculator.evaluate(cleanExpression, degreeMode)
+        if (cleaned.hasSyntaxError) {
+            return Evaluation(errorMessage = "Syntax error")
+        }
 
-        val error = when {
-            syntax_error -> "Syntax error"
-            domain_error -> "Domain error"
-            require_real_number -> "Real number required"
-            division_by_0 -> "Can't divide by 0"
-            is_infinity -> {
-                if (value < BigDecimal.ZERO) "-Infinity" else "Value too large"
+        val result = calculator.evaluateDetailed(cleaned.expression, degreeMode)
+        val error = when (result.error) {
+            null -> null
+            CalculatorError.SYNTAX -> "Syntax error"
+            CalculatorError.DOMAIN -> "Domain error"
+            CalculatorError.REAL_NUMBER_REQUIRED -> "Real number required"
+            CalculatorError.DIVISION_BY_ZERO -> "Can't divide by 0"
+            CalculatorError.VALUE_TOO_LARGE -> {
+                if (result.value < BigDecimal.ZERO) "-Infinity" else "Value too large"
             }
-            else -> null
         }
 
         if (error != null) {
             return Evaluation(
-                value = value,
+                value = result.value,
                 errorMessage = error,
-                isInfinity = is_infinity
+                isInfinity = result.error == CalculatorError.VALUE_TOO_LARGE
             )
         }
 
-        val rounded = roundResult(value)
+        val rounded = roundResult(result.value)
         return Evaluation(
             value = rounded,
             formattedValue = formatResult(rounded)
@@ -85,14 +99,6 @@ class OpenCalcEngine(
         NumberFormatter.format(value, decimalSeparator, groupingSeparator, numberingSystem)
 
     fun decimalSeparator(): String = decimalSeparator
-
-    private fun resetErrorFlags() {
-        division_by_0 = false
-        domain_error = false
-        syntax_error = false
-        is_infinity = false
-        require_real_number = false
-    }
 
     private fun roundResult(result: BigDecimal): BigDecimal {
         var rounded = result.setScale(numberPrecision, RoundingMode.HALF_EVEN)

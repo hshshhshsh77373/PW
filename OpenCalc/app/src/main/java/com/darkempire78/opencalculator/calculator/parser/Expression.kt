@@ -321,12 +321,11 @@ class Expression {
         var cleanCalculation = calculation
         var parenthesisOpened = 0
 
-        val cleanCalculationLength = cleanCalculation.length
         var i = 0
 
         /*
-        Changed while (i < cleanCalculationLength)
-        as we are modifying the string so length varies
+        The loop uses the current length because the string is modified while
+        root operands are wrapped.
          */
         while (i < cleanCalculation.length) {
             if (i < cleanCalculation.length - 1) {
@@ -342,6 +341,13 @@ class Expression {
                 }
             }
             i++
+        }
+
+        // These parentheses were introduced by the root formatter, so they
+        // are safe to close even when final evaluation is strict.
+        while (parenthesisOpened > 0) {
+            cleanCalculation += ')'
+            parenthesisOpened--
         }
 
         cleanCalculation = cleanCalculation.replace("√", "sqrt")
