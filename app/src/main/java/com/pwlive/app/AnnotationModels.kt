@@ -19,6 +19,16 @@ internal enum class EraserMode {
     PARTIAL
 }
 
+internal enum class DrawingShape {
+    FREEHAND,
+    LINE,
+    RECTANGLE,
+    CIRCLE,
+    ARROW,
+    TRIANGLE,
+    STAR
+}
+
 internal enum class StylusIndicator {
     WAITING,
     HOVERING,
@@ -39,7 +49,7 @@ internal data class DrawingSettings(
     val color: Int = Color.WHITE,
     val width: Float = 5f,
     val opacity: Float = 0.9f,
-    val straightLine: Boolean = false
+    val shape: DrawingShape = DrawingShape.FREEHAND
 )
 
 internal data class EraserSettings(

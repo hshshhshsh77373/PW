@@ -6,10 +6,15 @@ import android.graphics.Canvas
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.PointF
+import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
 import kotlin.math.hypot
 import kotlin.math.max
+import kotlin.math.min
+import kotlin.math.sin
+import kotlin.math.cos
+import kotlin.math.PI
 import kotlin.math.sqrt
 
 /**
@@ -85,7 +90,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         val width: Float,
         val alpha: Int,
         val tool: AnnotationTool,
-        val straightLine: Boolean,
+        val shape: DrawingShape,
         val createdAt: Long,
         val temporary: Boolean,
         val fadeDelayMs: Long
@@ -358,8 +363,8 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             } else {
                 (drawingSettings.opacity * 255f).toInt().coerceIn(0, 255)
             }
-            val straightLine = !isLaser && drawingSettings.straightLine
-            val savedPoints = if (straightLine && activeStroke.size > 1) {
+            val shape = if (isLaser) DrawingShape.FREEHAND else drawingSettings.shape
+            val savedPoints = if (shape != DrawingShape.FREEHAND && activeStroke.size > 1) {
                 mutableListOf(activeStroke.first(), activeStroke.last())
             } else {
                 activeStroke.toMutableList()
@@ -370,7 +375,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 width = width,
                 alpha = alpha,
                 tool = selectedTool,
-                straightLine = straightLine,
+                shape = shape,
                 createdAt = System.currentTimeMillis(),
                 temporary = isLaser,
                 fadeDelayMs = laserSettings.fadeDelayMs
@@ -609,7 +614,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             }
             val renderData = stroke.cachedRenderData() ?: stroke.paths.map { path ->
                 NativeStroke.RenderData(
-                    if (stroke.straightLine) buildStraightPath(path) else buildSmoothPath(path),
+                    buildShapePath(path, stroke.shape),
                     averagePressure(path)
                 )
             }.also(stroke::cacheRenderData)
@@ -622,7 +627,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                     (stroke.alpha * fade).toInt(),
                     stroke.width,
                     stroke.tool,
-                    stroke.straightLine,
+                    stroke.shape,
                     cached?.path,
                     cached?.averagePressure
                 )
@@ -634,8 +639,12 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 AnnotationTool.HIGHLIGHTER -> highlighterSettings
                 else -> DrawingSettings()
             }
-            val straightLine = selectedTool != AnnotationTool.LASER && drawingSettings.straightLine
-            val renderPoints = if (straightLine && activeStroke.size > 1) {
+            val shape = if (selectedTool == AnnotationTool.LASER) {
+                DrawingShape.FREEHAND
+            } else {
+                drawingSettings.shape
+            }
+            val renderPoints = if (shape != DrawingShape.FREEHAND && activeStroke.size > 1) {
                 listOf(activeStroke.first(), activeStroke.last())
             } else {
                 predictedStrokePoints(activeStroke)
@@ -648,7 +657,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 else (drawingSettings.opacity * 255f).toInt(),
                 if (selectedTool == AnnotationTool.LASER) laserSettings.size else drawingSettings.width,
                 selectedTool,
-                straightLine
+                shape
             )
         }
         laserDot?.let {
@@ -677,7 +686,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         alpha: Int,
         width: Float,
         tool: AnnotationTool,
-        straightLine: Boolean = false,
+        shape: DrawingShape = DrawingShape.FREEHAND,
         cachedPath: Path? = null,
         cachedAveragePressure: Float? = null
     ) {
@@ -707,18 +716,75 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         paint.style = Paint.Style.STROKE
         paint.strokeWidth = strokeWidth
         canvas.drawPath(
-            cachedPath ?: if (straightLine) buildStraightPath(points) else buildSmoothPath(points),
+            cachedPath ?: buildShapePath(points, shape),
             paint
         )
     }
 
-    private fun buildStraightPath(points: List<InkPoint>): Path = Path().apply {
-        val first = points.first()
-        moveTo(first.x, first.y)
-        if (points.size > 1) {
-            val last = points.last()
-            lineTo(last.x, last.y)
+    private fun buildShapePath(points: List<InkPoint>, shape: DrawingShape): Path {
+        if (points.isEmpty() || shape == DrawingShape.FREEHAND) {
+            return buildSmoothPath(points)
         }
+        val first = points.first()
+        val last = points.last()
+        val left = min(first.x, last.x)
+        val right = max(first.x, last.x)
+        val top = min(first.y, last.y)
+        val bottom = max(first.y, last.y)
+        val path = Path()
+
+        when (shape) {
+            DrawingShape.LINE -> {
+                path.moveTo(first.x, first.y)
+                path.lineTo(last.x, last.y)
+            }
+            DrawingShape.RECTANGLE -> {
+                path.addRect(left, top, right, bottom, Path.Direction.CW)
+            }
+            DrawingShape.CIRCLE -> {
+                path.addOval(RectF(left, top, right, bottom), Path.Direction.CW)
+            }
+            DrawingShape.ARROW -> {
+                path.moveTo(first.x, first.y)
+                path.lineTo(last.x, last.y)
+                val angle = kotlin.math.atan2(last.y - first.y, last.x - first.x)
+                val headLength = max(12f, hypot(last.x - first.x, last.y - first.y) * 0.18f)
+                val spread = PI.toFloat() / 6f
+                path.moveTo(last.x, last.y)
+                path.lineTo(
+                    last.x - headLength * cos(angle - spread),
+                    last.y - headLength * sin(angle - spread)
+                )
+                path.moveTo(last.x, last.y)
+                path.lineTo(
+                    last.x - headLength * cos(angle + spread),
+                    last.y - headLength * sin(angle + spread)
+                )
+            }
+            DrawingShape.TRIANGLE -> {
+                val centerX = (left + right) / 2f
+                path.moveTo(centerX, top)
+                path.lineTo(right, bottom)
+                path.lineTo(left, bottom)
+                path.close()
+            }
+            DrawingShape.STAR -> {
+                val centerX = (left + right) / 2f
+                val centerY = (top + bottom) / 2f
+                val outerRadius = min(right - left, bottom - top) / 2f
+                val innerRadius = outerRadius * 0.42f
+                for (index in 0 until 10) {
+                    val angle = -PI.toFloat() / 2f + index * PI.toFloat() / 5f
+                    val radius = if (index % 2 == 0) outerRadius else innerRadius
+                    val x = centerX + cos(angle) * radius
+                    val y = centerY + sin(angle) * radius
+                    if (index == 0) path.moveTo(x, y) else path.lineTo(x, y)
+                }
+                path.close()
+            }
+            DrawingShape.FREEHAND -> return buildSmoothPath(points)
+        }
+        return path
     }
 
     private fun drawNeonStroke(canvas: Canvas, path: Path, color: Int, alpha: Int, width: Float) {

@@ -1400,23 +1400,70 @@ internal class AnnotationOverlayController(
             updateDrawing(tool, currentDrawing(tool).copy(opacity = it))
             headerValue.text = drawingHeaderValue(currentDrawing(tool))
         })
-        val straightRow = LinearLayout(context).apply {
+        val shapeRow = LinearLayout(context).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL
             setPadding(0, dp(8f), 0, 0)
         }
-        straightRow.addView(TextView(context).apply {
-            text = "Straight line"
+        shapeRow.addView(TextView(context).apply {
+            text = "Shape"
             textSize = 11f
             setTextColor(Color.WHITE.withAlpha(0.72f))
-            layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+            layoutParams = LinearLayout.LayoutParams(dp(46f), ViewGroup.LayoutParams.WRAP_CONTENT)
         })
-        straightRow.addView(togglePill("Straight", settings.straightLine) {
-            updateDrawing(tool, currentDrawing(tool).copy(straightLine = !currentDrawing(tool).straightLine))
-            refreshSettingsPanel()
-        })
-        panel.addView(straightRow)
-        panel.addView(description("Choose a color, then tune the stroke feel for the active tool."))
+        val shapeScroll = HorizontalScrollView(context).apply {
+            isHorizontalScrollBarEnabled = false
+            layoutParams = LinearLayout.LayoutParams(
+                0,
+                dp(34f),
+                1f
+            )
+        }
+        val shapeChoices = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        listOf(
+            DrawingShape.LINE to "—",
+            DrawingShape.RECTANGLE to "□",
+            DrawingShape.CIRCLE to "○",
+            DrawingShape.ARROW to "➜",
+            DrawingShape.TRIANGLE to "△",
+            DrawingShape.STAR to "★"
+        ).forEach { (shape, symbol) ->
+            shapeChoices.addView(
+                togglePill(symbol, settings.shape == shape) {
+                    val current = currentDrawing(tool)
+                    updateDrawing(
+                        tool,
+                        current.copy(
+                            shape = if (current.shape == shape) {
+                                DrawingShape.FREEHAND
+                            } else {
+                                shape
+                            }
+                        )
+                    )
+                    closeSettingsPanel()
+                }.apply {
+                    textSize = 16f
+                    minWidth = dp(34f)
+                    contentDescription = when (shape) {
+                        DrawingShape.LINE -> "Line shape"
+                        DrawingShape.RECTANGLE -> "Rectangle shape"
+                        DrawingShape.CIRCLE -> "Circle shape"
+                        DrawingShape.ARROW -> "Arrow shape"
+                        DrawingShape.TRIANGLE -> "Triangle shape"
+                        DrawingShape.STAR -> "Star shape"
+                        DrawingShape.FREEHAND -> "Freehand"
+                    }
+                }
+            )
+        }
+        shapeScroll.addView(shapeChoices)
+        shapeRow.addView(shapeScroll)
+        panel.addView(shapeRow)
+        panel.addView(description("Tap a shape to draw it repeatedly. Tap the selected shape again for freehand mode."))
         return panel
     }
 
@@ -1947,7 +1994,13 @@ internal class AnnotationOverlayController(
             color = intPref("${prefix}_color", defaults.color),
             width = floatPref("${prefix}_width", defaults.width).coerceIn(2f, 42f),
             opacity = floatPref("${prefix}_opacity", defaults.opacity).coerceIn(0.1f, 1f),
-            straightLine = booleanPref("${prefix}_straight_line", defaults.straightLine)
+            shape = stringPref("${prefix}_shape", null)?.let { saved ->
+                runCatching { DrawingShape.valueOf(saved) }.getOrNull()
+            } ?: if (booleanPref("${prefix}_straight_line", false)) {
+                DrawingShape.LINE
+            } else {
+                defaults.shape
+            }
         )
 
     private fun saveDrawingSettings(prefix: String, settings: DrawingSettings) {
@@ -1955,7 +2008,10 @@ internal class AnnotationOverlayController(
             .putInt("${prefix}_color", settings.color)
             .putFloat("${prefix}_width", settings.width)
             .putFloat("${prefix}_opacity", settings.opacity)
-            .putBoolean("${prefix}_straight_line", settings.straightLine)
+            .putString("${prefix}_shape", settings.shape.name)
+            // Preserve the old preference for older builds and migrate an
+            // existing straight-line selection without changing freehand mode.
+            .putBoolean("${prefix}_straight_line", settings.shape == DrawingShape.LINE)
             .apply()
     }
 
