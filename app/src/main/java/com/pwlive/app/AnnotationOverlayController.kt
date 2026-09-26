@@ -215,7 +215,10 @@ internal class AnnotationOverlayController(
                 else R.drawable.ic_annotation_visibility_off
             )
             scaleType = ImageView.ScaleType.FIT_CENTER
-            layoutParams = FrameLayout.LayoutParams(dp(82f), dp(82f)).apply {
+            layoutParams = FrameLayout.LayoutParams(
+                if (annotationVisible) dp(82f) else dp(52f),
+                if (annotationVisible) dp(82f) else dp(52f)
+            ).apply {
                 leftMargin = dp(26f)
                 topMargin = dp(180f)
             }
@@ -667,12 +670,18 @@ internal class AnnotationOverlayController(
                 if (annotationVisible) {
                     R.drawable.annotation_pencil
                 } else {
-                    R.drawable.ic_annotation_visibility_off
+                    R.drawable.annotation_visibility_off_transparent
                 }
             )
             it.contentDescription =
                 if (annotationVisible) "Open annotation tools"
                 else "Enable annotation tools"
+            val size = if (annotationVisible) dp(82f) else dp(52f)
+            it.layoutParams = FrameLayout.LayoutParams(size, size).apply {
+                leftMargin = dp(26f)
+                topMargin = dp(180f)
+            }
+            it.requestLayout()
         }
     }
 

@@ -12,7 +12,6 @@ import android.graphics.Bitmap
 import android.graphics.Color
 import android.graphics.PixelFormat
 import android.graphics.Rect
-import android.graphics.drawable.GradientDrawable
 import android.hardware.display.DisplayManager
 import android.hardware.display.VirtualDisplay
 import android.media.AudioManager
@@ -28,6 +27,7 @@ import android.provider.MediaStore
 import android.provider.Settings
 import android.view.KeyEvent
 import android.view.MotionEvent
+import android.view.ViewConfiguration
 import android.view.WindowManager
 import android.widget.FrameLayout
 import android.widget.ImageView
@@ -58,6 +58,9 @@ class AnnotationOverlayService : Service() {
     private var floatingIconParams: WindowManager.LayoutParams? = null
     private var floatingIconAttached = false
     private var floatingIconClick: (() -> Unit)? = null
+    private var floatingIconDisabled = false
+    private var floatingIconLongPress: Runnable? = null
+    private var floatingIconLongPressed = false
     private var controller: AnnotationOverlayController? = null
     private var mediaProjection: MediaProjection? = null
     private var virtualDisplay: VirtualDisplay? = null
@@ -250,16 +253,19 @@ class AnnotationOverlayService : Service() {
         mainHandler.post {
             if (!visible) {
                 floatingIconClick = null
+                floatingIconDisabled = false
+                cancelFloatingIconLongPress()
                 removeFloatingIconWindow()
                 return@post
             }
 
             ensureFloatingIconWindow()
             floatingIconClick = onClick
+            floatingIconDisabled = disabled
             floatingIconView?.let { icon ->
                 icon.setImageResource(
                     if (disabled) {
-                        R.drawable.ic_annotation_visibility_off
+                        R.drawable.annotation_visibility_off_transparent
                     } else {
                         R.drawable.annotation_pencil
                     }
@@ -267,10 +273,23 @@ class AnnotationOverlayService : Service() {
                 icon.contentDescription =
                     if (disabled) "Enable annotation tools"
                     else "Open annotation tools"
-                styleFloatingIcon(icon, disabled)
+                styleFloatingIcon(icon)
             }
 
             val root = floatingIconRoot ?: return@post
+            val desiredSize = dp(if (disabled) 52f else 82f)
+            floatingIconParams?.let { params ->
+                if (params.width != desiredSize || params.height != desiredSize) {
+                    params.width = desiredSize
+                    params.height = desiredSize
+                    if (floatingIconAttached) {
+                        try {
+                            windowManager.updateViewLayout(root, params)
+                        } catch (_: Exception) {
+                        }
+                    }
+                }
+            }
             if (!floatingIconAttached) {
                 try {
                     windowManager.addView(root, floatingIconParams)
@@ -313,6 +332,20 @@ class AnnotationOverlayService : Service() {
                     startX = params.x
                     startY = params.y
                     moved = false
+                    floatingIconLongPressed = false
+                    cancelFloatingIconLongPress()
+                    if (floatingIconDisabled) {
+                        floatingIconLongPress = Runnable {
+                            if (!moved && floatingIconDisabled) {
+                                floatingIconLongPressed = true
+                                openMainActivityTools()
+                            }
+                        }
+                        mainHandler.postDelayed(
+                            floatingIconLongPress!!,
+                            ViewConfiguration.getLongPressTimeout().toLong()
+                        )
+                    }
                     true
                 }
                 MotionEvent.ACTION_MOVE -> {
@@ -320,6 +353,7 @@ class AnnotationOverlayService : Service() {
                     val dy = event.rawY - downRawY
                     if (!moved && (dx * dx + dy * dy) > dp(6f).toFloat().let { it * it }) {
                         moved = true
+                        cancelFloatingIconLongPress()
                     }
                     if (moved) {
                         val maxX = resources.displayMetrics.widthPixels - params.width
@@ -334,13 +368,21 @@ class AnnotationOverlayService : Service() {
                     true
                 }
                 MotionEvent.ACTION_UP -> {
+                    cancelFloatingIconLongPress()
                     if (!moved) {
                         view.performClick()
-                        floatingIconClick?.invoke()
+                        if (!floatingIconLongPressed) {
+                            floatingIconClick?.invoke()
+                        }
                     }
+                    floatingIconLongPressed = false
                     true
                 }
-                MotionEvent.ACTION_CANCEL -> true
+                MotionEvent.ACTION_CANCEL -> {
+                    cancelFloatingIconLongPress()
+                    floatingIconLongPressed = false
+                    true
+                }
                 else -> false
             }
         }
@@ -367,25 +409,34 @@ class AnnotationOverlayService : Service() {
         }
     }
 
-    private fun styleFloatingIcon(icon: ImageView, disabled: Boolean) {
-        if (!disabled) {
-            // The active global control must be the same transparent pencil
-            // asset used by Video Annotation and Always Show.
-            icon.setPadding(0, 0, 0, 0)
-            icon.background = null
-            icon.scaleType = ImageView.ScaleType.FIT_CENTER
-            return
-        }
-        val accent = Color.rgb(255, 177, 76)
-        icon.scaleType = ImageView.ScaleType.CENTER_INSIDE
-        icon.setPadding(dp(12f), dp(12f), dp(12f), dp(12f))
-        icon.background = GradientDrawable().apply {
-            shape = GradientDrawable.OVAL
-            setColor(Color.argb(242, 22, 26, 38))
-            setStroke(
-                dp(2f),
-                Color.argb(235, Color.red(accent), Color.green(accent), Color.blue(accent))
+    private fun styleFloatingIcon(icon: ImageView) {
+        // Both active pencil and disabled-eye controls are transparent image
+        // assets. Their small touch windows provide the interaction target;
+        // no visual boundary or background is added.
+        icon.setPadding(0, 0, 0, 0)
+        icon.background = null
+        icon.scaleType = ImageView.ScaleType.FIT_CENTER
+    }
+
+    private fun cancelFloatingIconLongPress() {
+        floatingIconLongPress?.let { mainHandler.removeCallbacks(it) }
+        floatingIconLongPress = null
+    }
+
+    private fun openMainActivityTools() {
+        try {
+            startActivity(
+                Intent(this, MainActivity::class.java).apply {
+                    action = MainActivity.ACTION_OPEN_FLOATING_TOOLS
+                    addFlags(
+                        Intent.FLAG_ACTIVITY_NEW_TASK or
+                            Intent.FLAG_ACTIVITY_SINGLE_TOP or
+                            Intent.FLAG_ACTIVITY_CLEAR_TOP
+                    )
+                }
             )
+        } catch (_: Exception) {
+            showToast("Could not open PW settings")
         }
     }
 

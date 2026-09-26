@@ -218,6 +218,7 @@ class MainActivity : AppCompatActivity() {
         private const val ACTION_PIP_TOGGLE = "com.pwlive.app.action.PIP_TOGGLE"
         private const val ACTION_PIP_SEEK_BACK = "com.pwlive.app.action.PIP_SEEK_BACK"
         private const val ACTION_PIP_SEEK_FORWARD = "com.pwlive.app.action.PIP_SEEK_FORWARD"
+        const val ACTION_OPEN_FLOATING_TOOLS = "com.pwlive.app.action.OPEN_FLOATING_TOOLS"
         @Volatile private var activePipActivity: WeakReference<MainActivity>? = null
 
         internal fun dispatchPipAction(action: String?) {
@@ -415,6 +416,23 @@ class MainActivity : AppCompatActivity() {
         } else {
             val defaultUrl = prefs.getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
             binding.webView.loadUrl(defaultUrl)
+        }
+        binding.root.post { handleFloatingToolsIntent(intent) }
+    }
+
+    override fun onNewIntent(intent: Intent) {
+        super.onNewIntent(intent)
+        setIntent(intent)
+        handleFloatingToolsIntent(intent)
+    }
+
+    private fun handleFloatingToolsIntent(intent: Intent?) {
+        if (intent?.action != ACTION_OPEN_FLOATING_TOOLS) return
+        activeFilterChip = "tools"
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putString(PREF_ACTIVE_CHIP, "tools").apply()
+        binding.root.post {
+            if (!isFinishing) openSettingsPanel("tools")
         }
     }
 
@@ -1834,7 +1852,13 @@ class MainActivity : AppCompatActivity() {
     // ── Floating Settings Panel ───────────────────────────────────────────────
 
     @SuppressLint("ClickableViewAccessibility")
-    private fun openSettingsPanel() {
+    private fun openSettingsPanel(preferredChip: String? = null) {
+        if (preferredChip != null) {
+            activeFilterChip = preferredChip
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit().putString(PREF_ACTIVE_CHIP, preferredChip).apply()
+            refreshChipStates?.invoke()
+        }
         // ── Auto-detect video without blocking panel creation ──────────────────
         // The native panel must open even if the WebView is busy or its
         // evaluateJavascript callback is delayed. The callback only updates the
@@ -1844,7 +1868,8 @@ class MainActivity : AppCompatActivity() {
             try {
                 binding.webView.evaluateJavascript("!!document.querySelector('video')") { res ->
                     runOnUiThread {
-                        if (res?.trim() == "true" &&
+                        if (preferredChip == null &&
+                            res?.trim() == "true" &&
                             activeFilterChip != "videoplayer" &&
                             activeFilterChip != "terminal") {
                             activeFilterChip = "videoplayer"
