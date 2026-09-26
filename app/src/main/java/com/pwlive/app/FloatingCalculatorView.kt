@@ -20,12 +20,9 @@ import android.os.Looper
 import android.text.InputType
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
-import android.view.ActionMode
 import android.view.Gravity
 import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
-import android.view.Menu
-import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -93,6 +90,7 @@ class FloatingCalculatorView(
     private var expressionDisplay: EditText? = null
     private var expressionScrollView: HorizontalScrollView? = null
     private var resultDisplay: TextView? = null
+    private var inputCopyButton: Button? = null
     private val dynamicKeys = mutableMapOf<String, Button>()
     private val expression = StringBuilder()
     private val engine = OpenCalcEngine()
@@ -101,7 +99,6 @@ class FloatingCalculatorView(
     private val backspaceRepeatHandler = Handler(Looper.getMainLooper())
     private var backspaceRepeatRunnable: Runnable? = null
     private var backspaceRepeatTriggered = false
-    private var inputSelectionActionMode: ActionMode? = null
 
     private data class CalculatorKey(
         val id: String,
@@ -231,6 +228,35 @@ class FloatingCalculatorView(
             setTextColor(textSecondary)
             layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
         }.also { modeIndicator = it })
+        displayTop.addView(Button(context).apply {
+            text = "Copy"
+            textSize = 12f
+            typeface = Typeface.DEFAULT_BOLD
+            isAllCaps = false
+            setTextColor(Color.WHITE)
+            background = gradientRounded(
+                intArrayOf(Color.parseColor("#4F8CFF"), Color.parseColor("#2546A8")),
+                Color.parseColor("#A8C9FF"),
+                10,
+                1
+            )
+            minWidth = 0
+            minHeight = 0
+            stateListAnimator = null
+            setPadding(dp(14), 0, dp(14), 0)
+            visibility = View.GONE
+            contentDescription = "Copy selected equation"
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT, dp(32)
+            ).apply {
+                leftMargin = dp(6)
+            }
+            addPressFeedback(this)
+            setOnClickListener {
+                copyText(expressionDisplay?.text?.toString().orEmpty())
+                visibility = View.GONE
+            }
+        }.also { inputCopyButton = it })
         display.addView(displayTop)
         val expressionScroll = HorizontalScrollView(context).apply {
             isHorizontalScrollBarEnabled = true
@@ -826,38 +852,7 @@ class FloatingCalculatorView(
 
         display.requestFocus()
         display.selectAll()
-        inputSelectionActionMode?.finish()
-        inputSelectionActionMode = if (android.os.Build.VERSION.SDK_INT >= 23) {
-            display.startActionMode(inputSelectionActionModeCallback, ActionMode.TYPE_FLOATING)
-        } else {
-            @Suppress("DEPRECATION")
-            display.startActionMode(inputSelectionActionModeCallback)
-        }
-    }
-
-    private val inputSelectionActionModeCallback = object : ActionMode.Callback {
-        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
-            menu.clear()
-            menu.add(Menu.NONE, android.R.id.copy, Menu.NONE, android.R.string.copy)
-                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
-            return true
-        }
-
-        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
-
-        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
-            if (item.itemId != android.R.id.copy) return false
-            val display = expressionDisplay ?: return false
-            val start = display.selectionStart.coerceAtLeast(0)
-            val end = display.selectionEnd.coerceAtLeast(start)
-            copyText(display.text.subSequence(start, end).toString())
-            mode.finish()
-            return true
-        }
-
-        override fun onDestroyActionMode(mode: ActionMode) {
-            if (inputSelectionActionMode === mode) inputSelectionActionMode = null
-        }
+        inputCopyButton?.visibility = View.VISIBLE
     }
 
     private fun copyText(value: String) {
@@ -908,6 +903,7 @@ class FloatingCalculatorView(
 
     private fun setExpressionDisplay(cursorPosition: Int? = null) {
         val display = expressionDisplay ?: return
+        inputCopyButton?.visibility = View.GONE
         val oldCursor = display.selectionStart
         val value = expression.toString()
         val styled = SpannableString(value)
