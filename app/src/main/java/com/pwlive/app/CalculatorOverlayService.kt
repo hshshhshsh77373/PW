@@ -252,12 +252,18 @@ class CalculatorOverlayService : Service() {
         }
         calculatorBaseWidth = view.width
         calculatorBaseHeight = view.height
+        val savedScale = loadCalculatorScale()
         view.layoutParams = FrameLayout.LayoutParams(
             calculatorBaseWidth,
             calculatorBaseHeight
         )
-        params.width = calculatorBaseWidth
-        params.height = calculatorBaseHeight
+        view.scaleX = savedScale
+        view.scaleY = savedScale
+        view.pivotX = 0f
+        view.pivotY = 0f
+        restoreScale = savedScale
+        params.width = (calculatorBaseWidth * savedScale).roundToInt().coerceAtLeast(1)
+        params.height = (calculatorBaseHeight * savedScale).roundToInt().coerceAtLeast(1)
         try {
             windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {
@@ -290,10 +296,24 @@ class CalculatorOverlayService : Service() {
         view.scaleY = scale
         params.width = (calculatorBaseWidth * scale).roundToInt().coerceAtLeast(1)
         params.height = (calculatorBaseHeight * scale).roundToInt().coerceAtLeast(1)
+        saveCalculatorScale(scale)
         try {
             windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {
         }
+    }
+
+    private fun loadCalculatorScale(): Float {
+        val saved = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+            .getFloat(MainActivity.PREF_FLOATING_CALCULATOR_SCALE, 1f)
+        return if (saved.isFinite() && saved > 0f) saved else 1f
+    }
+
+    private fun saveCalculatorScale(scale: Float) {
+        getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putFloat(MainActivity.PREF_FLOATING_CALCULATOR_SCALE, scale)
+            .apply()
     }
 
     private fun toggleCalculatorMaximize() {

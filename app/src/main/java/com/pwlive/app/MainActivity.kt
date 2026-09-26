@@ -264,6 +264,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_PIP_ENABLED             = "picture_in_picture_enabled"
         const val PREF_GLOBAL_ANNOTATION       = "global_annotation_enabled"
         const val PREF_FLOATING_CALCULATOR     = "floating_calculator_enabled"
+        const val PREF_FLOATING_CALCULATOR_SCALE = "floating_calculator_scale"
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array

@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "PW corrected calculator overlay APK"
-description = "Signed release APK with resize-aware calculator touch bounds and a dedicated vector calculator icon for Quick Settings only. The on-screen launcher asset remains unchanged."
+title = "PW persistent calculator size APK"
+description = "Signed release APK that remembers the global calculator panel resize scale across closing, restarting, and reopening the app."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:51ab8c474573db9ae74d971bca31ac08215f804a6231e9ce40af47aa7d5e2e2e"
-size = 10669771
-mtime_ms = 1790419901302
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:3440ea05-8961-420c-b4f1-430e23295f46/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/812a930d-47a2-4063-8223-99f0c210d460"
-storage_version_token = "1790419958630415"
+content_hash = "sha256:b3418d42b2321a557b03e2b5ebfaee65590c756210194ec9d35716fa0714a1c5"
+size = 10669875
+mtime_ms = 1790420187485
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:3440ea05-8961-420c-b4f1-430e23295f46/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/bb700d7c-fa2f-4c64-8c76-8620f75e0cef"
+storage_version_token = "1790420244920147"
 content_type = "application/octet-stream"
 
 [[outputs]]
