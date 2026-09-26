@@ -452,7 +452,7 @@ internal class AnnotationOverlayController(
             stylusView.clearAnnotations()
         })
         val calculator = toolButton(
-            R.drawable.calculator_launcher,
+            R.drawable.ic_quick_calculator,
             "Calculator"
         ) {
             toggleCalculatorPanel()
@@ -793,7 +793,7 @@ internal class AnnotationOverlayController(
     private fun updateCalculatorButtonState() {
         calculatorButton?.let { button ->
             val visible = calculatorPanel != null
-            button.setImageResource(R.drawable.calculator_launcher)
+            button.setImageResource(R.drawable.ic_quick_calculator)
             button.contentDescription = if (visible) {
                 "Hide calculator"
             } else {
