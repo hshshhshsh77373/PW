@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "PW Live release APK"
-description = "Signed main PW Live Android release APK built with ./PWLiveBuild.sh."
+title = "PW release APK"
+description = "Signed release APK built successfully with PWLiveBuild.sh."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:e20e01c71080c2bc133538208c01b9682f9bf43000c18af71f1fc1445e7c12cd"
-size = 7829152
-mtime_ms = 1790364728931
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:d3bf6a9b-40ae-47f0-bb4d-d6d96e24dd54/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/80c8428d-c5e3-4cee-b06e-96fc8d9f6552"
-storage_version_token = "1790365281459206"
+content_hash = "sha256:b3e67f87dc9246d54a59daf2e1a57b7b99394f02d6d1943badcdd617b8058082"
+size = 10664958
+mtime_ms = 1790396030392
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:3440ea05-8961-420c-b4f1-430e23295f46/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/6920cbec-ebc8-49d6-8a57-84bc283a9792"
+storage_version_token = "1790396071868644"
 content_type = "application/octet-stream"
 
 [[outputs]]
