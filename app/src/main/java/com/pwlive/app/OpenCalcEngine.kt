@@ -12,6 +12,7 @@ import com.darkempire78.opencalculator.calculator.syntax_error
 import java.math.BigDecimal
 import java.math.RoundingMode
 import java.text.DecimalFormatSymbols
+import java.util.Locale
 
 /**
  * PW-facing adapter around the original OpenCalc evaluator.
@@ -23,7 +24,8 @@ import java.text.DecimalFormatSymbols
  */
 class OpenCalcEngine(
     private val numberPrecision: Int = 10,
-    private val numberingSystem: NumberingSystem = NumberingSystem.INTERNATIONAL
+    private val numberingSystem: NumberingSystem = NumberingSystem.INTERNATIONAL,
+    private val numberIntoScientificNotation: Boolean = false
 ) {
     private val decimalSymbols = DecimalFormatSymbols.getInstance()
     private val decimalSeparator = decimalSymbols.decimalSeparator.toString()
@@ -33,7 +35,8 @@ class OpenCalcEngine(
     data class Evaluation(
         val value: BigDecimal = BigDecimal.ZERO,
         val formattedValue: String = "",
-        val errorMessage: String? = null
+        val errorMessage: String? = null,
+        val isInfinity: Boolean = false
     ) {
         val isSuccess: Boolean
             get() = errorMessage == null
@@ -62,7 +65,11 @@ class OpenCalcEngine(
         }
 
         if (error != null) {
-            return Evaluation(value = value, errorMessage = error)
+            return Evaluation(
+                value = value,
+                errorMessage = error,
+                isInfinity = is_infinity
+            )
         }
 
         val rounded = roundResult(value)
@@ -87,8 +94,14 @@ class OpenCalcEngine(
 
     private fun roundResult(result: BigDecimal): BigDecimal {
         var rounded = result.setScale(numberPrecision, RoundingMode.HALF_EVEN)
+        if (numberIntoScientificNotation &&
+            (rounded >= BigDecimal(9999) || rounded <= BigDecimal("0.1"))
+        ) {
+            // This is the same rounding path used by OpenCalc's MainActivity.
+            rounded = BigDecimal(String.format(Locale.US, "%.4g", result))
+        }
 
-        // OpenCalc's default scientific-notation preference is disabled.
+        // Match OpenCalc's zero normalization after rounding.
         val tempResult = rounded.toString().replace("E-", "").replace("E", "")
         if (tempResult.all { it == '0' } || rounded.toString().startsWith("0E")) {
             rounded = BigDecimal.ZERO
@@ -104,20 +117,24 @@ class OpenCalcEngine(
             numberingSystem
         )
 
-        val resultParts = result.toString().split('.')
-        if (resultParts.size > 1) {
-            val fraction = resultParts[1].trimEnd('0')
-            val withoutZeros = if (fraction.isEmpty()) {
-                resultParts[0]
-            } else {
-                "${resultParts[0]}.$fraction"
+        if (!numberIntoScientificNotation ||
+            !(result >= BigDecimal(9999) || result <= BigDecimal("0.1"))
+        ) {
+            val resultParts = result.toString().split('.')
+            if (resultParts.size > 1) {
+                val fraction = resultParts[1].trimEnd('0')
+                val withoutZeros = if (fraction.isEmpty()) {
+                    resultParts[0]
+                } else {
+                    "${resultParts[0]}.$fraction"
+                }
+                formatted = NumberFormatter.format(
+                    withoutZeros.replace(".", decimalSeparator),
+                    decimalSeparator,
+                    groupingSeparator,
+                    numberingSystem
+                )
             }
-            formatted = NumberFormatter.format(
-                withoutZeros.replace(".", decimalSeparator),
-                decimalSeparator,
-                groupingSeparator,
-                numberingSystem
-            )
         }
         return formatted
     }

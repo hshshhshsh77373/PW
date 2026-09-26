@@ -45,4 +45,36 @@ class OpenCalcEngineTest {
         assertEquals("Domain error", engine.evaluate("ln(0)", false).errorMessage)
         assertTrue(engine.evaluate("√-1", false).errorMessage != null)
     }
+
+    @Test
+    fun allOpenCalcFunctionAliasesRemainAvailable() {
+        assertEquals("1", engine.evaluate("exp(0)", false).formattedValue)
+        assertEquals("2", engine.evaluate("logtwo(4)", false).formattedValue)
+        assertEquals("2", engine.evaluate("logten(100)", false).formattedValue)
+        assertEquals("90", engine.evaluate("arcsi(1)", true).formattedValue)
+        assertEquals("0", engine.evaluate("arcta(0)", true).formattedValue)
+    }
+
+    @Test
+    fun scientificNotationAndNumberingOptionsMatchOpenCalc() {
+        val scientific = OpenCalcEngine(
+            numberPrecision = 10,
+            numberingSystem = com.darkempire78.opencalculator.calculator.parser.NumberingSystem.INTERNATIONAL,
+            numberIntoScientificNotation = true
+        )
+        assertEquals("1.000E+4", scientific.evaluate("10000", false).formattedValue)
+        assertEquals("0.1000", scientific.evaluate("0.1", false).formattedValue)
+
+        val indian = OpenCalcEngine(
+            numberingSystem = com.darkempire78.opencalculator.calculator.parser.NumberingSystem.INDIAN
+        )
+        assertEquals("1,23,456", indian.evaluate("123456", false).formattedValue)
+    }
+
+    @Test
+    fun infinityErrorsAreDistinguishedFromOtherOpenCalcErrors() {
+        val evaluation = engine.evaluate("10^10001", false)
+        assertTrue(evaluation.isInfinity)
+        assertEquals("Value too large", evaluation.errorMessage)
+    }
 }

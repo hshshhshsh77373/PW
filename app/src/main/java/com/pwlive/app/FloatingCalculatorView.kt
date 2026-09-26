@@ -510,7 +510,7 @@ class FloatingCalculatorView(
 
     private fun appendDecimal() {
         val current = expression.toString()
-        val start = current.indexOfLast { it in "+−×÷^()" } + 1
+        val start = current.indexOfLast { it in "+−×÷^#()" } + 1
         if (current.substring(start).contains(decimalSeparator)) return
         appendInput(decimalSeparator)
     }
@@ -544,7 +544,7 @@ class FloatingCalculatorView(
     }
 
     private fun appendSymbol(symbol: String) {
-        if (equalLastAction) equalLastAction = false
+        equalLastAction = false
         val current = expression.toString()
         if (current.isEmpty()) {
             if (symbol == "−") expression.append(symbol)
@@ -553,17 +553,28 @@ class FloatingCalculatorView(
         }
 
         val previous = current.last().toString()
-        if (previous == "√" || previous == decimalSeparator || previous == "(") {
-            if (symbol != "−") return
+        val previousBeforeSymbol = current.getOrNull(current.lastIndex - 1)?.toString()
+
+        // OpenCalc ignores a repeated symbol and does not allow two binary
+        // symbols in a row, except for a unary minus after ×, ÷, ^, or #.
+        if (symbol == previous ||
+            previous == "√" ||
+            previous == decimalSeparator ||
+            (previous == "(" && symbol != "−") ||
+            (previousBeforeSymbol in setOf("+", "−", "×", "÷") &&
+                previous in setOf("+", "−", "×", "÷"))
+        ) {
+            updateDisplay(showError = false)
+            return
         }
 
-        val operators = setOf("+", "−", "×", "÷", "^", "#")
-        if (previous in operators && symbol != "!") {
+        val replaceableOperators = setOf("+", "−", "×", "÷", "^", "#")
+        if (previous in replaceableOperators) {
             if (symbol == "−" && previous !in setOf("+", "−")) {
                 expression.append(symbol)
             } else {
                 expression.setLength(expression.length - 1)
-                if (!(symbol == "+" && previous == "(")) expression.append(symbol)
+                expression.append(symbol)
             }
         } else {
             expression.append(symbol)
@@ -573,7 +584,6 @@ class FloatingCalculatorView(
 
     private fun deleteLastInput() {
         if (expression.isEmpty()) return
-        if (equalLastAction) equalLastAction = false
 
         val functions = listOf(
             "cos⁻¹(", "sin⁻¹(", "tan⁻¹(", "cos(", "sin(", "tan(",
@@ -626,12 +636,11 @@ class FloatingCalculatorView(
             return
         }
         val evaluation = engine.evaluate(current, degreeModeEnabled)
-        resultDisplay?.text = if (evaluation.isSuccess &&
-            evaluation.formattedValue != current
-        ) {
-            evaluation.formattedValue
-        } else {
-            ""
+        resultDisplay?.text = when {
+            evaluation.isSuccess && evaluation.formattedValue != current ->
+                evaluation.formattedValue
+            evaluation.isInfinity -> evaluation.errorMessage.orEmpty()
+            else -> ""
         }
     }
 
