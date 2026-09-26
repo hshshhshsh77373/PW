@@ -5,3 +5,4 @@
 - [Android overlay touch regions](android-overlay-touch-regions.md) — Public SDK does not expose arbitrary system-overlay touch regions; split windows when partial click-through is required.
 - [YouTube WebView ad filtering](youtube-webview-ad-blocking.md) — YouTube shares video delivery with ad playback; never block googlevideo.com wholesale.
 - [Nested web builder dependencies](nested-web-builder-dependencies.md) — When installing for `/web`, match its declared Express 4 version; Express 5 breaks the existing wildcard route.
+- [Floating calculator interactions](floating-calculator-interactions.md) — Match the working annotation drag model for launcher/panel movement and keep display-state UI separate from the later OpenCalc engine pass.

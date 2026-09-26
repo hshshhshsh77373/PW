@@ -30,7 +30,10 @@ import android.widget.TextView
 class FloatingCalculatorView(
     context: Context,
     private val onClose: () -> Unit,
-    private val onMinimize: () -> Unit
+    private val onMinimize: () -> Unit,
+    private val onMaximize: () -> Unit,
+    private val onDrag: (Float, Float) -> Unit,
+    private val onResize: (Float, Float) -> Unit
 ) : FrameLayout(context) {
 
     private val density = resources.displayMetrics.density
@@ -46,6 +49,15 @@ class FloatingCalculatorView(
     private val greenFill = Color.parseColor("#22D889")
     private val pinkFill = Color.parseColor("#DB29F4")
     private val pressRipple = Color.parseColor("#80FFFFFF")
+
+    private var inverseEnabled = false
+    private var degreeModeEnabled = true
+    private var degreeButton: Button? = null
+    private var modeIndicator: TextView? = null
+    private var expressionDisplay: TextView? = null
+    private var resultDisplay: TextView? = null
+    private val dynamicKeys = mutableMapOf<String, Button>()
+    private val expression = StringBuilder()
 
     private data class CalculatorKey(
         val id: String,
@@ -121,18 +133,20 @@ class FloatingCalculatorView(
         header.addView(headerIcon, LinearLayout.LayoutParams(dp(38), dp(38)).apply {
             rightMargin = dp(10)
         })
-        header.addView(TextView(context).apply {
+        val title = TextView(context).apply {
             text = "Calculator"
             textSize = 16f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(textPrimary)
             layoutParams = LinearLayout.LayoutParams(0, dp(38), 1f)
             gravity = Gravity.CENTER_VERTICAL
-        })
+        }
+        header.addView(title)
+        installDragTouch(title)
         header.addView(headerButton("−", Color.parseColor("#9BB5E8")) { onMinimize() })
-        header.addView(headerButton("□", Color.parseColor("#C8DDFF")) { })
+        header.addView(headerButton("□", Color.parseColor("#C8DDFF")) { onMaximize() })
         header.addView(headerButton("×", Color.parseColor("#FF9CAF"), true) { onClose() })
-        header.addView(TextView(context).apply {
+        val headerGrip = TextView(context).apply {
             text = "⠿"
             textSize = 24f
             gravity = Gravity.CENTER
@@ -140,7 +154,9 @@ class FloatingCalculatorView(
             layoutParams = LinearLayout.LayoutParams(dp(26), dp(40)).apply {
                 leftMargin = dp(3)
             }
-        })
+        }
+        header.addView(headerGrip)
+        installDragTouch(headerGrip)
         content.addView(header, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(48)
         ))
@@ -170,19 +186,10 @@ class FloatingCalculatorView(
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(textSecondary)
             layoutParams = LinearLayout.LayoutParams(0, dp(24), 1f)
-        })
-        displayTop.addView(TextView(context).apply {
-            text = "⋮"
-            textSize = 26f
-            setTextColor(textPrimary)
-            gravity = Gravity.CENTER
-            layoutParams = LinearLayout.LayoutParams(dp(24), dp(28))
-            addPressFeedback(this)
-            setOnClickListener { /* overflow UI is reserved for the logic pass */ }
-        })
+        }.also { modeIndicator = it })
         display.addView(displayTop)
         display.addView(TextView(context).apply {
-            text = "sin(π)×6"
+            text = ""
             textSize = 34f
             typeface = Typeface.create(Typeface.DEFAULT, Typeface.BOLD)
             setTextColor(textPrimary)
@@ -191,9 +198,12 @@ class FloatingCalculatorView(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(58)
             )
+        }.also {
+            expressionDisplay = it
+            it.text = ""
         })
         display.addView(TextView(context).apply {
-            text = "0.328821990892737"
+            text = ""
             textSize = 20f
             typeface = Typeface.DEFAULT_BOLD
             setTextColor(textPrimary)
@@ -202,7 +212,7 @@ class FloatingCalculatorView(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38)
             )
-        })
+        }.also { resultDisplay = it })
         content.addView(display, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(178)
         ).apply {
@@ -252,11 +262,20 @@ class FloatingCalculatorView(
         }
 
         val resizeHandle = ResizeHandleView(context).apply {
+            var lastRawX = 0f
+            var lastRawY = 0f
             setOnTouchListener { _, event ->
                 when (event.actionMasked) {
                     MotionEvent.ACTION_DOWN -> {
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
                         animate().scaleX(0.9f).scaleY(0.9f).setDuration(55).start()
                         performHapticFeedback(HapticFeedbackConstants.VIRTUAL_KEY)
+                    }
+                    MotionEvent.ACTION_MOVE -> {
+                        onResize(event.rawX - lastRawX, event.rawY - lastRawY)
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
                     }
                     MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
                         animate().scaleX(1f).scaleY(1f).setDuration(100).start()
@@ -351,9 +370,9 @@ class FloatingCalculatorView(
             compoundDrawablePadding = 0
         }
         addPressFeedback(this)
-        // The OpenCalc input/evaluation engine is intentionally not connected
-        // in this UI pass. The keys remain real views so the later logic pass
-        // can attach behavior without changing the visual layout.
+        dynamicKeys[key.id] = this
+        if (key.id == "degree") degreeButton = this
+        setOnClickListener { handleKeyPress(key) }
     }
 
     /**
@@ -388,6 +407,94 @@ class FloatingCalculatorView(
         }
     }
 
+    /**
+     * Matches the VideoAnnotation drag gesture: a short tap does nothing here,
+     * while a movement past the threshold moves the complete floating panel.
+     */
+    private fun installDragTouch(view: View) {
+        var downRawX = 0f
+        var downRawY = 0f
+        var lastRawX = 0f
+        var lastRawY = 0f
+        var moved = false
+        view.setOnTouchListener { _, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    lastRawX = event.rawX
+                    lastRawY = event.rawY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val totalDx = event.rawX - downRawX
+                    val totalDy = event.rawY - downRawY
+                    if (!moved && totalDx * totalDx + totalDy * totalDy > dp(6) * dp(6)) {
+                        moved = true
+                    }
+                    if (moved) {
+                        onDrag(event.rawX - lastRawX, event.rawY - lastRawY)
+                        lastRawX = event.rawX
+                        lastRawY = event.rawY
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> {
+                    moved = false
+                    true
+                }
+                else -> false
+            }
+        }
+    }
+
+    private fun handleKeyPress(key: CalculatorKey) {
+        when (key.id) {
+            "inverse" -> toggleInverseLabels()
+            "degree" -> toggleDegreeMode()
+            "clear" -> {
+                expression.setLength(0)
+                updateDisplay()
+            }
+            "backspace" -> {
+                if (expression.isNotEmpty()) expression.deleteCharAt(expression.lastIndex)
+                updateDisplay()
+            }
+            "equals" -> {
+                // Evaluation is deliberately deferred to the OpenCalc pass.
+                resultDisplay?.text = ""
+            }
+            "sqrt" -> appendInput(if (inverseEnabled) "^2" else "√")
+            "sin" -> appendInput(if (inverseEnabled) "sin⁻¹(" else "sin(")
+            "cos" -> appendInput(if (inverseEnabled) "cos⁻¹(" else "cos(")
+            "tan" -> appendInput(if (inverseEnabled) "tan⁻¹(" else "tan(")
+            "ln" -> appendInput(if (inverseEnabled) "exp(" else "ln(")
+            "log" -> appendInput(if (inverseEnabled) "10^" else "log(")
+            "parentheses" -> appendInput("()")
+            "e" -> appendInput("e")
+            "pi" -> appendInput("π")
+            "factorial" -> appendInput("!")
+            "power" -> appendInput("^")
+            "percent" -> appendInput("%")
+            "divide" -> appendInput("÷")
+            "multiply" -> appendInput("×")
+            "subtract" -> appendInput("−")
+            "add" -> appendInput("+")
+            "decimal" -> appendInput(".")
+            else -> appendInput(key.label)
+        }
+    }
+
+    private fun appendInput(value: String) {
+        expression.append(value)
+        updateDisplay()
+    }
+
+    private fun updateDisplay() {
+        expressionDisplay?.text = expression.toString()
+    }
+
     private fun gradientRounded(
         colors: IntArray,
         stroke: Int,
@@ -399,6 +506,35 @@ class FloatingCalculatorView(
     ).apply {
         cornerRadius = dp(radius).toFloat()
         if (stroke != Color.TRANSPARENT) setStroke(dp(strokeWidth), stroke)
+    }
+
+    private fun toggleInverseLabels() {
+        inverseEnabled = !inverseEnabled
+        setDynamicLabel("sqrt", if (inverseEnabled) "x²" else "√")
+        setDynamicLabel("sin", if (inverseEnabled) "sin⁻¹" else "sin")
+        setDynamicLabel("cos", if (inverseEnabled) "cos⁻¹" else "cos")
+        setDynamicLabel("tan", if (inverseEnabled) "tan⁻¹" else "tan")
+        setDynamicLabel("ln", if (inverseEnabled) "exp" else "ln")
+        setDynamicLabel("log", if (inverseEnabled) "10^" else "log")
+    }
+
+    private fun setDynamicLabel(id: String, label: String) {
+        dynamicKeys[id]?.apply {
+            text = label
+            textSize = when {
+                label.length >= 5 -> 14f
+                label.length >= 3 -> 16f
+                label == "√" || label == "π" -> 22f
+                else -> 20f
+            }
+        }
+    }
+
+    private fun toggleDegreeMode() {
+        degreeModeEnabled = !degreeModeEnabled
+        val mode = if (degreeModeEnabled) "DEG" else "RAD"
+        degreeButton?.text = mode
+        modeIndicator?.text = mode
     }
 
     private class NeonRoundedDrawable(

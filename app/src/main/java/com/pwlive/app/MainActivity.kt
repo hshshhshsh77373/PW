@@ -97,6 +97,11 @@ class MainActivity : AppCompatActivity() {
     private var floatingCalculatorEnabled = false
     private var calculatorLauncher: ImageView? = null
     private var calculatorWindow: FloatingCalculatorView? = null
+    private var calculatorMaximized = false
+    private var calculatorRestoreWidth = 0
+    private var calculatorRestoreX = 0f
+    private var calculatorRestoreY = 0f
+    private var calculatorRestoreScale = 1f
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
@@ -473,14 +478,54 @@ class MainActivity : AppCompatActivity() {
             contentDescription = "Open floating calculator"
             setPadding(0, 0, 0, 0)
             clipToOutline = false
-            setOnClickListener { openFloatingCalculator() }
+            elevation = px(8).toFloat()
         }
-        val params = FrameLayout.LayoutParams(px(88), px(88)).apply {
+        val params = FrameLayout.LayoutParams(px(82), px(82)).apply {
             gravity = Gravity.TOP or Gravity.START
-            leftMargin = px(14)
-            topMargin = px(210)
+            leftMargin = px(26)
+            topMargin = px(180)
         }
         root.addView(launcher, params)
+        var downRawX = 0f
+        var downRawY = 0f
+        var startX = 0f
+        var startY = 0f
+        var moved = false
+        launcher.setOnTouchListener { view, event ->
+            when (event.actionMasked) {
+                MotionEvent.ACTION_DOWN -> {
+                    downRawX = event.rawX
+                    downRawY = event.rawY
+                    startX = view.translationX
+                    startY = view.translationY
+                    moved = false
+                    true
+                }
+                MotionEvent.ACTION_MOVE -> {
+                    val dx = event.rawX - downRawX
+                    val dy = event.rawY - downRawY
+                    if (!moved && dx * dx + dy * dy > px(6) * px(6)) moved = true
+                    if (moved) {
+                        val minX = -view.left.toFloat()
+                        val maxX = (root.width - view.right).toFloat().coerceAtLeast(minX)
+                        val minY = -view.top.toFloat()
+                        val maxY = (root.height - view.bottom).toFloat().coerceAtLeast(minY)
+                        view.translationX = (startX + dx).coerceIn(minX, maxX)
+                        view.translationY = (startY + dy).coerceIn(minY, maxY)
+                    }
+                    true
+                }
+                MotionEvent.ACTION_UP -> {
+                    if (!moved) {
+                        view.performClick()
+                        openFloatingCalculator()
+                    }
+                    true
+                }
+                MotionEvent.ACTION_CANCEL -> true
+                else -> false
+            }
+        }
         launcher.bringToFront()
         calculatorLauncher = launcher
     }
@@ -495,7 +540,10 @@ class MainActivity : AppCompatActivity() {
         val calculator = FloatingCalculatorView(
             context = this,
             onClose = { closeFloatingCalculator() },
-            onMinimize = { closeFloatingCalculator() }
+            onMinimize = { closeFloatingCalculator() },
+            onMaximize = { toggleCalculatorMaximize() },
+            onDrag = { dx, dy -> moveFloatingCalculator(dx, dy) },
+            onResize = { dx, dy -> resizeFloatingCalculator(dx, dy) }
         )
         val params = FrameLayout.LayoutParams(width, FrameLayout.LayoutParams.WRAP_CONTENT).apply {
             gravity = Gravity.TOP or Gravity.CENTER_HORIZONTAL
@@ -503,12 +551,74 @@ class MainActivity : AppCompatActivity() {
         }
         root.addView(calculator, params)
         calculator.bringToFront()
+        calculator.pivotX = 0f
+        calculator.pivotY = 0f
+        calculatorMaximized = false
         calculatorWindow = calculator
+    }
+
+    private fun moveFloatingCalculator(dx: Float, dy: Float) {
+        val calculator = calculatorWindow ?: return
+        val root = binding.root as? FrameLayout ?: return
+        val minX = -calculator.left.toFloat()
+        val maxX = (root.width - calculator.right).toFloat().coerceAtLeast(minX)
+        val minY = -calculator.top.toFloat()
+        val maxY = (root.height - calculator.bottom).toFloat().coerceAtLeast(minY)
+        calculator.translationX =
+            (calculator.translationX + dx).coerceIn(minX, maxX)
+        calculator.translationY =
+            (calculator.translationY + dy).coerceIn(minY, maxY)
+    }
+
+    private fun resizeFloatingCalculator(dx: Float, dy: Float) {
+        val calculator = calculatorWindow ?: return
+        val root = binding.root as? FrameLayout ?: return
+        if (calculator.width <= 0 || root.width <= 0) return
+        calculator.pivotX = 0f
+        calculator.pivotY = 0f
+        val delta = ((dx + dy) / 2f) / calculator.width.toFloat()
+        calculator.scaleX = (calculator.scaleX + delta).coerceIn(0.72f, 1.4f)
+        calculator.scaleY = calculator.scaleX
+        moveFloatingCalculator(0f, 0f)
+    }
+
+    private fun toggleCalculatorMaximize() {
+        val calculator = calculatorWindow ?: return
+        val root = binding.root as? FrameLayout ?: return
+        val dp = resources.displayMetrics.density
+        fun px(value: Int) = (value * dp + 0.5f).toInt()
+
+        if (!calculatorMaximized) {
+            calculatorRestoreWidth = calculator.layoutParams.width
+            calculatorRestoreX = calculator.translationX
+            calculatorRestoreY = calculator.translationY
+            calculatorRestoreScale = calculator.scaleX
+            calculator.layoutParams = calculator.layoutParams.apply {
+                width = (root.width - px(16)).coerceAtLeast(px(320))
+            }
+            calculator.translationX = 0f
+            calculator.translationY = 0f
+            calculator.scaleX = 1f
+            calculator.scaleY = 1f
+            calculator.requestLayout()
+            calculatorMaximized = true
+        } else {
+            calculator.layoutParams = calculator.layoutParams.apply {
+                width = calculatorRestoreWidth
+            }
+            calculator.translationX = calculatorRestoreX
+            calculator.translationY = calculatorRestoreY
+            calculator.scaleX = calculatorRestoreScale
+            calculator.scaleY = calculatorRestoreScale
+            calculator.requestLayout()
+            calculatorMaximized = false
+        }
     }
 
     private fun closeFloatingCalculator() {
         calculatorWindow?.let { (binding.root as FrameLayout).removeView(it) }
         calculatorWindow = null
+        calculatorMaximized = false
         calculatorLauncher?.bringToFront()
     }
 
