@@ -53,6 +53,7 @@ class AnnotationOverlayService : Service() {
     private lateinit var windowManager: WindowManager
     private lateinit var overlayRoot: FrameLayout
     private lateinit var windowParams: WindowManager.LayoutParams
+    private var overlayAttached = false
     private var floatingIconRoot: FrameLayout? = null
     private var floatingIconView: ImageView? = null
     private var floatingIconParams: WindowManager.LayoutParams? = null
@@ -162,9 +163,12 @@ class AnnotationOverlayService : Service() {
         controller = null
         removeFloatingIconWindow()
         overlayRootOrNull()?.let { root ->
-            try {
-                windowManager.removeView(root)
-            } catch (_: Exception) {
+            if (overlayAttached) {
+                try {
+                    windowManager.removeView(root)
+                } catch (_: Exception) {
+                }
+                overlayAttached = false
             }
         }
         imageReader?.close()
@@ -214,6 +218,7 @@ class AnnotationOverlayService : Service() {
             y = 0
         }
         windowManager.addView(overlayRoot, windowParams)
+        overlayAttached = true
         controller = AnnotationOverlayController(
             this,
             overlayRoot,
@@ -230,17 +235,36 @@ class AnnotationOverlayService : Service() {
 
     private fun setOverlayInputMode(interactive: Boolean) {
         if (!::overlayRoot.isInitialized || !::windowParams.isInitialized) return
-        // The full-screen canvas is touchable only while the toolbar is open.
-        // The collapsed pencil/eye control lives in its own small window, so
-        // every other touch goes directly to the app below.
-        windowParams.flags = if (interactive) {
-            windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
-        } else {
-            windowParams.flags or WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+        if (!interactive) {
+            // Remove the full-screen system window while annotation is off.
+            // Some Android apps, especially file managers and their dialogs,
+            // can still lose touch delivery when an attached window merely
+            // carries FLAG_NOT_TOUCHABLE.
+            if (overlayAttached) {
+                try {
+                    windowManager.removeView(overlayRoot)
+                } catch (_: Exception) {
+                }
+                overlayAttached = false
+            }
+            windowParams.flags = windowParams.flags or
+                WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE
+            return
         }
-        try {
-            windowManager.updateViewLayout(overlayRoot, windowParams)
-        } catch (_: Exception) {
+
+        windowParams.flags =
+            windowParams.flags and WindowManager.LayoutParams.FLAG_NOT_TOUCHABLE.inv()
+        if (!overlayAttached) {
+            try {
+                windowManager.addView(overlayRoot, windowParams)
+                overlayAttached = true
+            } catch (_: Exception) {
+            }
+        } else {
+            try {
+                windowManager.updateViewLayout(overlayRoot, windowParams)
+            } catch (_: Exception) {
+            }
         }
     }
 
