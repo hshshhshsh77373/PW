@@ -5,14 +5,14 @@ generated = []
 id = "ZZKeSChmYvyrQimQWWCop"
 uri = "file://app/build/outputs/apk/release/app-release.apk"
 type = "unspecified"
-title = "Signed PW Live release APK"
-description = "Release APK built after calculator evaluator hardening and regression tests."
+title = "Updated calculator keypad APK"
+description = "Release APK with separate ( and ) pill buttons in the original bracket key area."
 logical_id = "3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84"
-content_hash = "sha256:37108cd9360e411d8da6d4f0e3d2e8ab46c6aad9dd2312adabd5bcad15f3b1d3"
-size = 10684074
-mtime_ms = 1790435767210
-storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:0801c03c-caa5-4694-b6e2-9f476b99d8c1/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/3967aa67-5f39-4eb8-ae3d-b24bfbf7e3cf"
-storage_version_token = "1790435877933040"
+content_hash = "sha256:2aa92bc9f39cfc688125d40ab8ca02af4f67e1e58433abacbd10cd8551fe2c81"
+size = 10684916
+mtime_ms = 1790436426627
+storage_uri = "gcs://replit-rams-assets-pike/rams/assets/repl:0801c03c-caa5-4694-b6e2-9f476b99d8c1/3a4b58f8-ffd5-4c8d-a05e-dd9dae091a84/75a2391a-c490-4e5a-b799-80fb5496ea4f"
+storage_version_token = "1790436466645645"
 content_type = "application/octet-stream"
 
 [[outputs]]

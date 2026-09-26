@@ -354,7 +354,11 @@ class FloatingCalculatorView(
                 gravity = Gravity.CENTER
             }
             labels.forEach { key ->
-                val button = calculatorButton(key, rowIndex)
+                val button: View = if (key.id == "parentheses") {
+                    bracketButtonGroup()
+                } else {
+                    calculatorButton(key, rowIndex)
+                }
                 row.addView(button, LinearLayout.LayoutParams(0, dp(54), 1f).apply {
                     leftMargin = dp(4)
                     rightMargin = dp(4)
@@ -397,6 +401,29 @@ class FloatingCalculatorView(
 
         // The full OpenCalc evaluator is connected below the reference panel.
         isClickable = true
+    }
+
+    private fun bracketButtonGroup(): View = LinearLayout(context).apply {
+        orientation = LinearLayout.HORIZONTAL
+        gravity = Gravity.CENTER
+        clipChildren = false
+        clipToPadding = false
+        addView(
+            calculatorButton(CalculatorKey("openParenthesis", "("), 0).apply {
+                contentDescription = "Open parenthesis"
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                rightMargin = dp(2)
+            }
+        )
+        addView(
+            calculatorButton(CalculatorKey("closeParenthesis", ")"), 0).apply {
+                contentDescription = "Close parenthesis"
+            },
+            LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.MATCH_PARENT, 1f).apply {
+                leftMargin = dp(2)
+            }
+        )
     }
 
     private fun headerButton(
@@ -483,7 +510,7 @@ class FloatingCalculatorView(
         key.id == "decimal" -> decimalText
         key.id == "equals" -> equalsText
         key.id == "clear" || key.id == "backspace" -> dangerText
-        key.id == "parentheses" || key.id == "percent" -> bracketText
+        key.id in setOf("parentheses", "openParenthesis", "closeParenthesis", "percent") -> bracketText
         key.id in setOf("divide", "multiply", "subtract", "add", "modulo") -> operatorText
         key.id in setOf(
             "sqrt", "pi", "power", "factorial", "degree", "sin", "cos", "tan",
@@ -508,7 +535,7 @@ class FloatingCalculatorView(
             dangerFill,
             Color.parseColor("#B91C1C")
         )
-        key.id == "parentheses" || key.id == "percent" -> intArrayOf(
+        key.id in setOf("parentheses", "openParenthesis", "closeParenthesis", "percent") -> intArrayOf(
             Color.parseColor("#FDBA74"),
             bracketFill,
             Color.parseColor("#C2410C")
@@ -538,7 +565,7 @@ class FloatingCalculatorView(
         key.id == "equals" -> intArrayOf(Color.WHITE, Color.parseColor("#F5D0FE"))
         key.id == "clear" || key.id == "backspace" ->
             intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#FCA5A5"))
-        key.id == "parentheses" || key.id == "percent" ->
+        key.id in setOf("parentheses", "openParenthesis", "closeParenthesis", "percent") ->
             intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#FED7AA"))
         key.id in setOf("divide", "multiply", "subtract", "add", "modulo") ->
             intArrayOf(Color.parseColor("#FFFFFF"), Color.parseColor("#A5F3FC"))
@@ -553,7 +580,8 @@ class FloatingCalculatorView(
         key.id == "decimal" -> Color.parseColor("#FACC15")
         key.id == "equals" -> Color.parseColor("#D946EF")
         key.id == "clear" || key.id == "backspace" -> Color.parseColor("#EF4444")
-        key.id == "parentheses" || key.id == "percent" -> Color.parseColor("#F97316")
+        key.id in setOf("parentheses", "openParenthesis", "closeParenthesis", "percent") ->
+            Color.parseColor("#F97316")
         key.id in setOf("divide", "multiply", "subtract", "add", "modulo") ->
             Color.parseColor("#22D3EE")
         key.id in setOf(
@@ -689,6 +717,8 @@ class FloatingCalculatorView(
             "log" -> appendInput(if (inverseEnabled) "10^" else "log(")
             "log2" -> appendInput(if (inverseEnabled) "2^" else "log₂(")
             "parentheses" -> appendParenthesis()
+            "openParenthesis" -> appendOpenParenthesis()
+            "closeParenthesis" -> appendCloseParenthesis()
             "e" -> appendInput("e")
             "pi" -> appendInput("π")
             "factorial" -> appendInput("!")
@@ -738,6 +768,30 @@ class FloatingCalculatorView(
         }
         expression.insert(cursor, value)
         updateDisplay(showError = false, cursorPosition = cursor + value.length)
+    }
+
+    private fun appendOpenParenthesis() {
+        appendInput("(")
+    }
+
+    private fun appendCloseParenthesis() {
+        val cursor = currentCursorPosition()
+        val current = expression.toString()
+        if (current.isEmpty() || equalLastAction) {
+            updateDisplay(showError = false)
+            return
+        }
+
+        val previous = current.getOrNull(cursor - 1)
+        val openBefore = current.substring(0, cursor).count { it == '(' }
+        val closeBefore = current.substring(0, cursor).count { it == ')' }
+        if (openBefore <= closeBefore || previous == null || previous in " +−×÷^(") {
+            updateDisplay(showError = false)
+            return
+        }
+
+        expression.insert(cursor, ')')
+        updateDisplay(showError = false, cursorPosition = cursor + 1)
     }
 
     private fun appendInput(value: String) {
