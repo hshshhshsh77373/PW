@@ -1,6 +1,8 @@
 package com.pwlive.app
 
 import android.content.Context
+import android.content.ClipData
+import android.content.ClipboardManager
 import android.content.res.ColorStateList
 import android.graphics.Canvas
 import android.graphics.Color
@@ -18,8 +20,12 @@ import android.os.Looper
 import android.text.InputType
 import android.text.SpannableString
 import android.text.style.ForegroundColorSpan
+import android.view.ActionMode
 import android.view.Gravity
+import android.view.GestureDetector
 import android.view.HapticFeedbackConstants
+import android.view.Menu
+import android.view.MenuItem
 import android.view.MotionEvent
 import android.view.View
 import android.widget.Button
@@ -95,6 +101,7 @@ class FloatingCalculatorView(
     private val backspaceRepeatHandler = Handler(Looper.getMainLooper())
     private var backspaceRepeatRunnable: Runnable? = null
     private var backspaceRepeatTriggered = false
+    private var inputSelectionActionMode: ActionMode? = null
 
     private data class CalculatorKey(
         val id: String,
@@ -245,8 +252,21 @@ class FloatingCalculatorView(
             isFocusableInTouchMode = true
             isCursorVisible = true
             setSelectAllOnFocus(false)
+            setTextIsSelectable(true)
             background = null
             setPadding(0, 0, 0, 0)
+            val doubleTapDetector = GestureDetector(context,
+                object : GestureDetector.SimpleOnGestureListener() {
+                    override fun onDoubleTap(event: MotionEvent): Boolean {
+                        post { selectAllInputAndShowCopy(this@apply) }
+                        return true
+                    }
+                }
+            )
+            setOnTouchListener { _, event ->
+                doubleTapDetector.onTouchEvent(event)
+                false
+            }
             layoutParams = FrameLayout.LayoutParams(
                 FrameLayout.LayoutParams.WRAP_CONTENT, dp(58)
             )
@@ -269,6 +289,9 @@ class FloatingCalculatorView(
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT, dp(38)
             )
+            isClickable = true
+            setOnClickListener { copyText(text?.toString().orEmpty()) }
+            contentDescription = "Copy result"
         }.also { resultDisplay = it })
         content.addView(display, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, dp(178)
@@ -796,6 +819,51 @@ class FloatingCalculatorView(
     private fun currentCursorPosition(): Int {
         val cursor = expressionDisplay?.selectionStart ?: expression.length
         return cursor.coerceIn(0, expression.length)
+    }
+
+    private fun selectAllInputAndShowCopy(display: EditText) {
+        if (display.text.isNullOrEmpty()) return
+
+        display.requestFocus()
+        display.selectAll()
+        inputSelectionActionMode?.finish()
+        inputSelectionActionMode = if (android.os.Build.VERSION.SDK_INT >= 23) {
+            display.startActionMode(inputSelectionActionModeCallback, ActionMode.TYPE_FLOATING)
+        } else {
+            @Suppress("DEPRECATION")
+            display.startActionMode(inputSelectionActionModeCallback)
+        }
+    }
+
+    private val inputSelectionActionModeCallback = object : ActionMode.Callback {
+        override fun onCreateActionMode(mode: ActionMode, menu: Menu): Boolean {
+            menu.clear()
+            menu.add(Menu.NONE, android.R.id.copy, Menu.NONE, android.R.string.copy)
+                .setShowAsAction(MenuItem.SHOW_AS_ACTION_ALWAYS)
+            return true
+        }
+
+        override fun onPrepareActionMode(mode: ActionMode, menu: Menu): Boolean = false
+
+        override fun onActionItemClicked(mode: ActionMode, item: MenuItem): Boolean {
+            if (item.itemId != android.R.id.copy) return false
+            val display = expressionDisplay ?: return false
+            val start = display.selectionStart.coerceAtLeast(0)
+            val end = display.selectionEnd.coerceAtLeast(start)
+            copyText(display.text.subSequence(start, end).toString())
+            mode.finish()
+            return true
+        }
+
+        override fun onDestroyActionMode(mode: ActionMode) {
+            if (inputSelectionActionMode === mode) inputSelectionActionMode = null
+        }
+    }
+
+    private fun copyText(value: String) {
+        if (value.isEmpty()) return
+        val clipboard = context.getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("Calculator", value))
     }
 
     private fun String.indexOfFirstFrom(
