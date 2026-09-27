@@ -149,6 +149,7 @@ class CalculatorOverlayService : Service() {
                         val maxY = resources.displayMetrics.heightPixels - params.height
                         params.x = (startX + dx.roundToInt()).coerceIn(0, maxX.coerceAtLeast(0))
                         params.y = (startY + dy.roundToInt()).coerceIn(0, maxY.coerceAtLeast(0))
+                        saveIconPosition(params.x, params.y)
                         try {
                             windowManager.updateViewLayout(root, params)
                         } catch (_: Exception) {
@@ -180,8 +181,15 @@ class CalculatorOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = dp(26f)
-            y = dp(180f)
+            val preferences = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+            x = preferences.getInt(
+                MainActivity.PREF_FLOATING_ICON_X,
+                dp(26f)
+            ).coerceIn(0, (resources.displayMetrics.widthPixels - size).coerceAtLeast(0))
+            y = preferences.getInt(
+                MainActivity.PREF_FLOATING_ICON_Y,
+                dp(180f)
+            ).coerceIn(0, (resources.displayMetrics.heightPixels - size).coerceAtLeast(0))
         }
     }
 
@@ -192,13 +200,15 @@ class CalculatorOverlayService : Service() {
         val dp = resources.displayMetrics.density
         fun px(value: Int) = (value * dp + 0.5f).toInt()
         val width = (screenWidth - px(24)).coerceAtLeast(px(320)).coerceAtMost(px(560))
+        val preferences = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
         val view = FloatingCalculatorView(
             context = this,
             onClose = { closeCalculator() },
             onMinimize = { closeCalculator() },
             onMaximize = { toggleCalculatorMaximize() },
             onDrag = { dx, dy -> moveCalculator(dx, dy) },
-            onResize = { dx, dy -> resizeCalculator(dx, dy) }
+            onResize = { dx, dy -> resizeCalculator(dx, dy) },
+            onContentSizeChanged = { resizeCalculatorWindowToContent() }
         )
         val windowRoot = FrameLayout(this).apply {
             setBackgroundColor(Color.TRANSPARENT)
@@ -219,8 +229,14 @@ class CalculatorOverlayService : Service() {
             PixelFormat.TRANSLUCENT
         ).apply {
             gravity = Gravity.TOP or Gravity.START
-            x = ((screenWidth - width) / 2).coerceAtLeast(0)
-            y = px(26)
+            x = preferences.getInt(
+                MainActivity.PREF_FLOATING_CALCULATOR_X,
+                ((screenWidth - width) / 2).coerceAtLeast(0)
+            ).coerceIn(0, (screenWidth - width).coerceAtLeast(0))
+            y = preferences.getInt(
+                MainActivity.PREF_FLOATING_CALCULATOR_Y,
+                px(26)
+            ).coerceAtLeast(0)
         }
 
         try {
@@ -264,6 +280,15 @@ class CalculatorOverlayService : Service() {
         restoreScale = savedScale
         params.width = (calculatorBaseWidth * savedScale).roundToInt().coerceAtLeast(1)
         params.height = (calculatorBaseHeight * savedScale).roundToInt().coerceAtLeast(1)
+        params.x = params.x.coerceIn(
+            0,
+            (resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0)
+        )
+        params.y = params.y.coerceIn(
+            0,
+            (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0)
+        )
+        saveCalculatorPosition(params.x, params.y)
         try {
             windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {
@@ -277,6 +302,7 @@ class CalculatorOverlayService : Service() {
         val maxY = (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0)
         params.x = (params.x + dx).roundToInt().coerceIn(0, maxX)
         params.y = (params.y + dy).roundToInt().coerceIn(0, maxY)
+        saveCalculatorPosition(params.x, params.y)
         try {
             windowManager.updateViewLayout(root, params)
         } catch (_: Exception) {
@@ -303,6 +329,50 @@ class CalculatorOverlayService : Service() {
         }
     }
 
+    private fun resizeCalculatorWindowToContent() {
+        val root = calculatorWindowRoot ?: return
+        val view = calculatorView ?: return
+        val params = calculatorParams ?: return
+        if (calculatorBaseWidth <= 0) return
+
+        root.post {
+            if (calculatorWindowRoot !== root || calculatorView !== view) return@post
+            view.layoutParams = FrameLayout.LayoutParams(
+                calculatorBaseWidth,
+                FrameLayout.LayoutParams.WRAP_CONTENT
+            )
+            view.measure(
+                View.MeasureSpec.makeMeasureSpec(
+                    calculatorBaseWidth,
+                    View.MeasureSpec.EXACTLY
+                ),
+                View.MeasureSpec.makeMeasureSpec(0, View.MeasureSpec.UNSPECIFIED)
+            )
+            val naturalHeight = view.measuredHeight
+            if (naturalHeight <= 0) return@post
+
+            calculatorBaseHeight = naturalHeight
+            view.layoutParams = FrameLayout.LayoutParams(
+                calculatorBaseWidth,
+                calculatorBaseHeight
+            )
+            val scale = view.scaleY.takeIf { it.isFinite() && it > 0f } ?: 1f
+            params.height = (calculatorBaseHeight * scale).roundToInt().coerceAtLeast(1)
+            params.x = params.x.coerceIn(
+                0,
+                (resources.displayMetrics.widthPixels - params.width).coerceAtLeast(0)
+            )
+            params.y = params.y.coerceIn(
+                0,
+                (resources.displayMetrics.heightPixels - params.height).coerceAtLeast(0)
+            )
+            try {
+                windowManager.updateViewLayout(root, params)
+            } catch (_: Exception) {
+            }
+        }
+    }
+
     private fun loadCalculatorScale(): Float {
         val saved = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
             .getFloat(MainActivity.PREF_FLOATING_CALCULATOR_SCALE, 1f)
@@ -313,6 +383,22 @@ class CalculatorOverlayService : Service() {
         getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
             .edit()
             .putFloat(MainActivity.PREF_FLOATING_CALCULATOR_SCALE, scale)
+            .apply()
+    }
+
+    private fun saveIconPosition(x: Int, y: Int) {
+        getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putInt(MainActivity.PREF_FLOATING_ICON_X, x)
+            .putInt(MainActivity.PREF_FLOATING_ICON_Y, y)
+            .apply()
+    }
+
+    private fun saveCalculatorPosition(x: Int, y: Int) {
+        getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
+            .edit()
+            .putInt(MainActivity.PREF_FLOATING_CALCULATOR_X, x)
+            .putInt(MainActivity.PREF_FLOATING_CALCULATOR_Y, y)
             .apply()
     }
 
