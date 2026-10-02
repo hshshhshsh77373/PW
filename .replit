@@ -14,12 +14,12 @@ args = "Start application"
 
 [[workflows.workflow]]
 name = "Start application"
+mode = "sequential"
 author = "agent"
 
 [[workflows.workflow.tasks]]
 task = "shell.exec"
-args = "node web/server.mjs"
-waitForPort = 8080
+args = ""
 
 [workflows.workflow.metadata]
 outputType = "webview"

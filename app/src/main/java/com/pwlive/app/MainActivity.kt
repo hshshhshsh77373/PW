@@ -321,6 +321,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CHATGPT_URL            = "chatgpt_last_url"         // last visited URL
         const val PREF_CHATGPT_HISTORY        = "chatgpt_url_history"      // JSON array of URLs (back stack)
         const val PREF_CHATGPT_DEFAULT_URL    = "chatgpt_default_url"      // user-chosen default/home URL
+        const val PREF_CHATGPT_DEFAULT_ENABLED = "chatgpt_default_enabled"
 
         // ── DeepSeek WebView persistence ───────────────────────────────────────
         const val PREF_DEEPSEEK_URL           = "deepseek_last_url"        // last visited URL
@@ -2602,27 +2603,33 @@ class MainActivity : AppCompatActivity() {
         panelWrap.addView(pill)
         miniPillView = pill
 
-        // ── Resize handle ─────────────────────────────────────────────────────
-        val resizeContainer = FrameLayout(this).apply {
+        // ── AI browser controls and resize handle share one bottom row ─────────
+        val bottomControlRowHeight = 50.dp()
+        val resizeContainer = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL or Gravity.END
             setBackgroundColor(Color.parseColor("#161431"))
         }
+        val aiToolbar = buildAiBrowserToolbar().apply {
+            visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
+        }
+        aiBrowserToolbar = aiToolbar
+        resizeContainer.addView(aiToolbar, LinearLayout.LayoutParams(
+            0, bottomControlRowHeight, 1f))
+
         val resizeHandle = TextView(this).apply {
             text = "⤡"
             textSize = 18f
             setTextColor(C_ACCENT2)
-            gravity = Gravity.END or Gravity.BOTTOM
-            setPadding(0, 0, 10.dp(), 4.dp())
-            layoutParams = FrameLayout.LayoutParams(
-                FrameLayout.LayoutParams.MATCH_PARENT, 32.dp())
+            gravity = Gravity.CENTER
+            contentDescription = "Resize panel"
+            isFocusable = true
+            layoutParams = LinearLayout.LayoutParams(48.dp(), bottomControlRowHeight)
         }
         resizeContainer.addView(resizeHandle)
         card.addView(resizeContainer, LinearLayout.LayoutParams(
-            LinearLayout.LayoutParams.MATCH_PARENT, 32.dp()))
+            LinearLayout.LayoutParams.MATCH_PARENT, bottomControlRowHeight))
         panelResizeHandle = resizeContainer
-        aiBrowserToolbar = buildAiBrowserToolbar().also { toolbar ->
-            toolbar.visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
-            card.addView(toolbar, card.indexOfChild(resizeContainer))
-        }
 
         var rStartX = 0f; var rStartY = 0f; var rStartW = 0; var rStartScrollH = 0
         resizeHandle.setOnTouchListener { _, ev ->
@@ -3654,10 +3661,16 @@ class MainActivity : AppCompatActivity() {
                 if (isChecked) {
                     val url = aiWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }
                         ?: "https://chatgpt.com"
-                    prefs.edit().putString(PREF_CHATGPT_DEFAULT_URL, url).apply()
+                    prefs.edit()
+                        .putString(PREF_CHATGPT_DEFAULT_URL, url)
+                        .putBoolean(PREF_CHATGPT_DEFAULT_ENABLED, true)
+                        .apply()
                     Toast.makeText(this, "✓ AI tab default saved!", Toast.LENGTH_SHORT).show()
                 } else {
-                    prefs.edit().putString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com").apply()
+                    prefs.edit()
+                        .putString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com")
+                        .putBoolean(PREF_CHATGPT_DEFAULT_ENABLED, false)
+                        .apply()
                     Toast.makeText(this, "Reset to chatgpt.com", Toast.LENGTH_SHORT).show()
                 }
                 binding.root.post { refreshPanelContent() }
@@ -5722,7 +5735,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             mixedContentMode       = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString        = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
         }
-        wv.addJavascriptInterface(PwBridge(), "PwBridge")
+        wv.addJavascriptInterface(PwBridge("chatgpt"), "PwBridge")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
                 view.evaluateJavascript(PW_CHATGPT_JS, null)
@@ -5739,9 +5752,19 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         wv.webChromeClient = createAiWebChromeClient()
         // Resume at last-visited URL; fall back to user-chosen default; then chatgpt.com
         val prefs2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val resumeUrl = prefs2.getString(PREF_CHATGPT_URL, null)
-            ?: prefs2.getString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com")
-            ?: "https://chatgpt.com"
+        val savedDefaultUrl = prefs2.getString(
+            PREF_CHATGPT_DEFAULT_URL,
+            "https://chatgpt.com"
+        ) ?: "https://chatgpt.com"
+        val hasCustomSavedDefault = savedDefaultUrl.trimEnd('/') != "https://chatgpt.com"
+        val useSavedDefault = prefs2.getBoolean(
+            PREF_CHATGPT_DEFAULT_ENABLED,
+            hasCustomSavedDefault
+        )
+        val lastVisitedUrl = prefs2.getString(PREF_CHATGPT_URL, null)
+            ?.takeIf { it.isNotBlank() && it != "about:blank" }
+        val resumeUrl = if (useSavedDefault) savedDefaultUrl
+            else lastVisitedUrl ?: savedDefaultUrl
         wv.loadUrl(resumeUrl)
         aiWebView = wv
         return wv
@@ -5765,7 +5788,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             mixedContentMode       = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString        = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
         }
-        wv.addJavascriptInterface(PwBridge(), "PwBridge")
+        wv.addJavascriptInterface(PwBridge("deepseek"), "PwBridge")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
                 view.evaluateJavascript(PW_DEEPSEEK_JS, null)
@@ -6197,7 +6220,31 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             grid.addView(row)
         }
         content.addView(grid)
+        val apiKeysButton = TextView(this).apply {
+            text = "🔑  App AI keys"
+            textSize = 13f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#D8D2FF"))
+            setPadding(aiDp(12), aiDp(12), aiDp(12), aiDp(12))
+            contentDescription = "Configure the app's Groq and OpenRouter API keys"
+            isFocusable = true
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#252141"))
+                cornerRadius = aiDp(12).toFloat()
+                setStroke(aiDp(1), Color.parseColor("#46406F"))
+            }
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = aiDp(4) }
+        }
+        content.addView(apiKeysButton)
         val dialog = AlertDialog.Builder(this).setView(content).create()
+        apiKeysButton.setOnClickListener {
+            dialog.dismiss()
+            showAiApiKeyDialog()
+        }
         // Resolve the picker dialog through a click listener after it has been created.
         for (rowIndex in 0 until grid.childCount) {
             val row = grid.getChildAt(rowIndex) as? ViewGroup ?: continue
@@ -6217,6 +6264,101 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         dialog.window?.setLayout(
             (resources.displayMetrics.widthPixels * 0.92f).toInt(),
             WindowManager.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun showAiApiKeyDialog() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(aiDp(20), aiDp(18), aiDp(20), aiDp(8))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#17152C"))
+                cornerRadius = aiDp(18).toFloat()
+            }
+        }
+        content.addView(TextView(this).apply {
+            text = "App AI keys"
+            textSize = 19f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F3F0FF"))
+        })
+        content.addView(TextView(this).apply {
+            text = "Used for PW's AI-assisted tools. Leave a field blank to clear that key."
+            textSize = 12f
+            setTextColor(Color.parseColor("#A7A1CC"))
+            setPadding(0, aiDp(4), 0, aiDp(12))
+        })
+
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        fun keyInput(label: String, preference: String): EditText =
+            EditText(this).apply {
+                hint = "$label API key"
+                contentDescription = "$label API key"
+                textSize = 13f
+                setTextColor(Color.parseColor("#EEEAFE"))
+                setHintTextColor(Color.parseColor("#9892C8"))
+                inputType = android.text.InputType.TYPE_CLASS_TEXT or
+                    android.text.InputType.TYPE_TEXT_VARIATION_VISIBLE_PASSWORD
+                imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_NEXT
+                setSingleLine(true)
+                setText(prefs.getString(preference, "").orEmpty())
+                background = GradientDrawable().apply {
+                    setColor(Color.parseColor("#0F0D2B"))
+                    cornerRadius = aiDp(10).toFloat()
+                    setStroke(aiDp(1), Color.parseColor("#4A4490"))
+                }
+                setPadding(aiDp(12), aiDp(11), aiDp(12), aiDp(11))
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { bottomMargin = aiDp(10) }
+            }
+
+        val groqKeyInput = keyInput("Groq", PREF_GROQ_API_KEY)
+        val openRouterKeyInput = keyInput("OpenRouter", PREF_OPENROUTER_API_KEY).apply {
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_DONE
+        }
+        content.addView(groqKeyInput)
+        content.addView(openRouterKeyInput)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(content)
+            .setPositiveButton("Save keys", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            )
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                val groqKey = groqKeyInput.text.toString().trim()
+                val openRouterKey = openRouterKeyInput.text.toString().trim()
+                val tooShortKey = when {
+                    groqKey.isNotBlank() && groqKey.length < 20 -> "Groq"
+                    openRouterKey.isNotBlank() && openRouterKey.length < 20 -> "OpenRouter"
+                    else -> null
+                }
+                if (tooShortKey != null) {
+                    Toast.makeText(
+                        this,
+                        "$tooShortKey key looks too short",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    return@setOnClickListener
+                }
+                prefs.edit().apply {
+                    if (groqKey.isBlank()) remove(PREF_GROQ_API_KEY)
+                    else putString(PREF_GROQ_API_KEY, groqKey)
+                    if (openRouterKey.isBlank()) remove(PREF_OPENROUTER_API_KEY)
+                    else putString(PREF_OPENROUTER_API_KEY, openRouterKey)
+                }.apply()
+                Toast.makeText(this, "App AI keys saved", Toast.LENGTH_SHORT).show()
+                dialog.dismiss()
+            }
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
         )
     }
 
@@ -6253,7 +6395,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             if (bitmap != null) {
                 aiProviderIconCache[provider.id] = bitmap
                 runOnUiThread {
-                    if (imageView.tag == provider.id) {
+                    if (!isFinishing && !isDestroyed && imageView.tag == provider.id) {
                         imageView.setImageBitmap(bitmap)
                         fallbackView.visibility = View.GONE
                     }
@@ -6290,8 +6432,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         """.trimIndent(), null)
     }
 
-    /** JavaScript interface bridging ChatGPT.com code blocks → main WebView + panel actions. */
-    inner class PwBridge {
+    /** JavaScript bridge for provider chat actions and code-block controls in ChatGPT/DeepSeek. */
+    inner class PwBridge(private val providerId: String) {
         @android.webkit.JavascriptInterface
         fun runCode(code: String) {
             runOnUiThread {
@@ -6339,35 +6481,40 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             runOnUiThread { openConsoleMode() }
         }
 
-        /** Called by the injected JS whenever the active AI SPA changes URL via pushState/replaceState.
+        /** Called by the injected JS whenever this provider's SPA changes URL via pushState/replaceState.
          *  Persists the URL to the correct provider's prefs so it survives app removal from recents. */
         @android.webkit.JavascriptInterface
         fun onAiUrlChanged(url: String) {
             if (url.isBlank() || url == "about:blank") return
-            if (activeAiProvider == "deepseek") saveDeepSeekUrl(url)
-            else saveChatGptUrl(url)
+            when (providerId) {
+                "deepseek" -> saveDeepSeekUrl(url)
+                "chatgpt" -> saveChatGptUrl(url)
+            }
         }
 
-        /** Navigate the active AI WebView back using in-memory stack or our persistent history. */
+        /** Navigate this bridge's provider WebView back using its history. */
         @android.webkit.JavascriptInterface
         fun goBack() {
             runOnUiThread {
-                if (activeAiProvider == "deepseek") {
-                    val wv = deepSeekWebView ?: return@runOnUiThread
-                    if (wv.canGoBack()) wv.goBack()
-                    else {
-                        val prev = popDeepSeekHistory()
-                        if (prev != null) wv.loadUrl(prev)
-                        else Toast.makeText(this@MainActivity, "No previous page", Toast.LENGTH_SHORT).show()
-                    }
+                val webView = when (providerId) {
+                    "deepseek" -> deepSeekWebView
+                    "chatgpt" -> aiWebView
+                    else -> null
+                } ?: return@runOnUiThread
+                if (webView.canGoBack()) {
+                    webView.goBack()
                 } else {
-                    val wv = aiWebView ?: return@runOnUiThread
-                    if (wv.canGoBack()) wv.goBack()
-                    else {
-                        val prev = popChatGptHistory()
-                        if (prev != null) wv.loadUrl(prev)
-                        else Toast.makeText(this@MainActivity, "No previous page", Toast.LENGTH_SHORT).show()
+                    val previousUrl = when (providerId) {
+                        "deepseek" -> popDeepSeekHistory()
+                        "chatgpt" -> popChatGptHistory()
+                        else -> null
                     }
+                    if (previousUrl != null) webView.loadUrl(previousUrl)
+                    else Toast.makeText(
+                        this@MainActivity,
+                        "No previous page",
+                        Toast.LENGTH_SHORT
+                    ).show()
                 }
             }
         }
