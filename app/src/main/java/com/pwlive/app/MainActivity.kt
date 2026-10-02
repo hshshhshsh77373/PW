@@ -220,8 +220,13 @@ class MainActivity : AppCompatActivity() {
     private val otherAiWebViews      = mutableMapOf<String, android.webkit.WebView>()
     private val aiProviderIconCache  = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
     private val aiProviderIconExecutor by lazy { java.util.concurrent.Executors.newFixedThreadPool(3) }
+    private val aiProviderIconLock = Any()
+    private val aiProviderIconLoading = mutableSetOf<String>()
+    private val aiProviderIconCallbacks = mutableMapOf<String, MutableList<(Bitmap?) -> Unit>>()
     private var activeAiProvider     = "chatgpt"
-    private var aiProviderBtn        : TextView? = null   // header button to switch AI provider
+    private var aiProviderBtn        : FrameLayout? = null // header button showing the current AI provider
+    private var aiProviderBtnIcon    : ImageView? = null
+    private var aiProviderBtnFallback: TextView? = null
     private val aiProviderOptions = listOf(
         AiProviderOption("chatgpt", "ChatGPT", "https://chatgpt.com/", "chatgpt.com", Color.parseColor("#10A37F")),
         AiProviderOption("deepseek", "DeepSeek", "https://chat.deepseek.com/", "chat.deepseek.com", Color.parseColor("#4D9EFF")),
@@ -2471,10 +2476,25 @@ class MainActivity : AppCompatActivity() {
         }
 
         // ── AI provider switcher button (shown only when AI tab is active) ──────
-        val aiSwitchBtn = TextView(this).apply {
+        val aiSwitchFallback = TextView(this).apply {
             textSize = 13f
             typeface = Typeface.DEFAULT_BOLD
             gravity = Gravity.CENTER
+            setTextColor(C_ACCENT)
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        val aiSwitchIcon = ImageView(this).apply {
+            scaleType = ImageView.ScaleType.CENTER_INSIDE
+            setPadding(7.dp(), 7.dp(), 7.dp(), 7.dp())
+            layoutParams = FrameLayout.LayoutParams(
+                FrameLayout.LayoutParams.MATCH_PARENT,
+                FrameLayout.LayoutParams.MATCH_PARENT
+            )
+        }
+        val aiSwitchBtn = FrameLayout(this).apply {
             val size = 36.dp()
             layoutParams = LinearLayout.LayoutParams(size, size).apply { leftMargin = 4.dp() }
             background = GradientDrawable().apply {
@@ -2482,9 +2502,15 @@ class MainActivity : AppCompatActivity() {
                 setColor(Color.parseColor("#30FFFFFF"))
                 cornerRadius = 18.dp().toFloat()
             }
+            isClickable = true
+            isFocusable = true
+            addView(aiSwitchFallback)
+            addView(aiSwitchIcon)
             visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
         }
         aiProviderBtn = aiSwitchBtn
+        aiProviderBtnIcon = aiSwitchIcon
+        aiProviderBtnFallback = aiSwitchFallback
         updateAiProviderBtnAppearance()
 
         header.addView(aiSwitchBtn)
@@ -2604,11 +2630,14 @@ class MainActivity : AppCompatActivity() {
         miniPillView = pill
 
         // ── AI browser controls and resize handle share one bottom row ─────────
-        val bottomControlRowHeight = 50.dp()
+        val bottomControlRowHeight = 48.dp()
         val resizeContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
-            setBackgroundColor(Color.parseColor("#161431"))
+            background = GradientDrawable(
+                GradientDrawable.Orientation.LEFT_RIGHT,
+                intArrayOf(Color.parseColor("#191731"), Color.parseColor("#121126"))
+            )
         }
         val aiToolbar = buildAiBrowserToolbar().apply {
             visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
@@ -3596,7 +3625,11 @@ class MainActivity : AppCompatActivity() {
 
             // ── ChatGPT AI Tab — Default URL card ────────────────────────────
             val savedAiDefaultUrl  = prefs.getString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com") ?: "https://chatgpt.com"
-            val currentAiUrl       = aiWebView?.url?.trimEnd('/') ?: savedAiDefaultUrl.trimEnd('/')
+            val liveChatGptUrl = aiWebView?.url
+                ?.takeIf { it.isNotBlank() && it != "about:blank" }
+                ?: prefs.getString(PREF_CHATGPT_URL, null)
+                    ?.takeIf { it.isNotBlank() && it != "about:blank" }
+            val currentAiUrl = (liveChatGptUrl ?: savedAiDefaultUrl).trimEnd('/')
             val isAiCurrentDefault = currentAiUrl == savedAiDefaultUrl.trimEnd('/')
 
             val aiDefaultCard = LinearLayout(this).apply {
@@ -3659,7 +3692,10 @@ class MainActivity : AppCompatActivity() {
 
             cbAiDefault.setOnCheckedChangeListener { _, isChecked ->
                 if (isChecked) {
-                    val url = aiWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+                    val url = aiWebView?.url
+                        ?.takeIf { it.isNotBlank() && it != "about:blank" }
+                        ?: prefs.getString(PREF_CHATGPT_URL, null)
+                            ?.takeIf { it.isNotBlank() && it != "about:blank" }
                         ?: "https://chatgpt.com"
                     prefs.edit()
                         .putString(PREF_CHATGPT_DEFAULT_URL, url)
@@ -5923,20 +5959,40 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
     }
 
-    /** Tap cycles ChatGPT, DeepSeek, and Claude; long-press opens the full provider grid. */
+    /** Tap cycles providers; the icon identifies the provider currently open. */
     private fun updateAiProviderBtnAppearance() {
         val btn = aiProviderBtn ?: return
         btn.visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
         val cycle = listOf("chatgpt", "deepseek", "claude")
         val currentIndex = cycle.indexOf(activeAiProvider).takeIf { it >= 0 } ?: -1
         val nextProvider = aiProviderOptions.first { it.id == cycle[(currentIndex + 1) % cycle.size] }
-        btn.text = when (nextProvider.id) {
-            "deepseek" -> "🐋"
-            "claude" -> "C"
-            else -> "G"
+        val currentProvider = activeAiProviderOption()
+        val icon = aiProviderBtnIcon
+        val fallback = aiProviderBtnFallback
+        fallback?.apply {
+            text = currentProvider.name.take(1)
+            setTextColor(currentProvider.accent)
         }
-        btn.setTextColor(nextProvider.accent)
-        btn.contentDescription = "Switch to ${nextProvider.name}; long-press to choose an AI"
+        icon?.setImageBitmap(aiProviderIconCache[currentProvider.id])
+        fallback?.visibility =
+            if (aiProviderIconCache.containsKey(currentProvider.id)) View.GONE else View.VISIBLE
+        btn.background = GradientDrawable().apply {
+            shape = GradientDrawable.OVAL
+            setColor(Color.argb(
+                32,
+                Color.red(currentProvider.accent),
+                Color.green(currentProvider.accent),
+                Color.blue(currentProvider.accent)
+            ))
+            setStroke(aiDp(1), Color.argb(
+                145,
+                Color.red(currentProvider.accent),
+                Color.green(currentProvider.accent),
+                Color.blue(currentProvider.accent)
+            ))
+        }
+        btn.contentDescription =
+            "Current AI: ${currentProvider.name}. Tap to switch to ${nextProvider.name}; long-press to choose an AI"
         btn.setOnClickListener { switchAiProvider(nextProvider.id) }
         btn.setOnLongClickListener {
             showAiProviderPicker()
@@ -5944,6 +6000,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
             btn.tooltipText = "Tap: switch to ${nextProvider.name} • Long-press: all AI tools"
+        }
+        requestAiProviderFavicon(currentProvider) { bitmap ->
+            if (bitmap != null && activeAiProvider == currentProvider.id) {
+                icon?.setImageBitmap(bitmap)
+                fallback?.visibility = View.GONE
+            }
         }
     }
 
@@ -5955,7 +6017,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(aiDp(8), aiDp(3), aiDp(8), aiDp(3))
+            setPadding(aiDp(8), aiDp(2), aiDp(8), aiDp(2))
             setBackgroundColor(Color.parseColor("#18162F"))
         }
 
@@ -5968,17 +6030,45 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 contentDescription = description
                 isClickable = true
                 isFocusable = true
-                background = GradientDrawable().apply {
-                    shape = GradientDrawable.RECTANGLE
-                    setColor(Color.TRANSPARENT)
-                    cornerRadius = aiDp(12).toFloat()
-                }
                 layoutParams = LinearLayout.LayoutParams(0, aiDp(44), 1f).apply {
                     leftMargin = aiDp(3)
                     rightMargin = aiDp(3)
                 }
                 if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
                     tooltipText = description
+                }
+                val red = Color.red(tint)
+                val green = Color.green(tint)
+                val blue = Color.blue(tint)
+                val base = GradientDrawable(
+                    GradientDrawable.Orientation.TOP_BOTTOM,
+                    intArrayOf(
+                        Color.argb(30, red, green, blue),
+                        Color.argb(12, red, green, blue)
+                    )
+                ).apply {
+                    cornerRadius = aiDp(12).toFloat()
+                    setStroke(aiDp(1), Color.argb(78, red, green, blue))
+                }
+                val mask = GradientDrawable().apply {
+                    setColor(Color.WHITE)
+                    cornerRadius = aiDp(12).toFloat()
+                }
+                background = android.graphics.drawable.RippleDrawable(
+                    android.content.res.ColorStateList.valueOf(Color.argb(65, red, green, blue)),
+                    base,
+                    mask
+                )
+                setOnTouchListener { view, event ->
+                    when (event.actionMasked) {
+                        MotionEvent.ACTION_DOWN -> view.animate()
+                            .scaleX(0.94f).scaleY(0.94f).alpha(0.86f)
+                            .setDuration(85L).start()
+                        MotionEvent.ACTION_UP, MotionEvent.ACTION_CANCEL -> view.animate()
+                            .scaleX(1f).scaleY(1f).alpha(1f)
+                            .setDuration(135L).start()
+                    }
+                    false
                 }
                 setOnClickListener { action() }
             }
@@ -6367,11 +6457,33 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         imageView: ImageView,
         fallbackView: TextView
     ) {
-        aiProviderIconCache[provider.id]?.let { cached ->
-            imageView.setImageBitmap(cached)
-            fallbackView.visibility = View.GONE
+        requestAiProviderFavicon(provider) { bitmap ->
+            if (!isFinishing && !isDestroyed && imageView.tag == provider.id && bitmap != null) {
+                imageView.setImageBitmap(bitmap)
+                fallbackView.visibility = View.GONE
+            }
+        }
+    }
+
+    private fun requestAiProviderFavicon(
+        provider: AiProviderOption,
+        onLoaded: (Bitmap?) -> Unit
+    ) {
+        var cached: Bitmap? = null
+        var shouldLoad = false
+        synchronized(aiProviderIconLock) {
+            cached = aiProviderIconCache[provider.id]
+            if (cached == null) {
+                aiProviderIconCallbacks.getOrPut(provider.id) { mutableListOf() }.add(onLoaded)
+                shouldLoad = aiProviderIconLoading.add(provider.id)
+            }
+        }
+        if (cached != null) {
+            onLoaded(cached)
             return
         }
+        if (!shouldLoad) return
+
         aiProviderIconExecutor.execute {
             val bitmap = try {
                 val faviconUrl = Uri.parse("https://www.google.com/s2/favicons")
@@ -6392,14 +6504,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             } catch (_: Exception) {
                 null
             }
-            if (bitmap != null) {
-                aiProviderIconCache[provider.id] = bitmap
-                runOnUiThread {
-                    if (!isFinishing && !isDestroyed && imageView.tag == provider.id) {
-                        imageView.setImageBitmap(bitmap)
-                        fallbackView.visibility = View.GONE
-                    }
-                }
+            val callbacks = synchronized(aiProviderIconLock) {
+                if (bitmap != null) aiProviderIconCache[provider.id] = bitmap
+                aiProviderIconLoading.remove(provider.id)
+                aiProviderIconCallbacks.remove(provider.id).orEmpty()
+            }
+            runOnUiThread {
+                if (!isFinishing && !isDestroyed) callbacks.forEach { it(bitmap) }
             }
         }
     }
