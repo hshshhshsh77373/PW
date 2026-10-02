@@ -25,6 +25,8 @@ import android.net.Uri
 import android.os.Build
 import android.os.Bundle
 import android.os.Environment
+import android.os.Handler
+import android.os.Looper
 import android.os.Message
 import android.provider.Settings
 import android.util.Base64
@@ -55,12 +57,15 @@ import java.io.File
 import java.io.FileOutputStream
 import java.lang.ref.WeakReference
 import java.text.SimpleDateFormat
+import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
+import java.util.concurrent.atomic.AtomicBoolean
 
 class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
+    private var mainWebViewStateToken = MainWebViewStateStore.newToken()
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
@@ -159,6 +164,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── JS Console ────────────────────────────────────────────────────────────
     data class ConsoleEntry(val type: String, val msg: String, val timeMs: Long = System.currentTimeMillis())
+    private data class ConsoleBadge(val total: Int, val errors: Int, val warns: Int)
     data class AiFeature(val id: String, val name: String, val icon: String,
                          val description: String, val enableJs: String, val disableJs: String)
 
@@ -185,6 +191,12 @@ class MainActivity : AppCompatActivity() {
         val domains: String = ""
     )
     private val consoleLog           = mutableListOf<ConsoleEntry>()
+    private val consoleLogQueueLock = Any()
+    private val pendingConsoleLogs = ArrayDeque<ConsoleEntry>()
+    private var consoleLogDrainPosted = false
+    private val mainHandler = Handler(Looper.getMainLooper())
+    private val consoleBadgeUpdatePosted = AtomicBoolean(false)
+    @Volatile private var latestConsoleBadge = ConsoleBadge(0, 0, 0)
     private var isConsoleMode        = false
     private var isConsoleInPanelTab  = false
     private var terminalBoundsSyncPosted = false
@@ -269,6 +281,10 @@ class MainActivity : AppCompatActivity() {
         const val PREF_FLOATING_ICON_Y         = "floating_icon_y"
         const val PREF_FLOATING_CALCULATOR_X   = "floating_calculator_x"
         const val PREF_FLOATING_CALCULATOR_Y   = "floating_calculator_y"
+        private const val STATE_MAIN_WEBVIEW_URL = "main_webview_url"
+        private const val STATE_MAIN_WEBVIEW_SNAPSHOT_TOKEN = "main_webview_snapshot_token"
+        private const val MAX_SAVED_WEBVIEW_URL_LENGTH = 8 * 1024
+        private const val MAX_CONSOLE_LOGS_PER_DRAIN = 256
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
@@ -436,11 +452,23 @@ class MainActivity : AppCompatActivity() {
         // Apply WebView below-status-bar padding after first layout pass
         binding.root.post { applyWebViewBelowStatusBar(webViewBelowStatusBar) }
 
-        if (savedInstanceState != null) {
-            binding.webView.restoreState(savedInstanceState)
-        } else {
+        mainWebViewStateToken = savedInstanceState
+            ?.getString(STATE_MAIN_WEBVIEW_SNAPSHOT_TOKEN)
+            ?.takeIf { it.isNotBlank() }
+            ?: MainWebViewStateStore.newToken()
+
+        val savedWebViewUrl = savedInstanceState
+            ?.getString(STATE_MAIN_WEBVIEW_URL)
+            ?.takeIf { it.isNotBlank() && it.length <= MAX_SAVED_WEBVIEW_URL_LENGTH }
+        val savedWebViewState = savedInstanceState
+            ?.getString(STATE_MAIN_WEBVIEW_SNAPSHOT_TOKEN)
+            ?.let { MainWebViewStateStore.restore(this, it) }
+        val restoredWebView = savedWebViewState?.let { state ->
+            runCatching { binding.webView.restoreState(state) }.getOrNull()
+        }
+        if (restoredWebView == null) {
             val defaultUrl = prefs.getString(PREF_DEFAULT_PAGE_URL, HOME_URL) ?: HOME_URL
-            binding.webView.loadUrl(defaultUrl)
+            binding.webView.loadUrl(savedWebViewUrl ?: defaultUrl)
         }
         binding.root.post { handleFloatingToolsIntent(intent) }
     }
@@ -6146,8 +6174,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         // Keep the local list size in sync so the panel renders correct counts
         // when it is rebuilt (we don't re-add duplicates — just ensure the size
         // matches what the JS overlay actually has).
-        if (consoleLog.size < total) {
-            repeat(total - consoleLog.size) {
+        val queuedNativeEntries = synchronized(consoleLogQueueLock) {
+            pendingConsoleLogs.size
+        }
+        val knownEntryCount = consoleLog.size + queuedNativeEntries
+        if (knownEntryCount < total) {
+            repeat(total - knownEntryCount) {
                 consoleLog.add(ConsoleEntry("log", ""))
             }
         }
@@ -6155,6 +6187,42 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         if (floatingPanel?.isShown == true) {
             refreshPanelContent()
         }
+    }
+
+    private fun queueConsoleLog(entry: ConsoleEntry) {
+        val shouldPostDrain = synchronized(consoleLogQueueLock) {
+            pendingConsoleLogs.addLast(entry)
+            if (consoleLogDrainPosted) {
+                false
+            } else {
+                consoleLogDrainPosted = true
+                true
+            }
+        }
+        if (shouldPostDrain) mainHandler.post { drainConsoleLogQueue() }
+    }
+
+    private fun drainConsoleLogQueue() {
+        val batch = ArrayList<ConsoleEntry>(MAX_CONSOLE_LOGS_PER_DRAIN)
+        val hasMore = synchronized(consoleLogQueueLock) {
+            while (batch.size < MAX_CONSOLE_LOGS_PER_DRAIN && pendingConsoleLogs.isNotEmpty()) {
+                batch.add(pendingConsoleLogs.removeFirst())
+            }
+            if (pendingConsoleLogs.isEmpty()) {
+                consoleLogDrainPosted = false
+                false
+            } else {
+                true
+            }
+        }
+
+        batch.forEach { entry ->
+            consoleLog.add(entry)
+            if (entry.msg.isNotBlank()) {
+                aiPendingRunLogs.add("[${entry.type}] ${entry.msg}")
+            }
+        }
+        if (hasMore) mainHandler.post { drainConsoleLogQueue() }
     }
 
     // ── Helpers ───────────────────────────────────────────────────────────────
@@ -7401,7 +7469,18 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
-        binding.webView.saveState(outState)
+        binding.webView.url
+            ?.takeIf { it.isNotBlank() && it.length <= MAX_SAVED_WEBVIEW_URL_LENGTH }
+            ?.let { outState.putString(STATE_MAIN_WEBVIEW_URL, it) }
+
+        val webViewState = Bundle()
+        val hasRestorableState = runCatching {
+            binding.webView.saveState(webViewState) != null
+        }.getOrDefault(false)
+        if (hasRestorableState) {
+            outState.putString(STATE_MAIN_WEBVIEW_SNAPSHOT_TOKEN, mainWebViewStateToken)
+            MainWebViewStateStore.save(this, mainWebViewStateToken, webViewState)
+        }
     }
 
     override fun onResume() {
@@ -7521,24 +7600,20 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         @android.webkit.JavascriptInterface
         fun log(type: String, message: String) {
             val entry = ConsoleEntry(type, message)
-            runOnUiThread {
-                consoleLog.add(entry)
-                // Also forward to AI pending logs (for JS Run dialog capture)
-                if (message.isNotBlank()) {
-                    aiPendingRunLogs.add("[${type}] $message")
-                }
-                // Badge is refreshed via updateBadge; no native view to append to any more.
-            }
+            queueConsoleLog(entry)
         }
 
         /** Called by pw_console.js with running totals so the floating-panel badge stays current. */
         @android.webkit.JavascriptInterface
         fun updateBadge(total: Int, errors: Int, warns: Int) {
-            runOnUiThread {
-                // Sync local log size to what the JS overlay reports
-                // (avoids double-counting — JS already tracked everything)
-                // We only update the badge label shown in the floating panel entry.
-                refreshConsoleBadge(total, errors, warns)
+            latestConsoleBadge = ConsoleBadge(total, errors, warns)
+            if (consoleBadgeUpdatePosted.compareAndSet(false, true)) {
+                mainHandler.post {
+                    consoleBadgeUpdatePosted.set(false)
+                    val badge = latestConsoleBadge
+                    // Sync only the newest total after a burst of JS console messages.
+                    refreshConsoleBadge(badge.total, badge.errors, badge.warns)
+                }
             }
         }
 

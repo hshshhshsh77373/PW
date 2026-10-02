@@ -1,0 +1,2188 @@
+[ 2026-10-01 16:08:27.185 10413:17475:17475 E/AndroidRuntime ]
+FATAL EXCEPTION: main
+Process: com.pwlive.app, PID: 17475
+java.lang.RuntimeException: android.os.TransactionTooLargeException: data parcel size 541440 bytes
+Bundle stats:
+  android:viewHierarchyState [size=1144]
+    android:views [size=1036]
+  androidx.lifecycle.BundlableSavedStateRegistry.key [size=1152]
+  WEBVIEW_CHROMIUM_STATE [size=538224]
+PersistableBundle stats:
+  [null]
+	at android.app.servertransaction.PendingTransactionActions$StopInfo.run(PendingTransactionActions.java:146)
+	at android.os.Handler.handleCallback(Handler.java:1012)
+	at android.os.Handler.dispatchMessage(Handler.java:113)
+	at android.os.Looper.loopOnce(Looper.java:249)
+	at android.os.Looper.loop(Looper.java:339)
+	at android.app.ActivityThread.main(ActivityThread.java:9785)
+	at java.lang.reflect.Method.invoke(Native Method)
+	at com.android.internal.os.RuntimeInit$MethodAndArgsCaller.run(RuntimeInit.java:618)
+	at com.android.internal.os.ZygoteInit.main(ZygoteInit.java:1022)
+Caused by: android.os.TransactionTooLargeException: data parcel size 541440 bytes
+	at android.os.BinderProxy.transactNative(Native Method)
+	at android.os.BinderProxy.transact(BinderProxy.java:602)
+	at android.app.IActivityClientController$Stub$Proxy.activityStopped(IActivityClientController.java:1550)
+	at android.app.ActivityClient.activityStopped(ActivityClient.java:100)
+	at android.app.servertransaction.PendingTransactionActions$StopInfo.run(PendingTransactionActions.java:135)
+	... 8 more
+
+[ 2026-10-03 01:51:04.447 10413:29242:29242 D/OvcEditorInfoUtils[OV_IME] ]
+bindActivityTokenIfNeeded, create extras for pkgName: com.pwlive.app
+
+[ 2026-10-03 01:51:18.233 10413:29242:29242 W/Looper   ]
+Slow delivery took 3516ms main app=com.pwlive.app main=true group=TOP_APP h=android.os.Handler c=com.pwlive.app.MainActivity$JsConsoleInterface$$ExternalSyntheticLambda5@1fe9c4a m=0
+
+[ 2026-10-03 01:51:18.419 10413:29242:29242 W/Looper   ]
+Drained
+
+[ 2026-10-03 01:52:13.306 10413:29242:29242 W/Looper   ]
+Slow delivery took 2183ms main app=com.pwlive.app main=true group=TOP_APP h=android.os.Handler c=com.pwlive.app.MainActivity$JsConsoleInterface$$ExternalSyntheticLambda5@5ffba95 m=0
+
+[ 2026-10-03 01:52:13.360 10413:29242:29242 W/Looper   ]
+Drained
+
+[ 2026-10-03 01:52:21.027 10413:29242:29242 W/Looper   ]
+Slow delivery took 2420ms main app=com.pwlive.app main=true group=TOP_APP h=android.os.Handler c=com.pwlive.app.AnnotationOverlayController$playbackPoll$1@7503a77 m=0
+
+[ 2026-10-03 01:52:21.099 10413:29242:29242 W/Looper   ]
+Drained
+
+[ 2026-10-03 01:52:54.175 10413:29242:29242 I/OvfBaseDialog ]
+isDynamicDialogResizeSupported     className:  com.pwlive.app.MainActivity
+
+[ 2026-10-03 01:52:55.286 10413:29242:29242 E/OvfBaseDialog ]
+superDismiss unRegisterOnWindowModeChangeListener
+
+[ 2026-10-03 01:52:55.286 10413:29242:29242 E/OvfBaseDialog ]
+superDismiss unRegisterOnWindowModeChangeListener
+
+[ 2026-10-03 01:52:55.314 10413:29242:29242 D/OvcEditorInfoUtils[OV_IME] ]
+bindActivityTokenIfNeeded, create extras for pkgName: com.pwlive.app
+
+[ 2026-10-03 01:53:35.640 10413:29242:29242 D/OvcEditorInfoUtils[OV_IME] ]
+bindActivityTokenIfNeeded, create extras for pkgName: com.pwlive.app
+
+[ 2026-10-03 01:53:51.358 10413:29242:29242 W/Looper   ]
+Slow delivery took 5371ms main app=com.pwlive.app main=true group=TOP_APP h=WV.cg c=null m=1
+
+[ 2026-10-03 01:53:53.961 10413:29242:29242 W/Looper   ]
+Drained
+
+[ 2026-10-03 01:54:05.969 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=754.7998, y[0]=1450.5, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293708299, downTime=293707992, deviceId=4, source=0x5002, displayId=0, eventId=183524504 }
+
+[ 2026-10-03 01:54:06.123 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518183): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:06.123 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518184): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:06.267 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518185): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:06.267 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518186): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:06.279 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518187): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:06.659 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131504, pid:29242 
+
+[ 2026-10-03 01:54:06.690 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=812.7002, y[0]=1162.9004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293709036, downTime=293707992, deviceId=4, source=0x5002, displayId=0, eventId=495792998 }
+
+[ 2026-10-03 01:54:06.692 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:06.693 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:06.711 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=815.7002, y[0]=1152.5996, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293709058, downTime=293707992, deviceId=4, source=0x5002, displayId=0, eventId=32024527 }
+
+[ 2026-10-03 01:54:06.713 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=812.4004, y[0]=1132.0, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293709058, downTime=293709058, deviceId=4, source=0x5002, displayId=0, eventId=5432262 }
+
+[ 2026-10-03 01:54:06.714 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:06.715 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:06.716 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131508, pid:29242 
+
+[ 2026-10-03 01:54:06.724 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.724 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:06.727 10413:29242:29594 D/BufferPoolAccessor2.0 ]
+bufferpool2 0xb400007ad035e218 : 9(18846720 size) total buffers - 8(16752640 size) used buffers - 3225/3237 (recycle/alloc) - 67/3222 (fetch/transfer)
+
+[ 2026-10-03 01:54:06.743 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.743 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:06.758 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.758 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.758 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.771 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131510, pid:29242 
+
+[ 2026-10-03 01:54:06.774 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131512, pid:29242 
+
+[ 2026-10-03 01:54:06.774 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131508, pid:29242 
+
+[ 2026-10-03 01:54:06.782 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.782 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.782 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.806 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.806 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.806 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.831 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.831 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.831 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.850 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.850 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.850 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.872 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.872 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.872 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.891 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.891 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.891 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.913 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.914 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.914 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.938 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.938 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.938 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.955 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.955 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.955 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.974 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.974 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.974 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:06.992 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:06.992 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:06.992 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.015 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.015 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.015 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.035 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.035 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.035 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.053 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.053 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.053 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.078 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.078 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.078 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.107 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.107 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.107 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.138 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.138 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.139 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.135 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518253): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:07.135 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518254): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:07.159 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518255): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:07.159 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518256): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:07.167 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.167 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.167 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.196 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.196 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.196 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.191 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518257): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:07.222 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.223 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.224 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.267 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.268 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.268 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.303 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.303 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.303 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.345 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.345 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.345 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.372 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.372 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.372 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.395 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.395 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.395 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.425 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.426 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.426 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.447 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.447 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.447 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.472 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.472 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.472 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.494 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.495 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.495 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.523 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.523 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.523 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.558 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.558 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.558 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.592 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.592 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.592 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.619 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.619 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.619 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.655 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.655 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.655 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.685 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.685 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.685 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.713 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.713 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.713 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.744 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.744 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.744 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.768 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.768 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.768 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.798 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.798 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.798 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.826 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.826 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.826 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.855 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.855 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.855 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.877 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.877 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.877 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.902 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.902 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.902 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.922 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.922 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.922 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.939 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.939 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.939 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.961 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.961 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.961 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:07.985 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:07.985 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:07.985 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.027 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.027 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.027 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.059 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.059 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.059 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.092 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.092 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.092 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.130 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.130 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.130 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.155 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.155 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.155 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.155 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518323): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:08.155 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518324): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:08.176 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.176 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.176 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.175 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518325): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:08.175 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518326): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:08.204 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.204 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.204 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.203 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518327): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:08.226 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.226 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.226 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.251 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.251 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.251 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.271 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.271 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.271 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.290 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.290 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.290 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.307 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.308 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.308 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.332 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.332 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.332 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:08.334 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=1191.4004, y[0]=1099.2998, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293710666, downTime=293709058, deviceId=4, source=0x5002, displayId=0, eventId=240917706 }
+
+[ 2026-10-03 01:54:08.337 10413:29242:29242 I/ScrollIdentify ]
+on fling
+
+[ 2026-10-03 01:54:08.338 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=1206.2002, y[0]=1080.7998, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293710666, downTime=293709058, deviceId=4, source=0x5002, displayId=0, eventId=850128651 }
+
+[ 2026-10-03 01:54:08.340 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:08.340 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131535, pid:29242 
+
+[ 2026-10-03 01:54:08.342 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:08.449 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=1268.2002, y[0]=955.2002, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293710795, downTime=293709058, deviceId=4, source=0x5002, displayId=0, eventId=281237993 }
+
+[ 2026-10-03 01:54:08.821 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=1157.5, y[0]=714.2002, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293711170, downTime=293709058, deviceId=4, source=0x5002, displayId=0, eventId=79848397 }
+
+[ 2026-10-03 01:54:08.822 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:08.824 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:08.842 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131539, pid:29242 
+
+[ 2026-10-03 01:54:08.924 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=1154.9004, y[0]=699.2002, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293711269, downTime=293709058, deviceId=4, source=0x5002, displayId=0, eventId=915565930 }
+
+[ 2026-10-03 01:54:08.926 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=1141.9004, y[0]=683.0996, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293711269, downTime=293711269, deviceId=4, source=0x5002, displayId=0, eventId=997835031 }
+
+[ 2026-10-03 01:54:08.928 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:08.929 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:08.931 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131542, pid:29242 
+
+[ 2026-10-03 01:54:08.942 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.942 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:08.957 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.957 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:08.973 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:08.973 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:08.973 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.009 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.010 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.010 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.020 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131545, pid:29242 
+
+[ 2026-10-03 01:54:09.032 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131542, pid:29242 
+
+[ 2026-10-03 01:54:09.037 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.037 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.037 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.042 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131549, pid:29242 
+
+[ 2026-10-03 01:54:09.064 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.064 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.064 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.086 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.086 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.086 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.119 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.119 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.119 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.148 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.148 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.148 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.185 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.185 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.185 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.183 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518397): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:09.183 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518398): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:09.227 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518399): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:09.227 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518400): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:09.238 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.238 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.238 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.262 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.262 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.262 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.259 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518401): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:09.290 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.291 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.291 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.292 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=1185.0996, y[0]=733.9004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293711622, downTime=293711269, deviceId=4, source=0x5002, displayId=0, eventId=251701661 }
+
+[ 2026-10-03 01:54:09.294 10413:29242:29242 I/ScrollIdentify ]
+on fling
+
+[ 2026-10-03 01:54:09.295 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=1197.2998, y[0]=734.5996, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293711622, downTime=293711269, deviceId=4, source=0x5002, displayId=0, eventId=144366211 }
+
+[ 2026-10-03 01:54:09.296 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131556, pid:29242 
+
+[ 2026-10-03 01:54:09.296 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:09.299 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:09.349 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=1195.4004, y[0]=699.2002, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293711692, downTime=293711269, deviceId=4, source=0x5002, displayId=0, eventId=122666072 }
+
+[ 2026-10-03 01:54:09.354 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=1180.2002, y[0]=644.4004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293711692, downTime=293711692, deviceId=4, source=0x5002, displayId=0, eventId=582275556 }
+
+[ 2026-10-03 01:54:09.358 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:09.359 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:09.372 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131560, pid:29242 
+
+[ 2026-10-03 01:54:09.394 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.394 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:09.402 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131562, pid:29242 
+
+[ 2026-10-03 01:54:09.411 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131563, pid:29242 
+
+[ 2026-10-03 01:54:09.412 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131560, pid:29242 
+
+[ 2026-10-03 01:54:09.441 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.441 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.441 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.459 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.459 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.459 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.481 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.482 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.482 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.502 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.502 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.502 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.521 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.521 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.521 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.545 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.545 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.545 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.564 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.564 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.564 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.587 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.587 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.587 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.616 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.617 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.617 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.637 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.637 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.637 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.658 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.658 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.658 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.683 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:09.683 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:09.683 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:09.686 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=1088.0996, y[0]=693.7002, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293712022, downTime=293711692, deviceId=4, source=0x5002, displayId=0, eventId=878395628 }
+
+[ 2026-10-03 01:54:09.690 10413:29242:29242 I/ScrollIdentify ]
+on fling
+
+[ 2026-10-03 01:54:09.693 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=1081.5996, y[0]=717.5, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293712022, downTime=293711692, deviceId=4, source=0x5002, displayId=0, eventId=254169528 }
+
+[ 2026-10-03 01:54:09.695 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131571, pid:29242 
+
+[ 2026-10-03 01:54:09.695 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:09.698 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:09.819 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=1038.2998, y[0]=817.0996, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293712162, downTime=293711692, deviceId=4, source=0x5002, displayId=0, eventId=926489813 }
+
+[ 2026-10-03 01:54:09.973 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=1294.0, y[0]=1359.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293712319, downTime=293712319, deviceId=5, source=0x1002, displayId=0, eventId=465695669 }
+
+[ 2026-10-03 01:54:09.977 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131575, pid:29242 
+
+[ 2026-10-03 01:54:09.979 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=1294.0, y[0]=1359.9004, toolType[0]=TOOL_TYPE_FINGER, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293712328, downTime=293712319, deviceId=5, source=0x1002, displayId=0, eventId=182188043 }
+
+[ 2026-10-03 01:54:09.987 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=816.4004, y[0]=1153.9004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293712336, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=219999489 }
+
+[ 2026-10-03 01:54:09.988 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:09.990 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:10.013 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.013 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:10.040 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.041 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:10.052 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131578, pid:29242 
+
+[ 2026-10-03 01:54:10.065 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131575, pid:29242 
+
+[ 2026-10-03 01:54:10.067 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131580, pid:29242 
+
+[ 2026-10-03 01:54:10.073 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.073 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.073 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.099 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.100 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.100 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.115 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.129 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.129 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.129 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.136 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.137 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.137 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.154 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.154 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.154 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.180 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.180 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.181 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.217 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.217 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.217 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.215 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518470): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:10.215 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518471): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:10.242 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.242 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.242 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.243 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518472): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:10.243 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518473): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:10.271 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.271 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.271 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.267 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518474): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:10.308 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.309 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.309 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.331 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.331 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.331 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.339 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.377 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.377 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.377 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.405 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.406 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.406 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.421 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.421 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.446 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.446 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.446 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.478 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.478 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.478 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.479 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:10.500 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.500 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.500 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.521 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.521 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.521 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.542 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.542 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.542 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.563 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.563 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.563 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.585 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.585 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.585 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.609 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.609 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.609 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.631 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.631 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.631 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.662 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.662 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.662 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.686 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.686 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.686 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.719 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.719 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.719 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.741 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.741 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.741 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.764 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:10.764 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:10.764 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:10.765 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=819.4004, y[0]=1154.0996, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713095, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=388192788 }
+
+[ 2026-10-03 01:54:10.767 10413:29242:29242 I/ScrollIdentify ]
+on fling
+
+[ 2026-10-03 01:54:10.770 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=819.4004, y[0]=1154.0996, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713095, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=1008676303 }
+
+[ 2026-10-03 01:54:10.774 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131594, pid:29242 
+
+[ 2026-10-03 01:54:10.775 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:10.776 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:10.783 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=819.4004, y[0]=1154.0996, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713095, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=587226894 }
+
+[ 2026-10-03 01:54:10.787 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=894.2998, y[0]=1137.9004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713106, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=123267523 }
+
+[ 2026-10-03 01:54:10.789 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:10.791 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:10.814 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=894.2998, y[0]=1137.9004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713147, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=218024699 }
+
+[ 2026-10-03 01:54:11.066 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:11.223 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518546): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:11.223 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518547): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:11.239 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518548): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:11.242 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:11.239 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518549): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:11.271 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518550): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:11.277 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131595, pid:29242 
+
+[ 2026-10-03 01:54:11.377 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=1538.7998, y[0]=1024.1006, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713726, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=201403323 }
+
+[ 2026-10-03 01:54:11.378 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:11.379 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:11.412 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=1538.7998, y[0]=1024.1006, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713758, downTime=293712336, deviceId=4, source=0x5002, displayId=0, eventId=1050998946 }
+
+[ 2026-10-03 01:54:11.413 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_DOWN, actionButton=0, id[0]=0, x[0]=1527.5996, y[0]=1024.9004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293713758, downTime=293713758, deviceId=4, source=0x5002, displayId=0, eventId=594983546 }
+
+[ 2026-10-03 01:54:11.414 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:11.415 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:11.417 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131599, pid:29242 
+
+[ 2026-10-03 01:54:11.443 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.443 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:11.461 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.461 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = false
+
+[ 2026-10-03 01:54:11.481 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.481 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.481 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.499 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.499 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.499 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.509 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131602, pid:29242 
+
+[ 2026-10-03 01:54:11.516 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131606, pid:29242 
+
+[ 2026-10-03 01:54:11.518 10413:29242:29419 I/PowerHalMgrImpl ]
+hdl:1131599, pid:29242 
+
+[ 2026-10-03 01:54:11.519 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.519 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.519 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.540 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.540 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.540 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.566 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.566 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.567 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.593 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.593 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.593 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.626 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.626 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.626 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.642 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.642 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.642 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.666 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.666 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.666 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.697 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.697 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.697 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.737 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.737 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.737 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.764 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.764 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.764 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.790 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.791 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.791 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.822 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.822 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.822 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.853 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.853 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.853 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.885 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.885 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.885 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.927 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.927 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.927 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.961 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:11.961 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.962 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.962 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:11.986 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:11.986 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:11.986 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:12.011 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:12.011 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:12.012 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:12.045 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:12.045 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:12.045 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:12.090 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:12.090 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:12.090 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:12.097 10413:29242:29594 D/BufferPoolAccessor2.0 ]
+bufferpool2 0xb400007ad035e218 : 9(18846720 size) total buffers - 8(16752640 size) used buffers - 3361/3373 (recycle/alloc) - 67/3358 (fetch/transfer)
+
+[ 2026-10-03 01:54:12.128 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:12.138 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:12.138 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:12.138 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:12.170 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:12.170 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:12.170 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:12.209 10413:29242:29242 D/HandwritingInitiator ]
+mShouldInitHandwriting = true
+
+[ 2026-10-03 01:54:12.209 10413:29242:29242 D/HandwritingInitiator ]
+mExceedHandwritingSlop = true
+
+[ 2026-10-03 01:54:12.209 10413:29242:29242 D/HandwritingInitiator ]
+return here 111
+
+[ 2026-10-03 01:54:12.215 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_UP, actionButton=0, id[0]=0, x[0]=1455.4004, y[0]=970.9004, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x2, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293714544, downTime=293713758, deviceId=4, source=0x5002, displayId=0, eventId=1049971945 }
+
+[ 2026-10-03 01:54:12.218 10413:29242:29242 I/ScrollIdentify ]
+on fling
+
+[ 2026-10-03 01:54:12.220 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_ENTER, actionButton=0, id[0]=0, x[0]=1407.4004, y[0]=995.2998, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293714544, downTime=293713758, deviceId=4, source=0x5002, displayId=0, eventId=685886875 }
+
+[ 2026-10-03 01:54:12.224 10413:29242:29242 E/ZuiStylusPenManager ]
+processInputMotionEvent: hapens Attempt to invoke interface method 'java.util.Iterator java.util.List.iterator()' on a null object reference
+
+[ 2026-10-03 01:54:12.228 10413:29242:29242 D/HandwritingInitiator ]
+mDownView null
+
+[ 2026-10-03 01:54:12.229 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131617, pid:29242 
+
+[ 2026-10-03 01:54:12.283 10413:29242:29242 V/ViewRootImpl ]
+title = com.pwlive.app/com.pwlive.app.MainActivity enqueue motion: MotionEvent { action=ACTION_HOVER_EXIT, actionButton=0, id[0]=0, x[0]=1089.4004, y[0]=1129.5, toolType[0]=TOOL_TYPE_STYLUS, buttonState=0, classification=NONE, metaState=0, flags=0x0, edgeFlags=0x0, pointerCount=1, historySize=0, eventTime=293714622, downTime=293713758, deviceId=4, source=0x5002, displayId=0, eventId=584269343 }
+
+[ 2026-10-03 01:54:12.283 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518614): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:12.290 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:12.283 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518615): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:12.339 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518616): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:12.339 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518617): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:12.363 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518618): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:12.961 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:13.212 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:13.303 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518680): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:13.303 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518681): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:13.335 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518682): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:13.335 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518683): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:13.371 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518684): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:13.762 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:14.254 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:14.323 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518744): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:14.323 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518745): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:14.343 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518746): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:14.343 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518747): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:14.367 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518748): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:14.597 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:15.118 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:15.118 10413:29242:29260 E/GPUAUX   ]
+[AUX]GuiExtAuxCheckAuxPath:682: Null anb
+
+[ 2026-10-03 01:54:15.239 10413:29242:29552 I/PowerHalMgrImpl ]
+hdl:1131632, pid:29242 
+
+[ 2026-10-03 01:54:15.351 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518818): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:15.351 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518819): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:15.383 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518820): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:15.383 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518821): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:15.399 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518822): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:16.367 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518886): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:16.367 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518887): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:16.415 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518888): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:16.415 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518889): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:16.447 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518890): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:17.180 10413:29242:29242 D/OvcEditorInfoUtils[OV_IME] ]
+bindActivityTokenIfNeeded, create extras for pkgName: com.pwlive.app
+
+[ 2026-10-03 01:54:17.186 10413:29242:29242 D/InsetsController ]
+hide(ime(), fromIme=false)
+
+[ 2026-10-03 01:54:17.186 10413:29242:29242 I/ImeTracker ]
+com.pwlive.app:f2b2c5fa: onCancelled at PHASE_CLIENT_ALREADY_HIDDEN
+
+[ 2026-10-03 01:54:17.371 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518946): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:17.371 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518947): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:17.383 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518948): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:17.383 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518949): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:17.423 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:518950): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:17.525 10413:29242:29594 D/BufferPoolAccessor2.0 ]
+bufferpool2 0xb400007ad035e218 : 9(18846720 size) total buffers - 8(16752640 size) used buffers - 3498/3510 (recycle/alloc) - 67/3495 (fetch/transfer)
+
+[ 2026-10-03 01:54:18.391 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519012): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:18.391 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519013): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:18.411 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519014): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:18.411 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519015): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:18.443 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519016): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:19.439 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519072): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:19.439 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519073): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:19.471 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519074): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:19.471 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519075): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:19.511 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519076): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:20.459 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519118): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:20.459 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519119): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:20.483 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519120): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:20.483 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519121): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:20.523 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519122): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:21.475 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519182): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:21.475 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519183): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:21.499 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519184): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:21.499 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519185): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:21.515 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519186): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:22.599 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519248): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:22.599 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519249): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:22.663 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519250): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:22.663 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519251): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:22.707 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519252): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:22.847 10413:29242:29594 D/BufferPoolAccessor2.0 ]
+bufferpool2 0xb400007ad035e218 : 9(18846720 size) total buffers - 8(16752640 size) used buffers - 3631/3643 (recycle/alloc) - 67/3628 (fetch/transfer)
+
+[ 2026-10-03 01:54:23.603 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519302): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:23.603 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519303): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:23.635 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519304): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:23.635 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519305): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:23.707 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519306): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:24.647 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519366): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:24.647 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519367): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:24.667 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519368): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:24.667 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519369): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:24.683 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519370): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:25.659 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519434): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:25.659 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519435): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:25.691 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519436): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:25.691 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519437): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:25.735 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519438): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:26.675 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519496): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:26.675 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519497): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:26.707 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519498): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:26.707 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519499): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:26.751 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519500): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:27.687 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519554): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:27.687 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519555): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:27.727 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519556): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:27.727 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519557): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:27.763 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519558): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:28.217 10413:29242:29594 D/BufferPoolAccessor2.0 ]
+bufferpool2 0xb400007ad035e218 : 9(18846720 size) total buffers - 8(16752640 size) used buffers - 3766/3778 (recycle/alloc) - 67/3763 (fetch/transfer)
+
+[ 2026-10-03 01:54:28.719 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519618): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:28.723 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519619): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:28.755 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519620): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:28.755 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519621): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:28.791 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519622): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:29.735 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519688): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:29.735 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519689): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:29.787 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519690): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:29.787 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519691): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:29.815 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519692): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:30.771 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519754): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:30.771 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519755): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:30.803 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519756): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:30.803 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519757): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:30.847 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519758): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:31.807 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519820): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:31.807 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519821): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:31.827 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519822): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:31.827 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519823): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:31.839 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519824): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:32.847 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519888): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:32.847 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519889): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:32.879 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519890): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:32.879 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519891): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:32.923 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519892): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:33.627 10413:29242:29594 D/BufferPoolAccessor2.0 ]
+bufferpool2 0xb400007ad035e218 : 9(18846720 size) total buffers - 8(16752640 size) used buffers - 3901/3913 (recycle/alloc) - 67/3898 (fetch/transfer)
+
+[ 2026-10-03 01:54:33.855 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519952): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:33.855 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519953): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:33.891 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519954): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:33.891 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519955): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:33.935 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:519956): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:34.859 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520012): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:34.859 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520013): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:34.891 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520014): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:34.891 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520015): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:34.939 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520016): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:35.879 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520070): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:35.879 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520071): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:35.895 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520072): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:35.895 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520073): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:35.907 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520074): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:36.099 10413:29242:29248 I/com.pwlive.app ]
+Background young concurrent copying GC freed 20MB AllocSpace bytes, 0(0B) LOS objects, 24% free, 63MB/83MB, paused 310us,52us total 119.356ms
+
+[ 2026-10-03 01:54:36.895 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520140): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:36.895 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520141): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:36.939 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520142): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:36.939 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520143): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:36.967 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520144): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:37.927 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520202): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:37.927 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520203): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:37.971 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520204): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:37.971 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520205): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
+[ 2026-10-03 01:54:38.003 10413:29242:29242 W/RenderThread ]
+type=1400 audit(0.0:520206): avc:  denied  { getattr } for  name="/" dev="dmabuf" ino=1 scontext=u:r:untrusted_app:s0:c157,c257,c512,c768 tcontext=u:object_r:unlabeled:s0 tclass=filesystem permissive=0 app=com.pwlive.app
+
