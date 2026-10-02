@@ -1,6 +1,6 @@
 - [Script toggle flow](script-toggle-flow.md) — JavaScript toggles should enter through Script Manager, with AI as optional metadata assistance rather than a second install system.
 - [AI code button lifecycle](ai-code-button-lifecycle.md) — Provider WebViews need stable-text gating and mutation guards; preserve the user's no-change boundary for chat JavaScript detection.
-- [Shared AI-tab startup URL](ai-tab-default-url.md) — The Display default applies to the active provider WebView and may point to any website, not just an AI service.
+- [Shared AI-tab startup URL](ai-tab-default-url.md) — Apply the shared default once at startup; provider switching must restore each provider's own last URL.
 - [Android release build prerequisites](android-release-build.md) — Java, SDK discovery, and a usable Gradle wrapper may need explicit setup before release builds.
 - [Annotation renderer parity](annotation-renderer-parity.md) — Native StylusAnnotationView is the reference; hover/wait count as laser-idle, separate from its indicator timeout.
 - [Android overlay touch regions](android-overlay-touch-regions.md) — Public SDK does not expose arbitrary system-overlay touch regions; split windows when partial click-through is required.

@@ -224,6 +224,8 @@ class MainActivity : AppCompatActivity() {
     private val aiProviderIconLoading = mutableSetOf<String>()
     private val aiProviderIconCallbacks = mutableMapOf<String, MutableList<(Bitmap?) -> Unit>>()
     private var activeAiProvider     = "chatgpt"
+    private var startupAiProviderId = "chatgpt"
+    private var startupAiDefaultPending = true
     private var aiProviderBtn        : FrameLayout? = null // header button showing the current AI provider
     private var aiProviderBtnIcon    : ImageView? = null
     private var aiProviderBtnFallback: TextView? = null
@@ -314,6 +316,8 @@ class MainActivity : AppCompatActivity() {
         const val PREF_FLOATING_CALCULATOR_Y   = "floating_calculator_y"
         private const val STATE_MAIN_WEBVIEW_URL = "main_webview_url"
         private const val STATE_MAIN_WEBVIEW_SNAPSHOT_TOKEN = "main_webview_snapshot_token"
+        private const val STATE_AI_STARTUP_PROVIDER = "ai_startup_provider"
+        private const val STATE_AI_STARTUP_DEFAULT_PENDING = "ai_startup_default_pending"
         private const val MAX_SAVED_WEBVIEW_URL_LENGTH = 8 * 1024
         private const val MAX_CONSOLE_LOGS_PER_DRAIN = 256
 
@@ -445,6 +449,12 @@ class MainActivity : AppCompatActivity() {
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
         val savedAiProvider = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
         activeAiProvider = aiProviderOptions.firstOrNull { it.id == savedAiProvider }?.id ?: "chatgpt"
+        startupAiProviderId = savedInstanceState
+            ?.getString(STATE_AI_STARTUP_PROVIDER)
+            ?: activeAiProvider
+        startupAiDefaultPending = savedInstanceState
+            ?.getBoolean(STATE_AI_STARTUP_DEFAULT_PENDING, true)
+            ?: true
         videoPlaybackRate     = prefs.getFloat(PREF_VIDEO_PLAYBACK_RATE, 1.0f).coerceIn(0.25f, 5.0f)
         pipFeatureEnabled     = prefs.getBoolean(PREF_PIP_ENABLED, false)
         globalAnnotationEnabled = prefs.getBoolean(PREF_GLOBAL_ANNOTATION, false)
@@ -5907,8 +5917,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     private fun resolveAiProviderStartupUrl(providerId: String, homeUrl: String): String {
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        if (isAiTabDefaultEnabled(prefs)) {
-            getAiTabDefaultUrl(prefs)?.let { return it }
+        if (startupAiDefaultPending && providerId == startupAiProviderId) {
+            startupAiDefaultPending = false
+            if (isAiTabDefaultEnabled(prefs)) {
+                getAiTabDefaultUrl(prefs)?.let { return it }
+            }
         }
         return savedAiProviderUrl(prefs, providerId) ?: homeUrl
     }
@@ -8205,6 +8218,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putString(STATE_AI_STARTUP_PROVIDER, startupAiProviderId)
+        outState.putBoolean(
+            STATE_AI_STARTUP_DEFAULT_PENDING,
+            startupAiDefaultPending
+        )
         binding.webView.url
             ?.takeIf { it.isNotBlank() && it.length <= MAX_SAVED_WEBVIEW_URL_LENGTH }
             ?.let { outState.putString(STATE_MAIN_WEBVIEW_URL, it) }
