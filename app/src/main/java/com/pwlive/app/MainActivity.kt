@@ -68,6 +68,7 @@ class MainActivity : AppCompatActivity() {
     private var mainWebViewStateToken = MainWebViewStateStore.newToken()
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
+    private var pendingCustomScriptImportDialog: AlertDialog? = null
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var pendingWebPermissionResources: Array<String> = emptyArray()
     private var pendingGeolocationOrigin: String? = null
@@ -179,6 +180,7 @@ class MainActivity : AppCompatActivity() {
      * @param category    Optional category label
      * @param runTiming   "page_start" (onPageStarted) or "page_end" (onPageFinished)
      * @param domains     Comma-separated allowed domains, "" = all sites
+     * @param pinned      Whether this script should stay at the top of the list
      */
     data class CustomScript(
         val id: String,
@@ -188,7 +190,8 @@ class MainActivity : AppCompatActivity() {
         val enabled: Boolean,
         val category: String = "",
         val runTiming: String = "page_end",
-        val domains: String = ""
+        val domains: String = "",
+        val pinned: Boolean = false
     )
     private val consoleLog           = mutableListOf<ConsoleEntry>()
     private val consoleLogQueueLock = Any()
@@ -362,6 +365,34 @@ class MainActivity : AppCompatActivity() {
                 Toast.makeText(this, "Download folder updated ✓", Toast.LENGTH_SHORT).show()
                 // Refresh panel content so the new folder name shows
                 refreshPanelContent()
+            }
+        }
+
+    // ── Custom script JSON picker ────────────────────────────────────────────
+    private val customScriptJsonPickerLauncher =
+        registerForActivityResult(ActivityResultContracts.OpenDocument()) { uri: Uri? ->
+            if (uri == null) return@registerForActivityResult
+            lifecycleScope.launch {
+                val raw = try {
+                    withContext(Dispatchers.IO) {
+                        contentResolver.openInputStream(uri)
+                            ?.bufferedReader(Charsets.UTF_8)
+                            ?.use { it.readText() }
+                            ?: throw IllegalStateException("Could not open the selected file")
+                    }
+                } catch (error: Exception) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Could not read JSON file: ${error.message?.take(80) ?: "unknown error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                    return@launch
+                }
+
+                if (importCustomScriptsJson(raw)) {
+                    pendingCustomScriptImportDialog?.dismiss()
+                    pendingCustomScriptImportDialog = null
+                }
             }
         }
 
@@ -7838,7 +7869,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     enabled   = o.optBoolean("enabled", false),
                     category  = o.optString("category", ""),
                     runTiming = o.optString("runTiming", "page_end"),
-                    domains   = o.optString("domains", "")
+                    domains   = o.optString("domains", ""),
+                    pinned    = o.optBoolean("pinned", false)
                 )
                 tmpMap[cs.id] = cs
             }
@@ -7855,6 +7887,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         // Keep enabled flag in sync with activeCustomScripts
         val synced = customScriptsList.map { cs -> cs.copy(enabled = activeCustomScripts.contains(cs.id)) }
         customScriptsList.clear(); customScriptsList.addAll(synced)
+        movePinnedScriptsToTop()
+    }
+
+    private fun movePinnedScriptsToTop() {
+        val ordered = customScriptsList.filter { it.pinned } + customScriptsList.filterNot { it.pinned }
+        customScriptsList.clear()
+        customScriptsList.addAll(ordered)
     }
 
     private fun persistCustomScripts() {
@@ -7870,6 +7909,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     .put("category",  cs.category)
                     .put("runTiming", cs.runTiming)
                     .put("domains",   cs.domains)
+                    .put("pinned",    cs.pinned)
             )
         }
         val orderStr = customScriptsList.joinToString(",") { it.id }
@@ -7878,6 +7918,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             .putString(PREF_CS_ACTIVE,      activeCustomScripts.joinToString(","))
             .putString(PREF_CS_ORDER,       orderStr)
             .apply()
+    }
+
+    private fun copyCustomScriptToClipboard(script: CustomScript) {
+        val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+        clipboard.setPrimaryClip(ClipData.newPlainText("${script.name} script", script.script))
+        Toast.makeText(this, "Copied full script: ${script.name}", Toast.LENGTH_SHORT).show()
     }
 
     // ── Injection & cleanup ───────────────────────────────────────────────────
@@ -8079,9 +8125,26 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     gravity     = Gravity.CENTER_VERTICAL
                     setBackgroundColor(cRow)
                 }
+                val csRef = cs
+                val pinToggleListener = View.OnLongClickListener {
+                    val idx = customScriptsList.indexOfFirst { it.id == csRef.id }
+                    if (idx < 0) return@OnLongClickListener false
+                    val updated = customScriptsList[idx].copy(pinned = !customScriptsList[idx].pinned)
+                    customScriptsList[idx] = updated
+                    movePinnedScriptsToTop()
+                    persistCustomScripts()
+                    Toast.makeText(
+                        this@MainActivity,
+                        if (updated.pinned) "\"${updated.name}\" pinned to top" else "\"${updated.name}\" unpinned",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                    binding.root.post { refreshPanelContent() }
+                    true
+                }
+                cardWrap.setOnLongClickListener(pinToggleListener)
 
                 // Icon circle
-                cardWrap.addView(TextView(this).apply {
+                val scriptIcon = TextView(this).apply {
                     text = cs.icon.take(2); textSize = 16f; setTextColor(iconColor)
                     gravity = Gravity.CENTER
                     val sz = 38.dp()
@@ -8094,16 +8157,44 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                         setColor(Color.argb(40, Color.red(iconColor), Color.green(iconColor), Color.blue(iconColor)))
                         cornerRadius = 19.dp().toFloat()
                     }
-                })
+                    contentDescription = if (cs.pinned) "Unpin ${cs.name}" else "Pin ${cs.name}"
+                    setOnLongClickListener(pinToggleListener)
+                }
+                cardWrap.addView(scriptIcon)
 
                 // Name + meta column
                 val metaCol = LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnLongClickListener(pinToggleListener)
                 }
-                metaCol.addView(TextView(this).apply {
+                val titleRow = LinearLayout(this).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                titleRow.addView(TextView(this).apply {
                     text = cs.name; textSize = 13f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText)
+                    maxLines = 1; ellipsize = android.text.TextUtils.TruncateAt.END
+                    layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
                 })
+                if (cs.pinned) {
+                    titleRow.addView(TextView(this).apply {
+                        text = "📌 PINNED"
+                        textSize = 8f; typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.parseColor("#C4B9FF"))
+                        setPadding(5.dp(), 3.dp(), 5.dp(), 3.dp())
+                        background = GradientDrawable().apply {
+                            setColor(Color.argb(55, 124, 111, 247))
+                            cornerRadius = 7.dp().toFloat()
+                            setStroke(1, Color.argb(100, 168, 156, 248))
+                        }
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { leftMargin = 5.dp() }
+                    })
+                }
+                metaCol.addView(titleRow)
                 val metaTxt = buildString {
                     if (cs.category.isNotBlank()) append("${cs.category}  ·  ")
                     append(if (cs.runTiming == "page_start") "At page start" else "After load")
@@ -8116,8 +8207,21 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 })
                 cardWrap.addView(metaCol)
 
+                // Copy the complete saved source to the clipboard.
+                cardWrap.addView(TextView(this).apply {
+                    text = "📋"; textSize = 14f; setTextColor(cAccent2)
+                    gravity = Gravity.CENTER
+                    minWidth = 36.dp()
+                    setPadding(4.dp(), 0, 4.dp(), 0)
+                    layoutParams = LinearLayout.LayoutParams(
+                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
+                    setBackgroundColor(cRow)
+                    contentDescription = "Copy ${cs.name} script"
+                    setOnClickListener { copyCustomScriptToClipboard(csRef) }
+                    setOnLongClickListener(pinToggleListener)
+                })
+
                 // Edit button
-                val csRef = cs
                 cardWrap.addView(TextView(this).apply {
                     text = "✏"; textSize = 14f; setTextColor(Color.parseColor("#A89CF8"))
                     gravity = Gravity.CENTER
@@ -8125,6 +8229,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(cRow)
+                    setOnLongClickListener(pinToggleListener)
                     setOnClickListener {
                         val current = customScriptsList.find { it.id == csRef.id } ?: return@setOnClickListener
                         showAddEditScriptDialog(current) { updated ->
@@ -8153,6 +8258,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.MATCH_PARENT)
                     setBackgroundColor(cRow)
+                    setOnLongClickListener(pinToggleListener)
                     setOnClickListener {
                         val toDelete = customScriptsList.find { it.id == csRef.id } ?: return@setOnClickListener
                         AlertDialog.Builder(this@MainActivity)
@@ -8184,6 +8290,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     layoutParams = LinearLayout.LayoutParams(
                         LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
                     ).apply { rightMargin = 8.dp() }
+                    setOnLongClickListener(pinToggleListener)
                     setOnCheckedChangeListener { _, wantOn ->
                         thumbTintList = android.content.res.ColorStateList.valueOf(
                             if (wantOn) cSuccess else Color.parseColor("#6B6B8F"))
@@ -8722,7 +8829,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     enabled   = existing?.enabled ?: false,
                     category  = categoryField.text.toString().trim(),
                     runTiming = chosenTiming,
-                    domains   = domainsField.text.toString().trim()
+                    domains   = domainsField.text.toString().trim(),
+                    pinned    = existing?.pinned ?: false
                 )
                 dialog.dismiss()
                 onSave(savedScript)
@@ -8856,7 +8964,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 .put("id", cs.id).put("name", cs.name).put("icon", cs.icon)
                 .put("script", cs.script).put("enabled", cs.enabled)
                 .put("category", cs.category).put("runTiming", cs.runTiming)
-                .put("domains", cs.domains))
+                .put("domains", cs.domains).put("pinned", cs.pinned))
         }
         val json = arr.toString(2)
         try {
@@ -8895,7 +9003,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             setTextColor(C_TEXT); setPadding(0, 0, 0, 4.dp())
         })
         root.addView(TextView(this).apply {
-            text = "Paste JSON exported from this app.\nScripts with duplicate IDs are skipped.\nImported scripts start disabled."
+            text = "Paste JSON exported from this app or choose its JSON file.\nDuplicate IDs are skipped. Imported scripts start disabled."
             textSize = 11f; setTextColor(C_SUB); setPadding(0, 0, 0, 10.dp())
         })
         val pasteField = EditText(this).apply {
@@ -8910,42 +9018,144 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             inputType = android.text.InputType.TYPE_CLASS_TEXT or android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE
             setHorizontallyScrolling(false)
         }
-        root.addView(pasteField)
 
-        AlertDialog.Builder(this).setView(root)
-            .setPositiveButton("Import") { _, _ ->
-                val raw = pasteField.text.toString().trim()
-                if (raw.isBlank()) { Toast.makeText(this, "Nothing to import", Toast.LENGTH_SHORT).show(); return@setPositiveButton }
-                try {
-                    val arr = org.json.JSONArray(raw)
-                    var imported = 0; var skipped = 0
-                    val existingIds = customScriptsList.map { it.id }.toSet()
-                    for (i in 0 until arr.length()) {
-                        val o  = arr.getJSONObject(i)
-                        val id = o.optString("id").ifBlank { "cs_${System.currentTimeMillis()}_$i" }
-                        if (existingIds.contains(id)) { skipped++; continue }
-                        customScriptsList.add(CustomScript(
-                            id        = id,
-                            name      = o.optString("name", "Imported Script"),
-                            icon      = o.optString("icon", "⚡"),
-                            script    = o.optString("script", ""),
-                            enabled   = false,
-                            category  = o.optString("category", ""),
-                            runTiming = o.optString("runTiming", "page_end"),
-                            domains   = o.optString("domains", "")
-                        ))
-                        imported++
-                    }
-                    persistCustomScripts()
-                    Toast.makeText(this,
-                        "✓ Imported $imported script${if (imported != 1) "s" else ""}${if (skipped > 0) " ($skipped skipped)" else ""}",
-                        Toast.LENGTH_LONG).show()
-                    binding.root.post { refreshPanelContent() }
-                } catch (e: Exception) {
-                    Toast.makeText(this, "⚠ Invalid JSON: ${e.message?.take(80)}", Toast.LENGTH_LONG).show()
+        val importActions = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 8.dp() }
+        }
+        importActions.addView(TextView(this).apply {
+            text = "📋"; textSize = 18f; gravity = Gravity.CENTER
+            setTextColor(C_TEXT)
+            contentDescription = "Paste JSON from clipboard"
+            minWidth = 48.dp(); minHeight = 44.dp()
+            background = GradientDrawable().apply {
+                setColor(Color.argb(38, 124, 111, 247))
+                cornerRadius = 9.dp().toFloat()
+                setStroke(1, Color.argb(90, 168, 156, 248))
+            }
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                val text = try {
+                    clipboard.primaryClip?.let { clip ->
+                        if (clip.itemCount > 0) {
+                            clip.getItemAt(0).coerceToText(this@MainActivity)?.toString().orEmpty()
+                        } else ""
+                    }.orEmpty()
+                } catch (_: Exception) { "" }
+                if (text.isBlank()) {
+                    Toast.makeText(this@MainActivity, "Clipboard is empty", Toast.LENGTH_SHORT).show()
+                } else {
+                    pasteField.setText(text)
+                    pasteField.setSelection(pasteField.text.length)
+                    Toast.makeText(this@MainActivity, "JSON pasted", Toast.LENGTH_SHORT).show()
                 }
             }
-            .setNegativeButton("Cancel", null).show()
+        })
+        importActions.addView(TextView(this).apply {
+            text = "📂  Choose JSON file"; textSize = 12f; typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(C_TEXT)
+            minHeight = 44.dp()
+            layoutParams = LinearLayout.LayoutParams(
+                0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+            ).apply { leftMargin = 8.dp() }
+            background = GradientDrawable().apply {
+                setColor(Color.argb(38, 124, 111, 247))
+                cornerRadius = 9.dp().toFloat()
+                setStroke(1, Color.argb(90, 168, 156, 248))
+            }
+            setOnClickListener {
+                try {
+                    customScriptJsonPickerLauncher.launch(
+                        arrayOf("application/json", "text/*", "application/octet-stream")
+                    )
+                } catch (error: Exception) {
+                    Toast.makeText(
+                        this@MainActivity,
+                        "Could not open file picker: ${error.message?.take(80) ?: "unknown error"}",
+                        Toast.LENGTH_LONG
+                    ).show()
+                }
+            }
+        })
+        root.addView(importActions)
+        root.addView(pasteField)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(root)
+            .setPositiveButton("Import", null)
+            .setNegativeButton("Cancel", null)
+            .create()
+        pendingCustomScriptImportDialog = dialog
+        dialog.setOnDismissListener {
+            if (pendingCustomScriptImportDialog === dialog) {
+                pendingCustomScriptImportDialog = null
+            }
+        }
+        dialog.setOnShowListener {
+            dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
+                if (importCustomScriptsJson(pasteField.text.toString())) dialog.dismiss()
+            }
+        }
+        dialog.show()
+    }
+
+    private fun importCustomScriptsJson(rawJson: String): Boolean {
+        val raw = rawJson.trim()
+        if (raw.isBlank()) {
+            Toast.makeText(this, "Nothing to import", Toast.LENGTH_SHORT).show()
+            return false
+        }
+
+        return try {
+            val arr = org.json.JSONArray(raw)
+            val existingIds = customScriptsList.mapTo(mutableSetOf()) { it.id }
+            val toImport = mutableListOf<CustomScript>()
+            var skipped = 0
+            for (i in 0 until arr.length()) {
+                val o = arr.getJSONObject(i)
+                val id = o.optString("id").ifBlank { "cs_${System.currentTimeMillis()}_$i" }
+                if (!existingIds.add(id)) {
+                    skipped++
+                    continue
+                }
+                toImport.add(
+                    CustomScript(
+                        id = id,
+                        name = o.optString("name", "Imported Script"),
+                        icon = o.optString("icon", "⚡"),
+                        script = o.optString("script", ""),
+                        enabled = false,
+                        category = o.optString("category", ""),
+                        runTiming = o.optString("runTiming", "page_end"),
+                        domains = o.optString("domains", ""),
+                        pinned = o.optBoolean("pinned", false)
+                    )
+                )
+            }
+            customScriptsList.addAll(toImport)
+            movePinnedScriptsToTop()
+            persistCustomScripts()
+            Toast.makeText(
+                this,
+                "✓ Imported ${toImport.size} script${if (toImport.size != 1) "s" else ""}" +
+                    if (skipped > 0) " ($skipped skipped)" else "",
+                Toast.LENGTH_LONG
+            ).show()
+            binding.root.post { refreshPanelContent() }
+            true
+        } catch (error: Exception) {
+            Toast.makeText(
+                this,
+                "⚠ Invalid JSON: ${error.message?.take(80) ?: "invalid file"}",
+                Toast.LENGTH_LONG
+            ).show()
+            false
+        }
     }
 }
 
