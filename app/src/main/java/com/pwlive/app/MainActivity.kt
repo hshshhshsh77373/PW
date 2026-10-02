@@ -325,8 +325,10 @@ class MainActivity : AppCompatActivity() {
         // ── ChatGPT WebView persistence ────────────────────────────────────────
         const val PREF_CHATGPT_URL            = "chatgpt_last_url"         // last visited URL
         const val PREF_CHATGPT_HISTORY        = "chatgpt_url_history"      // JSON array of URLs (back stack)
-        const val PREF_CHATGPT_DEFAULT_URL    = "chatgpt_default_url"      // user-chosen default/home URL
-        const val PREF_CHATGPT_DEFAULT_ENABLED = "chatgpt_default_enabled"
+        const val PREF_CHATGPT_DEFAULT_URL    = "chatgpt_default_url"      // legacy default, migrated to the AI tab default
+        const val PREF_CHATGPT_DEFAULT_ENABLED = "chatgpt_default_enabled" // legacy enable flag
+        const val PREF_AI_TAB_DEFAULT_URL     = "ai_tab_default_url"
+        const val PREF_AI_TAB_DEFAULT_ENABLED = "ai_tab_default_enabled"
 
         // ── DeepSeek WebView persistence ───────────────────────────────────────
         const val PREF_DEEPSEEK_URL           = "deepseek_last_url"        // last visited URL
@@ -3623,14 +3625,10 @@ class MainActivity : AppCompatActivity() {
 
             container.addView(defaultPageCard)
 
-            // ── ChatGPT AI Tab — Default URL card ────────────────────────────
-            val savedAiDefaultUrl  = prefs.getString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com") ?: "https://chatgpt.com"
-            val liveChatGptUrl = aiWebView?.url
-                ?.takeIf { it.isNotBlank() && it != "about:blank" }
-                ?: prefs.getString(PREF_CHATGPT_URL, null)
-                    ?.takeIf { it.isNotBlank() && it != "about:blank" }
-            val currentAiUrl = (liveChatGptUrl ?: savedAiDefaultUrl).trimEnd('/')
-            val isAiCurrentDefault = currentAiUrl == savedAiDefaultUrl.trimEnd('/')
+            // ── AI tab default URL: any page open in the active provider WebView ──
+            val savedAiDefaultUrl = getAiTabDefaultUrl(prefs) ?: "https://chatgpt.com"
+            val currentAiUrl = currentAiTabUrl() ?: activeAiProviderOption().homeUrl
+            val isAiDefaultEnabled = isAiTabDefaultEnabled(prefs)
 
             val aiDefaultCard = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
@@ -3660,13 +3658,17 @@ class MainActivity : AppCompatActivity() {
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             }
             aiLabelCol.addView(TextView(this).apply {
-                text = "ChatGPT AI Tab — Default URL"
+                text = "AI Tab — Default URL"
                 textSize = 13.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(cText)
             })
             aiLabelCol.addView(TextView(this).apply {
-                text = "Opens: ${shortLabel(savedAiDefaultUrl)}"
+                text = if (isAiDefaultEnabled) {
+                    "Opens: ${shortLabel(savedAiDefaultUrl)}"
+                } else {
+                    "Default off · saved: ${shortLabel(savedAiDefaultUrl)}"
+                }
                 textSize = 11f
                 setTextColor(cSub)
                 setPadding(0, 2.dp(), 0, 0)
@@ -3674,40 +3676,33 @@ class MainActivity : AppCompatActivity() {
             aiTopRow.addView(aiLabelCol)
 
             val cbAiDefault = android.widget.CheckBox(this).apply {
-                isChecked = isAiCurrentDefault
+                isChecked = isAiDefaultEnabled
                 buttonTintList = android.content.res.ColorStateList.valueOf(cAccent)
             }
             aiTopRow.addView(cbAiDefault)
             aiDefaultCard.addView(aiTopRow)
 
-            // Status line showing the current AI-tab URL
-            val aiCpColor  = if (isAiCurrentDefault) cSuccess else cSub
-            val aiCpPrefix = if (isAiCurrentDefault) "✔ Default: " else "📍 Current AI tab: "
+            // Always show the active AI-tab URL, including ordinary websites.
             aiDefaultCard.addView(TextView(this).apply {
-                text = "$aiCpPrefix${shortLabel(currentAiUrl)}"
+                text = "📍 Current AI tab: ${shortLabel(currentAiUrl)}"
                 textSize = 10.5f
-                setTextColor(aiCpColor)
+                setTextColor(cSub)
                 setPadding(50.dp(), 6.dp(), 0, 0)
             })
 
             cbAiDefault.setOnCheckedChangeListener { _, isChecked ->
                 if (isChecked) {
-                    val url = aiWebView?.url
-                        ?.takeIf { it.isNotBlank() && it != "about:blank" }
-                        ?: prefs.getString(PREF_CHATGPT_URL, null)
-                            ?.takeIf { it.isNotBlank() && it != "about:blank" }
-                        ?: "https://chatgpt.com"
+                    val url = currentAiTabUrl() ?: activeAiProviderOption().homeUrl
                     prefs.edit()
-                        .putString(PREF_CHATGPT_DEFAULT_URL, url)
-                        .putBoolean(PREF_CHATGPT_DEFAULT_ENABLED, true)
+                        .putString(PREF_AI_TAB_DEFAULT_URL, url)
+                        .putBoolean(PREF_AI_TAB_DEFAULT_ENABLED, true)
                         .apply()
-                    Toast.makeText(this, "✓ AI tab default saved!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "✓ AI tab startup URL saved!", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit()
-                        .putString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com")
-                        .putBoolean(PREF_CHATGPT_DEFAULT_ENABLED, false)
+                        .putBoolean(PREF_AI_TAB_DEFAULT_ENABLED, false)
                         .apply()
-                    Toast.makeText(this, "Reset to chatgpt.com", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "AI tab startup URL turned off", Toast.LENGTH_SHORT).show()
                 }
                 binding.root.post { refreshPanelContent() }
             }
@@ -5786,21 +5781,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
         }
         wv.webChromeClient = createAiWebChromeClient()
-        // Resume at last-visited URL; fall back to user-chosen default; then chatgpt.com
-        val prefs2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val savedDefaultUrl = prefs2.getString(
-            PREF_CHATGPT_DEFAULT_URL,
-            "https://chatgpt.com"
-        ) ?: "https://chatgpt.com"
-        val hasCustomSavedDefault = savedDefaultUrl.trimEnd('/') != "https://chatgpt.com"
-        val useSavedDefault = prefs2.getBoolean(
-            PREF_CHATGPT_DEFAULT_ENABLED,
-            hasCustomSavedDefault
-        )
-        val lastVisitedUrl = prefs2.getString(PREF_CHATGPT_URL, null)
-            ?.takeIf { it.isNotBlank() && it != "about:blank" }
-        val resumeUrl = if (useSavedDefault) savedDefaultUrl
-            else lastVisitedUrl ?: savedDefaultUrl
+        // The optional shared AI-tab default overrides this provider's last page.
+        val resumeUrl = resolveAiProviderStartupUrl("chatgpt", "https://chatgpt.com")
         wv.loadUrl(resumeUrl)
         aiWebView = wv
         return wv
@@ -5838,11 +5820,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
         }
         wv.webChromeClient = createAiWebChromeClient()
-        // Resume at last-visited URL; fall back to user-chosen default; then chat.deepseek.com
-        val prefs2 = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-        val resumeUrl = prefs2.getString(PREF_DEEPSEEK_URL, null)
-            ?: prefs2.getString(PREF_DEEPSEEK_DEFAULT_URL, "https://chat.deepseek.com")
-            ?: "https://chat.deepseek.com"
+        // The optional shared AI-tab default overrides this provider's last page.
+        val resumeUrl = resolveAiProviderStartupUrl("deepseek", "https://chat.deepseek.com")
         wv.loadUrl(resumeUrl)
         deepSeekWebView = wv
         return wv
@@ -5872,10 +5851,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         wv.webChromeClient = createAiWebChromeClient()
         otherAiWebViews[provider.id] = wv
-        val savedUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-            .getString(otherAiUrlPreference(provider.id), null)
-            ?.takeIf { it.isNotBlank() && it != "about:blank" }
-        wv.loadUrl(savedUrl ?: provider.homeUrl)
+        wv.loadUrl(resolveAiProviderStartupUrl(provider.id, provider.homeUrl))
         return wv
     }
 
@@ -5885,6 +5861,56 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         if (url.isBlank() || url == "about:blank") return
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .edit().putString(otherAiUrlPreference(providerId), url).apply()
+    }
+
+    private fun usableAiTabUrl(url: String?): String? =
+        url?.takeIf { it.isNotBlank() && it != "about:blank" }
+
+    private fun getAiTabDefaultUrl(prefs: android.content.SharedPreferences): String? =
+        usableAiTabUrl(prefs.getString(PREF_AI_TAB_DEFAULT_URL, null))
+            ?: usableAiTabUrl(prefs.getString(PREF_CHATGPT_DEFAULT_URL, "https://chatgpt.com"))
+
+    private fun isAiTabDefaultEnabled(prefs: android.content.SharedPreferences): Boolean {
+        val legacyDefaultUrl = prefs.getString(
+            PREF_CHATGPT_DEFAULT_URL,
+            "https://chatgpt.com"
+        ) ?: "https://chatgpt.com"
+        val legacyDefaultEnabled = prefs.getBoolean(
+            PREF_CHATGPT_DEFAULT_ENABLED,
+            legacyDefaultUrl.trimEnd('/') != "https://chatgpt.com"
+        )
+        return prefs.getBoolean(PREF_AI_TAB_DEFAULT_ENABLED, legacyDefaultEnabled)
+    }
+
+    private fun savedAiProviderUrl(
+        prefs: android.content.SharedPreferences,
+        providerId: String
+    ): String? {
+        val saved = when (providerId) {
+            "chatgpt" -> prefs.getString(PREF_CHATGPT_URL, null)
+                ?: prefs.getString(PREF_CHATGPT_DEFAULT_URL, null)
+            "deepseek" -> prefs.getString(PREF_DEEPSEEK_URL, null)
+                ?: prefs.getString(PREF_DEEPSEEK_DEFAULT_URL, null)
+            else -> prefs.getString(otherAiUrlPreference(providerId), null)
+        }
+        return usableAiTabUrl(saved)
+    }
+
+    /** The current active provider URL, including ordinary non-AI websites. */
+    private fun currentAiTabUrl(): String? {
+        usableAiTabUrl(activeAiWebViewOrNull()?.url)?.let { return it }
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        val savedOrDefault = savedAiProviderUrl(prefs, activeAiProvider)
+            ?: (if (isAiTabDefaultEnabled(prefs)) getAiTabDefaultUrl(prefs) else null)
+        return savedOrDefault ?: activeAiProviderOption().homeUrl
+    }
+
+    private fun resolveAiProviderStartupUrl(providerId: String, homeUrl: String): String {
+        val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+        if (isAiTabDefaultEnabled(prefs)) {
+            getAiTabDefaultUrl(prefs)?.let { return it }
+        }
+        return savedAiProviderUrl(prefs, providerId) ?: homeUrl
     }
 
     private fun activeAiWebViewOrNull(): android.webkit.WebView? = when (activeAiProvider) {
