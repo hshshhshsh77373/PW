@@ -169,6 +169,14 @@ class MainActivity : AppCompatActivity() {
     data class AiFeature(val id: String, val name: String, val icon: String,
                          val description: String, val enableJs: String, val disableJs: String)
 
+    private data class AiProviderOption(
+        val id: String,
+        val name: String,
+        val homeUrl: String,
+        val faviconDomain: String,
+        val accent: Int
+    )
+
     /**
      * A user-saved JavaScript snippet that becomes a permanent ON/OFF toggle.
      *
@@ -205,11 +213,26 @@ class MainActivity : AppCompatActivity() {
     private var terminalBoundsSyncPosted = false
     private var chipBarWrapper       : LinearLayout? = null
     private var aiStickyContainer    : LinearLayout? = null   // AI chat input pinned below scroll
+    private var aiBrowserToolbar     : LinearLayout? = null   // Native controls below the active AI WebView
     // consoleView removed — panel is never swapped during console mode
     private var aiWebView            : android.webkit.WebView? = null  // ChatGPT.com WebView in AI tab
     private var deepSeekWebView      : android.webkit.WebView? = null  // DeepSeek WebView in AI tab
-    private var activeAiProvider     = "chatgpt"   // "chatgpt" or "deepseek"
+    private val otherAiWebViews      = mutableMapOf<String, android.webkit.WebView>()
+    private val aiProviderIconCache  = java.util.concurrent.ConcurrentHashMap<String, Bitmap>()
+    private val aiProviderIconExecutor by lazy { java.util.concurrent.Executors.newFixedThreadPool(3) }
+    private var activeAiProvider     = "chatgpt"
     private var aiProviderBtn        : TextView? = null   // header button to switch AI provider
+    private val aiProviderOptions = listOf(
+        AiProviderOption("chatgpt", "ChatGPT", "https://chatgpt.com/", "chatgpt.com", Color.parseColor("#10A37F")),
+        AiProviderOption("deepseek", "DeepSeek", "https://chat.deepseek.com/", "chat.deepseek.com", Color.parseColor("#4D9EFF")),
+        AiProviderOption("claude", "Claude", "https://claude.ai/", "claude.ai", Color.parseColor("#D97757")),
+        AiProviderOption("gemini", "Gemini", "https://gemini.google.com/app", "gemini.google.com", Color.parseColor("#8E75FF")),
+        AiProviderOption("perplexity", "Perplexity", "https://www.perplexity.ai/", "perplexity.ai", Color.parseColor("#20B8CD")),
+        AiProviderOption("copilot", "Copilot", "https://copilot.microsoft.com/", "copilot.microsoft.com", Color.parseColor("#4C8BF5")),
+        AiProviderOption("notebooklm", "NotebookLM", "https://notebooklm.google.com/", "notebooklm.google.com", Color.parseColor("#8AB4F8")),
+        AiProviderOption("poe", "Poe", "https://poe.com/", "poe.com", Color.parseColor("#8B72F8")),
+        AiProviderOption("qwen", "Qwen", "https://chat.qwen.ai/", "chat.qwen.ai", Color.parseColor("#6A8BFF"))
+    )
 
     // ── VideoPlayer panel state ───────────────────────────────────────────────
     private var videoPlayerLocked    = false
@@ -305,7 +328,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_DEEPSEEK_DEFAULT_URL   = "deepseek_default_url"     // user-chosen default/home URL
 
         // ── Last-used AI provider ──────────────────────────────────────────────
-        const val PREF_LAST_AI_PROVIDER       = "last_ai_provider"         // "chatgpt" or "deepseek"
+        const val PREF_LAST_AI_PROVIDER       = "last_ai_provider"         // selected AI provider id
 
         private val RUNTIME_PERMISSIONS = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             arrayOf(
@@ -412,7 +435,8 @@ class MainActivity : AppCompatActivity() {
         forceInAppEnabled     = prefs.getBoolean(PREF_FORCE_IN_APP, false)
         adBlockEnabled        = prefs.getBoolean(PREF_AD_BLOCK, false)
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
-        activeAiProvider      = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
+        val savedAiProvider = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
+        activeAiProvider = aiProviderOptions.firstOrNull { it.id == savedAiProvider }?.id ?: "chatgpt"
         videoPlaybackRate     = prefs.getFloat(PREF_VIDEO_PLAYBACK_RATE, 1.0f).coerceIn(0.25f, 5.0f)
         pipFeatureEnabled     = prefs.getBoolean(PREF_PIP_ENABLED, false)
         globalAnnotationEnabled = prefs.getBoolean(PREF_GLOBAL_ANNOTATION, false)
@@ -2595,6 +2619,10 @@ class MainActivity : AppCompatActivity() {
         card.addView(resizeContainer, LinearLayout.LayoutParams(
             LinearLayout.LayoutParams.MATCH_PARENT, 32.dp()))
         panelResizeHandle = resizeContainer
+        aiBrowserToolbar = buildAiBrowserToolbar().also { toolbar ->
+            toolbar.visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
+            card.addView(toolbar, card.indexOfChild(resizeContainer))
+        }
 
         var rStartX = 0f; var rStartY = 0f; var rStartW = 0; var rStartScrollH = 0
         resizeHandle.setOnTouchListener { _, ev ->
@@ -2623,8 +2651,8 @@ class MainActivity : AppCompatActivity() {
                         (sv.layoutParams as? LinearLayout.LayoutParams)?.height = newH
                         sv.requestLayout()
                     }
-                    // Also resize the AI WebView when it is the visible content pane
-                    aiWebView?.let { wv ->
+                    // Resize whichever provider is visible in the AI tab.
+                    activeAiWebViewOrNull()?.let { wv ->
                         if (wv.parent != null) {
                             (wv.layoutParams as? LinearLayout.LayoutParams)?.height = newH
                             wv.requestLayout()
@@ -2923,6 +2951,7 @@ class MainActivity : AppCompatActivity() {
                                 activeFilterChip = id
                                 prefs.edit().putString(PREF_ACTIVE_CHIP, id).apply()
                                 refreshActiveStates()
+                                updateAiProviderBtnAppearance()
                                 refreshPanelContent()
                             }
                         }
@@ -5760,21 +5789,69 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         return wv
     }
 
-    /** Show the active AI WebView (ChatGPT or DeepSeek) — hide normal scroll area. */
+    @SuppressLint("SetJavaScriptEnabled")
+    private fun getOrInitOtherAiWebView(provider: AiProviderOption): android.webkit.WebView {
+        otherAiWebViews[provider.id]?.let { return it }
+        val wv = android.webkit.WebView(this)
+        wv.settings.apply {
+            javaScriptEnabled = true
+            domStorageEnabled = true
+            databaseEnabled = true
+            allowFileAccess = false
+            useWideViewPort = true
+            loadWithOverviewMode = true
+            setSupportZoom(true)
+            builtInZoomControls = false
+            displayZoomControls = false
+            mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
+            userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
+        }
+        wv.webViewClient = object : android.webkit.WebViewClient() {
+            override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                if (url.isNotBlank() && url != "about:blank") saveOtherAiUrl(provider.id, url)
+            }
+        }
+        wv.webChromeClient = createAiWebChromeClient()
+        otherAiWebViews[provider.id] = wv
+        val savedUrl = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .getString(otherAiUrlPreference(provider.id), null)
+            ?.takeIf { it.isNotBlank() && it != "about:blank" }
+        wv.loadUrl(savedUrl ?: provider.homeUrl)
+        return wv
+    }
+
+    private fun otherAiUrlPreference(providerId: String) = "ai_${providerId}_last_url"
+
+    private fun saveOtherAiUrl(providerId: String, url: String) {
+        if (url.isBlank() || url == "about:blank") return
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putString(otherAiUrlPreference(providerId), url).apply()
+    }
+
+    private fun activeAiWebViewOrNull(): android.webkit.WebView? = when (activeAiProvider) {
+        "chatgpt" -> aiWebView
+        "deepseek" -> deepSeekWebView
+        else -> otherAiWebViews[activeAiProvider]
+    }
+
+    private fun activeAiProviderOption(): AiProviderOption =
+        aiProviderOptions.firstOrNull { it.id == activeAiProvider } ?: aiProviderOptions.first()
+
+    /** Show the active provider WebView — the AI tab uses the native toolbar below it. */
     private fun showAiWebView() {
         val card = panelCard ?: return
+        aiBrowserToolbar?.visibility = View.VISIBLE
         // Remove any old sticky AI input
         aiStickyContainer?.let { card.removeView(it) }; aiStickyContainer = null
         // Hide scroll view
         panelScrollView?.visibility = View.GONE
-        // Hide whichever AI is NOT active so only one is visible
-        if (activeAiProvider == "deepseek") {
-            aiWebView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
-        } else {
-            deepSeekWebView?.let { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        listOfNotNull(aiWebView, deepSeekWebView).plus(otherAiWebViews.values)
+            .forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        val wv = when (activeAiProvider) {
+            "chatgpt" -> getOrInitAiWebView()
+            "deepseek" -> getOrInitDeepSeekWebView()
+            else -> getOrInitOtherAiWebView(activeAiProviderOption())
         }
-        val wv = if (activeAiProvider == "deepseek") getOrInitDeepSeekWebView()
-                 else getOrInitAiWebView()
         if (wv.parent != null) return   // already attached
         // Use same height as the scroll view would occupy
         val h = if (panelScrollHeight > 0) panelScrollHeight
@@ -5786,18 +5863,25 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         card.addView(wv, insertIdx)
     }
 
-    /** Remove both AI WebViews from the panel and restore the scroll area. */
+    /** Remove provider pages from the panel and restore the normal scroll area. */
     private fun hideAiWebView() {
-        aiWebView?.let { wv ->
-            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-        }
-        deepSeekWebView?.let { wv ->
-            (wv.parent as? android.view.ViewGroup)?.removeView(wv)
-        }
+        listOfNotNull(aiWebView, deepSeekWebView).plus(otherAiWebViews.values)
+            .forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        aiBrowserToolbar?.visibility = View.GONE
         panelScrollView?.visibility = View.VISIBLE
     }
 
     // ── AI provider switching ─────────────────────────────────────────────────
+
+    private fun persistActiveAiUrl() {
+        val url = activeAiWebViewOrNull()?.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+            ?: return
+        when (activeAiProvider) {
+            "chatgpt" -> saveChatGptUrl(url)
+            "deepseek" -> saveDeepSeekUrl(url)
+            else -> saveOtherAiUrl(activeAiProvider, url)
+        }
+    }
 
     /**
      * Switch the active AI provider and persist the choice. If the AI tab is
@@ -5805,6 +5889,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      */
     private fun switchAiProvider(provider: String) {
         if (provider == activeAiProvider) return
+        persistActiveAiUrl()
         activeAiProvider = provider
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .edit().putString(PREF_LAST_AI_PROVIDER, provider).apply()
@@ -5815,28 +5900,364 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
     }
 
-    /**
-     * Update the header AI provider switcher button: visible only on the AI tab,
-     * icon shows the ALTERNATE AI (the one you can switch TO).
-     */
+    /** Tap cycles ChatGPT, DeepSeek, and Claude; long-press opens the full provider grid. */
     private fun updateAiProviderBtnAppearance() {
         val btn = aiProviderBtn ?: return
         btn.visibility = if (activeFilterChip == "ai") View.VISIBLE else View.GONE
-        if (activeAiProvider == "chatgpt") {
-            // ChatGPT is active → offer to switch to DeepSeek (show whale icon)
-            btn.text = "🐋"
-            btn.setTextColor(Color.parseColor("#4D9EFF"))
-            btn.setOnClickListener { switchAiProvider("deepseek") }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                btn.tooltipText = "Switch to DeepSeek"
+        val cycle = listOf("chatgpt", "deepseek", "claude")
+        val currentIndex = cycle.indexOf(activeAiProvider).takeIf { it >= 0 } ?: -1
+        val nextProvider = aiProviderOptions.first { it.id == cycle[(currentIndex + 1) % cycle.size] }
+        btn.text = when (nextProvider.id) {
+            "deepseek" -> "🐋"
+            "claude" -> "C"
+            else -> "G"
+        }
+        btn.setTextColor(nextProvider.accent)
+        btn.contentDescription = "Switch to ${nextProvider.name}; long-press to choose an AI"
+        btn.setOnClickListener { switchAiProvider(nextProvider.id) }
+        btn.setOnLongClickListener {
+            showAiProviderPicker()
+            true
+        }
+        if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+            btn.tooltipText = "Tap: switch to ${nextProvider.name} • Long-press: all AI tools"
+        }
+    }
+
+    private fun aiDp(value: Int): Int =
+        (value * resources.displayMetrics.density + 0.5f).toInt()
+
+    /** Native controls stay outside provider pages and remain available on every AI-tab URL. */
+    private fun buildAiBrowserToolbar(): LinearLayout {
+        val toolbar = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER
+            setPadding(aiDp(8), aiDp(3), aiDp(8), aiDp(3))
+            setBackgroundColor(Color.parseColor("#18162F"))
+        }
+
+        fun addIcon(glyph: String, description: String, tint: Int, action: () -> Unit) {
+            val button = TextView(this).apply {
+                text = glyph
+                textSize = 23f
+                gravity = Gravity.CENTER
+                setTextColor(tint)
+                contentDescription = description
+                isClickable = true
+                isFocusable = true
+                background = GradientDrawable().apply {
+                    shape = GradientDrawable.RECTANGLE
+                    setColor(Color.TRANSPARENT)
+                    cornerRadius = aiDp(12).toFloat()
+                }
+                layoutParams = LinearLayout.LayoutParams(0, aiDp(44), 1f).apply {
+                    leftMargin = aiDp(3)
+                    rightMargin = aiDp(3)
+                }
+                if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                    tooltipText = description
+                }
+                setOnClickListener { action() }
             }
-        } else {
-            // DeepSeek is active → offer to switch to ChatGPT (show "G" icon)
-            btn.text = "G"
-            btn.setTextColor(Color.parseColor("#10a37f"))
-            btn.setOnClickListener { switchAiProvider("chatgpt") }
-            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
-                btn.tooltipText = "Switch to ChatGPT"
+            toolbar.addView(button)
+        }
+
+        addIcon("‹", "Back", Color.parseColor("#C8C3F3")) { navigateAiWebViewBack() }
+        addIcon("⌂", "Home", Color.parseColor("#A89CF8")) {
+            activeAiWebViewOrNull()?.loadUrl(activeAiProviderOption().homeUrl)
+        }
+        addIcon("✎", "Open URL or search", Color.parseColor("#A89CF8")) {
+            showAiAddressDialog()
+        }
+        addIcon("↻", "Refresh", Color.parseColor("#4ADE80")) {
+            activeAiWebViewOrNull()?.reload()
+        }
+        return toolbar
+    }
+
+    private fun navigateAiWebViewBack() {
+        val webView = activeAiWebViewOrNull() ?: return
+        if (webView.canGoBack()) {
+            webView.goBack()
+            return
+        }
+        val fallback = when (activeAiProvider) {
+            "chatgpt" -> popChatGptHistory()
+            "deepseek" -> popDeepSeekHistory()
+            else -> null
+        }
+        if (fallback != null) webView.loadUrl(fallback)
+        else Toast.makeText(this, "No previous page", Toast.LENGTH_SHORT).show()
+    }
+
+    /** The AI-tab address dialog mirrors the app-header URL editor, including clipboard paste. */
+    private fun showAiAddressDialog() {
+        val webView = activeAiWebViewOrNull() ?: return
+        val dialogLayout = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(aiDp(20), aiDp(16), aiDp(20), aiDp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#1C1B3A"))
+                cornerRadius = aiDp(16).toFloat()
+            }
+        }
+        dialogLayout.addView(TextView(this).apply {
+            text = "Open a website or search"
+            textSize = 15f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#EDE9FF"))
+            setPadding(0, 0, 0, aiDp(10))
+        })
+        val urlInput = EditText(this).apply {
+            setText(webView.url.orEmpty())
+            textSize = 12f
+            setTextColor(Color.parseColor("#EDE9FF"))
+            setHintTextColor(Color.parseColor("#9892C8"))
+            hint = "Enter a URL or search Google"
+            inputType = android.text.InputType.TYPE_CLASS_TEXT
+            setSingleLine(true)
+            imeOptions = android.view.inputmethod.EditorInfo.IME_ACTION_GO
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#0F0D2B"))
+                cornerRadius = aiDp(10).toFloat()
+                setStroke(aiDp(1), Color.parseColor("#4A4490"))
+            }
+            setPadding(aiDp(12), aiDp(10), aiDp(12), aiDp(10))
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            )
+            selectAll()
+        }
+        dialogLayout.addView(urlInput)
+
+        val pasteRow = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.END
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { topMargin = aiDp(6) }
+        }
+        pasteRow.addView(TextView(this).apply {
+            text = "📋 Paste"
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#A89CF8"))
+            setPadding(aiDp(10), aiDp(6), aiDp(10), aiDp(6))
+            background = GradientDrawable().apply {
+                setColor(Color.argb(50, 124, 111, 247))
+                cornerRadius = aiDp(8).toFloat()
+                setStroke(aiDp(1), Color.argb(100, 168, 156, 248))
+            }
+            setOnClickListener {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.primaryClip?.takeIf { it.itemCount > 0 }?.let { clip ->
+                    urlInput.setText(clip.getItemAt(0).coerceToText(this@MainActivity))
+                    urlInput.setSelection(urlInput.text.length)
+                }
+            }
+        })
+        dialogLayout.addView(pasteRow)
+
+        val dialog = AlertDialog.Builder(this)
+            .setView(dialogLayout)
+            .setPositiveButton("Go / Search") { _, _ ->
+                val input = urlInput.text.toString().trim()
+                if (input.isBlank()) {
+                    webView.loadUrl("https://www.google.com/")
+                } else {
+                    webView.loadUrl(resolveAddressInput(input) ?: googleSearchUrl(input))
+                }
+            }
+            .setNegativeButton("Cancel", null)
+            .create()
+        dialog.setOnShowListener {
+            dialog.window?.setBackgroundDrawable(
+                android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+            )
+            urlInput.setOnEditorActionListener { _, actionId, event ->
+                val goAction =
+                    actionId == android.view.inputmethod.EditorInfo.IME_ACTION_GO ||
+                        actionId == android.view.inputmethod.EditorInfo.IME_ACTION_DONE ||
+                        (event?.keyCode == android.view.KeyEvent.KEYCODE_ENTER &&
+                            event.action == android.view.KeyEvent.ACTION_DOWN)
+                if (goAction) {
+                    dialog.getButton(AlertDialog.BUTTON_POSITIVE).performClick()
+                    true
+                } else false
+            }
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        )
+    }
+
+    private fun showAiProviderPicker() {
+        val content = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(aiDp(16), aiDp(15), aiDp(16), aiDp(12))
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#17152C"))
+                cornerRadius = aiDp(22).toFloat()
+                setStroke(aiDp(1), Color.parseColor("#514A90"))
+            }
+        }
+        content.addView(TextView(this).apply {
+            text = "Choose an AI"
+            textSize = 20f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(Color.parseColor("#F3F0FF"))
+        })
+        content.addView(TextView(this).apply {
+            text = "Study, research, and coding assistants"
+            textSize = 12f
+            setTextColor(Color.parseColor("#A7A1CC"))
+            setPadding(0, aiDp(3), 0, aiDp(12))
+        })
+
+        val grid = LinearLayout(this).apply { orientation = LinearLayout.VERTICAL }
+        aiProviderOptions.chunked(3).forEach { rowOptions ->
+            val row = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER
+            }
+            rowOptions.forEach { provider ->
+                val selected = provider.id == activeAiProvider
+                val tile = LinearLayout(this).apply {
+                    orientation = LinearLayout.VERTICAL
+                    gravity = Gravity.CENTER
+                    setPadding(aiDp(4), aiDp(9), aiDp(4), aiDp(8))
+                    background = GradientDrawable().apply {
+                        setColor(if (selected) Color.argb(42, 124, 111, 247) else Color.parseColor("#211F3C"))
+                        cornerRadius = aiDp(14).toFloat()
+                        setStroke(
+                            aiDp(if (selected) 1 else 1),
+                            if (selected) Color.parseColor("#8B7DFF") else Color.parseColor("#363253")
+                        )
+                    }
+                    isClickable = true
+                    isFocusable = true
+                    layoutParams = LinearLayout.LayoutParams(0, aiDp(99), 1f).apply {
+                        leftMargin = aiDp(4)
+                        rightMargin = aiDp(4)
+                        bottomMargin = aiDp(8)
+                    }
+                }
+                val iconFrame = FrameLayout(this).apply {
+                    background = GradientDrawable().apply {
+                        shape = GradientDrawable.OVAL
+                        setColor(Color.parseColor("#302D4F"))
+                    }
+                    layoutParams = LinearLayout.LayoutParams(aiDp(42), aiDp(42)).apply {
+                        bottomMargin = aiDp(5)
+                    }
+                }
+                val iconFallback = TextView(this).apply {
+                    text = provider.name.take(1)
+                    textSize = 18f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    setTextColor(provider.accent)
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                }
+                val icon = ImageView(this).apply {
+                    scaleType = ImageView.ScaleType.CENTER_INSIDE
+                    tag = provider.id
+                    layoutParams = FrameLayout.LayoutParams(
+                        FrameLayout.LayoutParams.MATCH_PARENT,
+                        FrameLayout.LayoutParams.MATCH_PARENT
+                    )
+                }
+                iconFrame.addView(iconFallback)
+                iconFrame.addView(icon)
+                tile.addView(iconFrame)
+                tile.addView(TextView(this).apply {
+                    text = provider.name
+                    textSize = 11.5f
+                    typeface = Typeface.DEFAULT_BOLD
+                    gravity = Gravity.CENTER
+                    maxLines = 1
+                    setTextColor(Color.parseColor("#EEEAFE"))
+                })
+                tile.tag = provider.id
+                row.addView(tile)
+                loadAiProviderFavicon(provider, icon, iconFallback)
+            }
+            repeat(3 - rowOptions.size) {
+                row.addView(View(this), LinearLayout.LayoutParams(0, aiDp(99), 1f).apply {
+                    leftMargin = aiDp(4)
+                    rightMargin = aiDp(4)
+                })
+            }
+            grid.addView(row)
+        }
+        content.addView(grid)
+        val dialog = AlertDialog.Builder(this).setView(content).create()
+        // Resolve the picker dialog through a click listener after it has been created.
+        for (rowIndex in 0 until grid.childCount) {
+            val row = grid.getChildAt(rowIndex) as? ViewGroup ?: continue
+            for (tileIndex in 0 until row.childCount) {
+                val tile = row.getChildAt(tileIndex)
+                val providerId = tile.tag as? String ?: continue
+                tile.setOnClickListener {
+                    switchAiProvider(providerId)
+                    dialog.dismiss()
+                }
+            }
+        }
+        dialog.show()
+        dialog.window?.setBackgroundDrawable(
+            android.graphics.drawable.ColorDrawable(Color.TRANSPARENT)
+        )
+        dialog.window?.setLayout(
+            (resources.displayMetrics.widthPixels * 0.92f).toInt(),
+            WindowManager.LayoutParams.WRAP_CONTENT
+        )
+    }
+
+    private fun loadAiProviderFavicon(
+        provider: AiProviderOption,
+        imageView: ImageView,
+        fallbackView: TextView
+    ) {
+        aiProviderIconCache[provider.id]?.let { cached ->
+            imageView.setImageBitmap(cached)
+            fallbackView.visibility = View.GONE
+            return
+        }
+        aiProviderIconExecutor.execute {
+            val bitmap = try {
+                val faviconUrl = Uri.parse("https://www.google.com/s2/favicons")
+                    .buildUpon()
+                    .appendQueryParameter("domain", provider.faviconDomain)
+                    .appendQueryParameter("sz", "128")
+                    .build()
+                    .toString()
+                val connection = java.net.URL(faviconUrl).openConnection() as java.net.HttpURLConnection
+                try {
+                    connection.connectTimeout = 4500
+                    connection.readTimeout = 4500
+                    connection.setRequestProperty("User-Agent", "Mozilla/5.0")
+                    connection.inputStream.use { android.graphics.BitmapFactory.decodeStream(it) }
+                } finally {
+                    connection.disconnect()
+                }
+            } catch (_: Exception) {
+                null
+            }
+            if (bitmap != null) {
+                aiProviderIconCache[provider.id] = bitmap
+                runOnUiThread {
+                    if (imageView.tag == provider.id) {
+                        imageView.setImageBitmap(bitmap)
+                        fallbackView.visibility = View.GONE
+                    }
+                }
             }
         }
     }
@@ -7563,6 +7984,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         deepSeekWebView?.url?.takeIf { it.isNotBlank() && it != "about:blank" }?.let { url ->
             saveDeepSeekUrl(url)
         }
+        otherAiWebViews.forEach { (providerId, webView) ->
+            webView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
+                ?.let { saveOtherAiUrl(providerId, it) }
+        }
     }
 
     override fun onUserLeaveHint() {
@@ -7621,6 +8046,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         aiWebView = null
         deepSeekWebView?.apply { clearHistory(); removeAllViews(); destroy() }
         deepSeekWebView = null
+        otherAiWebViews.values.forEach { webView ->
+            webView.apply { clearHistory(); removeAllViews(); destroy() }
+        }
+        otherAiWebViews.clear()
+        aiProviderIconExecutor.shutdownNow()
         super.onDestroy()
     }
 
