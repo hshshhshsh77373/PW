@@ -326,6 +326,9 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
         const val PREF_CS_ACTIVE              = "custom_scripts_active"    // comma-sep enabled IDs
         const val PREF_CS_ORDER               = "custom_scripts_order"     // comma-sep ordered IDs
+        private const val PREF_CS_PW_BUNDLE_SEEDED = "custom_scripts_pw_bundle_seeded_v1"
+        private const val CS_ID_PW_NEXT_LECTURE_V24 = "pw_next_lecture_v24"
+        private const val CS_ID_PW_SUBJECT_NAV_V52 = "pw_subject_navigation_buttons_v52"
 
         // ── ChatGPT WebView persistence ────────────────────────────────────────
         const val PREF_CHATGPT_URL            = "chatgpt_last_url"         // last visited URL
@@ -492,6 +495,7 @@ class MainActivity : AppCompatActivity() {
 
         // Load saved custom scripts
         loadCustomScriptsFromPrefs(prefs)
+        seedBundledPwScriptsIfNeeded(prefs)
 
         // Keep screen on — honour saved preference
         if (keepScreenOnEnabled) {
@@ -8782,6 +8786,45 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         movePinnedScriptsToTop()
     }
 
+    private fun seedBundledPwScriptsIfNeeded(prefs: android.content.SharedPreferences) {
+        if (prefs.getBoolean(PREF_CS_PW_BUNDLE_SEEDED, false)) return
+
+        val bundledScripts = listOf(
+            CustomScript(
+                id = CS_ID_PW_NEXT_LECTURE_V24,
+                name = "PW Next-Lecture v2.4 FINAL",
+                icon = "⏭",
+                script = assets.open("pw_next_lecture_v24.js")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() },
+                enabled = false,
+                category = "PW Live",
+                runTiming = "page_end",
+                domains = "www.pw.live"
+            ),
+            CustomScript(
+                id = CS_ID_PW_SUBJECT_NAV_V52,
+                name = "PW Subject Navigation Buttons v5.2",
+                icon = "🎯",
+                script = assets.open("pw_subject_navigation_buttons_v52.js")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() },
+                enabled = false,
+                category = "PW Live",
+                runTiming = "page_end",
+                domains = "www.pw.live"
+            )
+        )
+        val existingIds = customScriptsList.mapTo(mutableSetOf()) { it.id }
+        bundledScripts.forEach { script ->
+            if (existingIds.add(script.id)) {
+                activeCustomScripts.remove(script.id)
+                customScriptsList.add(script)
+            }
+        }
+
+        persistCustomScripts()
+        prefs.edit().putBoolean(PREF_CS_PW_BUNDLE_SEEDED, true).apply()
+    }
+
     private fun movePinnedScriptsToTop() {
         val ordered = customScriptsList.filter { it.pinned } + customScriptsList.filterNot { it.pinned }
         customScriptsList.clear()
@@ -8870,6 +8913,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val safeId     = cs.id.replace("-", "_")
         val cleanupKey = "__cs_cleanup_$safeId"
         val guardKey   = "__cs_done_$safeId"
+        val bundledCleanup = when (cs.id) {
+            CS_ID_PW_NEXT_LECTURE_V24 ->
+                "try { if (window.__PWNextV24 && typeof window.__PWNextV24.destroy === 'function') window.__PWNextV24.destroy(); } finally { delete window.__PWNextV24; }"
+            CS_ID_PW_SUBJECT_NAV_V52 ->
+                "try { if (window.__PWNav && typeof window.__PWNav.destroy === 'function') window.__PWNav.destroy(); } finally { delete window.__PWNav; }"
+            else -> ""
+        }
         binding.webView.evaluateJavascript("""
             (function(){
               try {
@@ -8881,6 +8931,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                   try { window.__cleanupFunction(); } catch(_) {}
                 }
               } catch(e) {}
+              try { $bundledCleanup } catch(e) {}
             })();
         """.trimIndent(), null)
     }
