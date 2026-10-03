@@ -6107,7 +6107,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val toolbar = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER
-            setPadding(aiDp(8), aiDp(2), aiDp(8), aiDp(2))
+            setPadding(aiDp(8), 0, aiDp(8), 0)
             setBackgroundColor(Color.parseColor("#18162F"))
         }
 
@@ -6120,7 +6120,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 contentDescription = description
                 isClickable = true
                 isFocusable = true
-                layoutParams = LinearLayout.LayoutParams(0, aiDp(44), 1f).apply {
+                layoutParams = LinearLayout.LayoutParams(0, aiDp(35), 1f).apply {
                     leftMargin = aiDp(3)
                     rightMargin = aiDp(3)
                 }
