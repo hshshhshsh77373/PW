@@ -2647,7 +2647,7 @@ class MainActivity : AppCompatActivity() {
         miniPillView = pill
 
         // ── AI browser controls and resize handle share one bottom row ─────────
-        val bottomControlRowHeight = 48.dp()
+        val bottomControlRowHeight = 35.dp()
         val resizeContainer = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
