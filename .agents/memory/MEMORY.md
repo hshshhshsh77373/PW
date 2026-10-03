@@ -8,3 +8,5 @@
 - [Nested web builder dependencies](nested-web-builder-dependencies.md) — When installing for `/web`, match its declared Express 4 version; Express 5 breaks the existing wildcard route.
 - [Floating calculator interactions](floating-calculator-interactions.md) — Match the working annotation drag model for launcher/panel movement and keep display-state UI separate from the later OpenCalc engine pass.
 - [Global calculator overlay touch bounds](global-calculator-overlay.md) — Resize the system window with the visual calculator scale so outside app touches remain outside the panel.
+- [AI WebView sign-in boundary](ai-webview-auth-boundary.md) — Keep supported login popups and cookies in PW; Google Identity Services still blocks sign-in inside embedded WebViews.
+- [Android build authorization](android-build-authorization.md) — Do not run a local Android build unless the user explicitly authorizes it.

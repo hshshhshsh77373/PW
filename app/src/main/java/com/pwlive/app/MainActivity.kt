@@ -115,6 +115,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
+    private val aiPopupDialogs = mutableMapOf<WebView, android.app.Dialog>()
 
     // ── Live feature flags ────────────────────────────────────────────────────
     private var volumeLocked         = false
@@ -1805,6 +1806,10 @@ class MainActivity : AppCompatActivity() {
                 })
         }
 
+        configureWebViewCookies(webView)
+    }
+
+    private fun configureWebViewCookies(webView: WebView) {
         CookieManager.getInstance().apply {
             setAcceptCookie(true)
             setAcceptThirdPartyCookies(webView, true)
@@ -5773,9 +5778,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             setSupportZoom(true)
             builtInZoomControls    = false
             displayZoomControls    = false
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode       = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString        = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
         }
+        configureWebViewCookies(wv)
         wv.addJavascriptInterface(PwBridge("chatgpt"), "PwBridge")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
@@ -5786,9 +5794,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 }
             }
             override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
-                view.loadUrl(request.url.toString())
-                return true
+                return shouldOverrideAiNavigation(request.url.toString())
             }
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, url: String): Boolean =
+                shouldOverrideAiNavigation(url)
         }
         wv.webChromeClient = createAiWebChromeClient()
         // The optional shared AI-tab default overrides this provider's last page.
@@ -5813,9 +5823,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             setSupportZoom(true)
             builtInZoomControls    = false
             displayZoomControls    = false
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode       = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString        = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
         }
+        configureWebViewCookies(wv)
         wv.addJavascriptInterface(PwBridge("deepseek"), "PwBridge")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
@@ -5825,9 +5838,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 }
             }
             override fun shouldOverrideUrlLoading(view: android.webkit.WebView, request: android.webkit.WebResourceRequest): Boolean {
-                view.loadUrl(request.url.toString())
-                return true
+                return shouldOverrideAiNavigation(request.url.toString())
             }
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, url: String): Boolean =
+                shouldOverrideAiNavigation(url)
         }
         wv.webChromeClient = createAiWebChromeClient()
         // The optional shared AI-tab default overrides this provider's last page.
@@ -5851,18 +5866,54 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             setSupportZoom(true)
             builtInZoomControls = false
             displayZoomControls = false
+            setSupportMultipleWindows(true)
+            javaScriptCanOpenWindowsAutomatically = true
             mixedContentMode = android.webkit.WebSettings.MIXED_CONTENT_COMPATIBILITY_MODE
             userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
         }
+        configureWebViewCookies(wv)
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
                 if (url.isNotBlank() && url != "about:blank") saveOtherAiUrl(provider.id, url)
             }
+
+            override fun shouldOverrideUrlLoading(
+                view: android.webkit.WebView,
+                request: android.webkit.WebResourceRequest
+            ): Boolean = shouldOverrideAiNavigation(request.url.toString())
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: android.webkit.WebView, url: String): Boolean =
+                shouldOverrideAiNavigation(url)
         }
         wv.webChromeClient = createAiWebChromeClient()
         otherAiWebViews[provider.id] = wv
         wv.loadUrl(resolveAiProviderStartupUrl(provider.id, provider.homeUrl))
         return wv
+    }
+
+    /**
+     * Let normal web navigations (including cross-origin auth frames and redirects)
+     * continue in WebView. Only hand off non-web schemes to Android.
+     */
+    private fun shouldOverrideAiNavigation(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        val scheme = uri.scheme?.lowercase(Locale.ROOT)
+        if (scheme == null || scheme in setOf("http", "https", "about", "data", "blob", "javascript")) {
+            return false
+        }
+
+        try {
+            val intent = if (scheme == "intent") {
+                Intent.parseUri(url, Intent.URI_INTENT_SCHEME)
+            } else {
+                Intent(Intent.ACTION_VIEW, uri)
+            }
+            startActivity(intent)
+        } catch (_: Exception) {
+            // Consume unsupported app schemes rather than replacing the current page.
+        }
+        return true
     }
 
     private fun otherAiUrlPreference(providerId: String) = "ai_${providerId}_last_url"
@@ -7216,8 +7267,115 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         )
     }
 
+    /**
+     * AI login pages often open a separate window and rely on window.opener to
+     * return the authentication result. Keep that child WebView alive and visible
+     * inside PW instead of replacing its URL in the parent.
+     */
+    private fun createAiWebViewPopup(opener: WebView, resultMsg: Message): Boolean {
+        if (isFinishing || isDestroyed) return false
+        val transport = resultMsg.obj as? WebView.WebViewTransport ?: return false
+        val popup = WebView(this)
+        popup.settings.apply {
+            javaScriptEnabled = opener.settings.javaScriptEnabled
+            domStorageEnabled = opener.settings.domStorageEnabled
+            databaseEnabled = opener.settings.databaseEnabled
+            allowFileAccess = false
+            allowContentAccess = opener.settings.allowContentAccess
+            javaScriptCanOpenWindowsAutomatically = true
+            setSupportMultipleWindows(true)
+            useWideViewPort = opener.settings.useWideViewPort
+            loadWithOverviewMode = opener.settings.loadWithOverviewMode
+            mixedContentMode = opener.settings.mixedContentMode
+            userAgentString = opener.settings.userAgentString
+            mediaPlaybackRequiresUserGesture = opener.settings.mediaPlaybackRequiresUserGesture
+            setSupportZoom(true)
+            builtInZoomControls = false
+            displayZoomControls = false
+        }
+        configureWebViewCookies(popup)
+        popup.webViewClient = object : WebViewClient() {
+            override fun shouldOverrideUrlLoading(
+                view: WebView,
+                request: WebResourceRequest
+            ): Boolean = shouldOverrideAiNavigation(request.url.toString())
+
+            @Suppress("DEPRECATION")
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
+                shouldOverrideAiNavigation(url)
+        }
+        popup.webChromeClient = createAiWebChromeClient()
+
+        val dialog = android.app.Dialog(this)
+        dialog.setContentView(popup)
+        dialog.setCancelable(true)
+        dialog.setCanceledOnTouchOutside(false)
+        aiPopupDialogs[popup] = dialog
+        dialog.setOnDismissListener {
+            aiPopupDialogs.remove(popup)
+            popup.stopLoading()
+            (popup.parent as? ViewGroup)?.removeView(popup)
+            popup.destroy()
+        }
+
+        return try {
+            dialog.show()
+            dialog.window?.apply {
+                setBackgroundDrawable(android.graphics.drawable.ColorDrawable(Color.WHITE))
+                setLayout(
+                    WindowManager.LayoutParams.MATCH_PARENT,
+                    WindowManager.LayoutParams.MATCH_PARENT
+                )
+                setSoftInputMode(WindowManager.LayoutParams.SOFT_INPUT_ADJUST_RESIZE)
+            }
+            transport.webView = popup
+            resultMsg.sendToTarget()
+            true
+        } catch (_: Exception) {
+            if (dialog.isShowing) {
+                dialog.dismiss()
+            } else {
+                aiPopupDialogs.remove(popup)
+                (popup.parent as? ViewGroup)?.removeView(popup)
+                popup.destroy()
+            }
+            false
+        }
+    }
+
     private fun createAiWebChromeClient(): WebChromeClient =
         object : WebChromeClient() {
+            override fun onCreateWindow(
+                view: WebView,
+                isDialog: Boolean,
+                isUserGesture: Boolean,
+                resultMsg: Message
+            ): Boolean = createAiWebViewPopup(view, resultMsg)
+
+            override fun onCloseWindow(window: WebView) {
+                aiPopupDialogs[window]?.dismiss()
+            }
+
+            override fun onJsAlert(
+                view: WebView,
+                url: String,
+                message: String,
+                result: JsResult
+            ): Boolean {
+                result.confirm()
+                return true
+            }
+
+            override fun onJsConfirm(
+                view: WebView,
+                url: String,
+                message: String,
+                result: JsResult
+            ): Boolean {
+                result.confirm()
+                return true
+            }
+
             override fun onShowFileChooser(
                 webView: WebView,
                 filePathCallback: ValueCallback<Array<Uri>>,
@@ -8327,6 +8485,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     override fun onDestroy() {
         pipResumeRunnable?.let { binding.webView.removeCallbacks(it) }
         pipResumeRunnable = null
+        aiPopupDialogs.values.toList().forEach { it.dismiss() }
+        aiPopupDialogs.clear()
         if (activePipActivity?.get() === this) activePipActivity = null
         pendingWebPermissionRequest?.deny()
         pendingWebPermissionRequest = null
