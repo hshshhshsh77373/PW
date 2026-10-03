@@ -2090,7 +2090,7 @@ internal class AnnotationOverlayController(
     }
 
     private fun saveScreenshot(bitmap: Bitmap) {
-        val name = "PW_Annotation_${System.currentTimeMillis()}.png"
+        val name = "PhoTextVercel_Annotation_${System.currentTimeMillis()}.png"
         try {
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
                 val values = ContentValues().apply {
@@ -2113,7 +2113,7 @@ internal class AnnotationOverlayController(
                 dir.mkdirs()
                 dir.resolve(name).outputStream().use { bitmap.compress(Bitmap.CompressFormat.PNG, 100, it) }
             }
-            Toast.makeText(context, "Screenshot saved to Pictures/PW", Toast.LENGTH_SHORT).show()
+            Toast.makeText(context, "Screenshot saved to Pictures/PhoTextVercel", Toast.LENGTH_SHORT).show()
         } catch (_: Exception) {
             Toast.makeText(context, "Could not save screenshot", Toast.LENGTH_SHORT).show()
         } finally {
