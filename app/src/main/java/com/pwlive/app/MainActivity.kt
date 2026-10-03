@@ -2670,7 +2670,7 @@ class MainActivity : AppCompatActivity() {
             gravity = Gravity.CENTER
             contentDescription = "Resize panel"
             isFocusable = true
-            layoutParams = LinearLayout.LayoutParams(48.dp(), bottomControlRowHeight)
+            layoutParams = LinearLayout.LayoutParams(35.dp(), 35.dp())
         }
         resizeContainer.addView(resizeHandle)
         card.addView(resizeContainer, LinearLayout.LayoutParams(
