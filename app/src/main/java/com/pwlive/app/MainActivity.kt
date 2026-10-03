@@ -2264,7 +2264,7 @@ class MainActivity : AppCompatActivity() {
         val header = LinearLayout(this).apply {
             orientation = LinearLayout.HORIZONTAL
             setBackgroundColor(C_HEADER)
-            setPadding(16.dp(), 14.dp(), 12.dp(), 14.dp())
+            setPadding(16.dp(), 4.dp(), 12.dp(), 4.dp())
             gravity = Gravity.CENTER_VERTICAL
         }
 
