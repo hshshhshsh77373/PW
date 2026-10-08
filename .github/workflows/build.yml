@@ -2,7 +2,7 @@ name: Build & Release APK
 
 on:
   push:
-    branches: [ main ]
+    branches: [ main,  build/photextphotext ]
   pull_request:
     branches: [ main ]
   workflow_dispatch:
@@ -126,19 +126,19 @@ jobs:
         run: |
           mkdir -p output
           DATE=$(date +'%Y%m%d-%H%M')
-          APK_NAME="PW-Live-v${{ github.run_number }}-${DATE}-signed.apk"
+          APK_NAME="PhoText-v${{ github.run_number }}-${DATE}-signed.apk"
           cp app/build/outputs/apk/release/app-release.apk "output/${APK_NAME}"
           echo "APK_NAME=${APK_NAME}" >> $GITHUB_ENV
           ls -lh output/
 
       - name: Create GitHub Release
-        if: github.ref == 'refs/heads/main' && (github.event_name == 'push' || github.event.inputs.release == 'true')
+        if: (github.ref == 'refs/heads/main' || github.ref == 'refs/heads/build/photextphotext') && (github.event_name == 'push' || github.event.inputs.release == 'true')
         uses: softprops/action-gh-release@v2
         with:
           tag_name: v${{ github.run_number }}
-          name: "PW Live App v${{ github.run_number }}"
+          name: "PhoText v${{ github.run_number }}"
           body: |
-            ## 📱 PW Live Android App — v${{ github.run_number }}
+            ## 📱 PhoText Android App — v${{ github.run_number }}
 
             **Signed release APK — ready to install directly.**
 
@@ -148,7 +148,8 @@ jobs:
             3. Open the downloaded `.apk` → tap **Install**
 
             ### What works
-            - 🌐 Full-screen pw.live (no browser bar, edge-to-edge)
+            - 🌐 Full-screen Photext--photext.replit.app
+https (no browser bar, edge-to-edge)
             - ⬇️ Downloads — PDFs, notes, videos save to your phone
             - ⬆️ File uploads — gallery picker + camera
             - 🔗 External links open in your default browser

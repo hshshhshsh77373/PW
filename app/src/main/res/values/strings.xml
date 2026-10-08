@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <string name="app_name">PW</string>
+    <string name="app_name">PhoText</string>
     <string name="quick_tile_global_annotation">Global Annotation</string>
     <string name="quick_tile_floating_calculator">Floating Calculator</string>
 </resources>

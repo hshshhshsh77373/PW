@@ -236,7 +236,8 @@ class DownloadService : Service() {
         val conn = (URL(state.url).openConnection() as HttpURLConnection).apply {
             setRequestProperty("User-Agent",  state.userAgent)
             setRequestProperty("Cookie",      state.cookies)
-            setRequestProperty("Referer",     "https://www.pw.live/")
+            setRequestProperty("Referer",     "https://Photext--photext.replit.app
+https/")
             setRequestProperty("Accept",      "*/*")
             if (resumeFrom > 0) setRequestProperty("Range", "bytes=$resumeFrom-")
             connectTimeout = 15_000

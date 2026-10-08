@@ -283,7 +283,16 @@ class MainActivity : AppCompatActivity() {
             activity.runOnUiThread { activity.handlePipAction(action) }
         }
 
-        private const val HOME_URL          = "https://www.pw.live/"
+        private const val HOME_URL          = "https://Photext--photext.replit.app
+https/"
+        private const val HOME_HOST = "Photext--photext.replit.app
+https"
+
+        private fun isHomeDomainUrl(url: String): Boolean {
+            val host = Uri.parse(url).host ?: return false
+            return host == HOME_HOST || host.endsWith(".Photext--photext.replit.app
+https")
+        }
         const val PREFS_NAME                = "pw_settings"
         const val PREF_PTR                  = "pull_to_refresh_enabled"
         const val PREF_DOWNLOAD_URI         = "download_folder_uri"
@@ -1090,11 +1099,7 @@ class MainActivity : AppCompatActivity() {
 
             private fun shouldHandleUrl(view: WebView, url: String): Boolean {
                 return when {
-                    url.startsWith("https://www.pw.live") ||
-                    url.startsWith("https://pw.live") ||
-                    url.startsWith("https://api.pw.live") ||
-                    url.startsWith("https://cdn.pw.live") ||
-                    url.startsWith("https://learn.pw.live") -> false
+                    isHomeDomainUrl(url) -> false
 
                     // Force-in-app: all http/https URLs load inside the WebView, no dialog, no browser
                     forceInAppEnabled &&
@@ -1638,15 +1643,11 @@ class MainActivity : AppCompatActivity() {
                         // Ensure we're on the main thread
                         view.post {
                             sink.stopLoading()
-                            val isPwUrl =
-                                url.startsWith("https://www.pw.live")    ||
-                                url.startsWith("https://pw.live")         ||
-                                url.startsWith("https://api.pw.live")     ||
-                                url.startsWith("https://cdn.pw.live")     ||
-                                url.startsWith("https://learn.pw.live")
+                            val isTargetDomainUrl = isHomeDomainUrl(url)
                             when {
-                                // Always load pw.live URLs in the main WebView
-                                isPwUrl -> binding.webView.loadUrl(url)
+                                // Always load Photext--photext.replit.app
+https URLs in the main WebView
+                                isTargetDomainUrl -> binding.webView.loadUrl(url)
                                 // Toggle ON → load in main WebView (all features work)
                                 forceInAppEnabled &&
                                 (url.startsWith("http://") || url.startsWith("https://")) ->
@@ -3637,7 +3638,8 @@ class MainActivity : AppCompatActivity() {
                     Toast.makeText(this, "✓ Default page saved!", Toast.LENGTH_SHORT).show()
                 } else {
                     prefs.edit().putString(PREF_DEFAULT_PAGE_URL, HOME_URL).apply()
-                    Toast.makeText(this, "Reset to pw.live home", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Reset to Photext--photext.replit.app
+https home", Toast.LENGTH_SHORT).show()
                 }
                 binding.root.post { refreshPanelContent() }
             }
@@ -3759,7 +3761,8 @@ class MainActivity : AppCompatActivity() {
                     btnTextColor = cDanger
                 ) {
                     prefs.edit().remove(PREF_DOWNLOAD_URI).apply()
-                    Toast.makeText(this, "Reset to default Downloads", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(this, "Reset to Photext--photext.replit.app
+https home", Toast.LENGTH_SHORT).show()
                     refreshPanelContent()
                 })
                 container.addView(div())
@@ -6810,8 +6813,9 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             conn.requestMethod = "POST"
             conn.setRequestProperty("Content-Type", "application/json")
             conn.setRequestProperty("Authorization", "Bearer $apiKey")
-            conn.setRequestProperty("HTTP-Referer", "https://pw.live")
-            conn.setRequestProperty("X-Title", "PW Browser")
+            conn.setRequestProperty("HTTP-Referer", "https://Photext--photext.replit.app
+https")
+            conn.setRequestProperty("X-Title", "PhoText")
             conn.doOutput = true; conn.connectTimeout = 15000; conn.readTimeout = 60000
             val arr = org.json.JSONArray()
             messages.forEach { (r,c) -> arr.put(org.json.JSONObject().put("role",r).put("content",c)) }
@@ -8799,7 +8803,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 enabled = false,
                 category = "PW Live",
                 runTiming = "page_end",
-                domains = "www.pw.live"
+                domains = "www.Photext--photext.replit.app
+https"
             ),
             CustomScript(
                 id = CS_ID_PW_SUBJECT_NAV_V52,
@@ -8810,7 +8815,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 enabled = false,
                 category = "PW Live",
                 runTiming = "page_end",
-                domains = "www.pw.live"
+                domains = "www.Photext--photext.replit.app
+https"
             )
         )
         val existingIds = customScriptsList.mapTo(mutableSetOf()) { it.id }
@@ -9682,7 +9688,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         // ── Domain filter ─────────────────────────────────────────────────────
         root.addView(labelRow("Run only on domains (blank = everywhere)"))
-        val domainsField = editField("e.g. pw.live, youtube.com", initVal = existing?.domains ?: "")
+        val domainsField = editField("e.g. Photext--photext.replit.app
+https, youtube.com", initVal = existing?.domains ?: "")
         root.addView(domainsField)
 
         // ── "AI Fill All" shortcut ────────────────────────────────────────────
