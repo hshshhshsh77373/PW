@@ -10,3 +10,4 @@
 - [Global calculator overlay touch bounds](global-calculator-overlay.md) — Resize the system window with the visual calculator scale so outside app touches remain outside the panel.
 - [AI WebView sign-in boundary](ai-webview-auth-boundary.md) — Keep supported login popups and cookies in PW; Google Identity Services still blocks sign-in inside embedded WebViews.
 - [Android build authorization](android-build-authorization.md) — Do not run a local Android build unless the user explicitly authorizes it.
+- [Main PW versus AppForge scope](main-pw-appforge-scope.md) — AppForge only rebrands Main PW with a new URL; investigate app behavior in Main PW unless asked otherwise.
