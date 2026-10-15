@@ -1446,7 +1446,7 @@ internal class AnnotationOverlayController(
             panel.addView(fadeRow)
         }
         panel.addView(description(
-            "No tail keeps up to 300 recent samples while drawing, then clears on lift. Glow Tail keeps the full active stroke unless Fix length is on. Glow trails fade after the selected idle delay and keep at most 12 trails."
+            "No tail keeps up to 300 recent samples while drawing, then clears on lift. Glow Tail keeps the full active stroke unless Fix length is on. Completed laser trails fade after the selected idle delay."
         ))
         return panel
     }

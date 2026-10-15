@@ -558,23 +558,10 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             retainedPointCount += savedPoints.size
             clearRedoHistory()
             trimStoredHistory()
-            if (isLaser) trimTemporaryLaserTrails()
         }
         activeStroke.clear()
         clearActiveLaserStroke()
         previousEraserPoint = null
-    }
-
-    private fun trimTemporaryLaserTrails() {
-        var trailCount = strokes.count { it.temporary }
-        while (trailCount > MAX_TEMPORARY_LASER_STROKES) {
-            val index = strokes.indexOfFirst { it.temporary }
-            if (index < 0) break
-            val removed = strokes.removeAt(index)
-            retainedPointCount -= pointCount(removed)
-            trailCount--
-        }
-        retainedPointCount = retainedPointCount.coerceAtLeast(0)
     }
 
     private fun pointCount(stroke: NativeStroke): Int =
@@ -1248,7 +1235,6 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     companion object {
         private const val STYLUS_IDLE_TIMEOUT_MS = 2_000L
         private const val MAX_NO_TAIL_SAMPLES = 300
-        private const val MAX_TEMPORARY_LASER_STROKES = 12
         private const val MAX_ACTIVE_NON_LASER_STROKE_POINTS = 4_096
         private const val MAX_STORED_STROKES = 1_000
         private const val MAX_STORED_ANNOTATION_POINTS = 100_000
