@@ -30,7 +30,6 @@ import android.widget.HorizontalScrollView
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.SeekBar
 import android.widget.TextView
 import android.widget.Toast
@@ -160,6 +159,13 @@ internal class AnnotationOverlayController(
         stylusView.onStylusIndicatorChanged = {
             stylusIndicator = it
             updateStatusChip()
+        }
+        stylusView.onAnnotationHistoryTrimmed = {
+            Toast.makeText(
+                context,
+                "Oldest annotations were removed to keep drawing responsive",
+                Toast.LENGTH_LONG
+            ).show()
         }
         stylusView.onDropperSampleRequested = { x, y ->
             val toolAtTap = selectedTool
@@ -1013,7 +1019,7 @@ internal class AnnotationOverlayController(
             AnnotationTool.PEN, AnnotationTool.HIGHLIGHTER -> buildDrawingPanel(tool)
             AnnotationTool.ERASER -> buildEraserPanel()
         }
-        val scrollablePanel = ScrollView(context).apply {
+        val scrollablePanel = SafeScrollView(context).apply {
             isVerticalScrollBarEnabled = false
             isFillViewport = false
             clipToPadding = false
@@ -1157,7 +1163,11 @@ internal class AnnotationOverlayController(
             refreshSettingsPanel()
         })
         options.addView(togglePill("No tail", !laserSettings.tail) {
-            laserSettings = laserSettings.copy(tail = false, mode = LaserMode.DOT)
+            laserSettings = laserSettings.copy(
+                tail = false,
+                dottedLine = false,
+                mode = LaserMode.DOT
+            )
             saveLaserSettings()
             refreshSettingsPanel()
         })
@@ -1182,6 +1192,15 @@ internal class AnnotationOverlayController(
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
         })
         panel.addView(options)
+        panel.addView(togglePill("Dotted line · no glow", laserSettings.dottedLine) {
+            laserSettings = laserSettings.copy(
+                dottedLine = !laserSettings.dottedLine,
+                tail = true,
+                mode = LaserMode.TRAIL
+            )
+            saveLaserSettings()
+            refreshSettingsPanel()
+        })
         if (showFadeSlider) {
             val fadeRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1215,7 +1234,7 @@ internal class AnnotationOverlayController(
             panel.addView(fadeRow)
         }
         panel.addView(description(
-            "Laser tails stay visible while the stylus is active, then fade after the selected idle time. Pen and highlighter strokes stay until cleared."
+            "Dotted line draws without glow. Laser trails stay visible while the stylus is active, then fade after the selected idle time. Pen and highlighter strokes stay until cleared."
         ))
         return panel
     }
@@ -2128,6 +2147,7 @@ internal class AnnotationOverlayController(
             size = floatPref("laser_size", defaults.size).coerceIn(4f, 34f),
             opacity = floatPref("laser_opacity", defaults.opacity).coerceIn(0.1f, 1f),
             tail = booleanPref("laser_tail", defaults.tail),
+            dottedLine = booleanPref("laser_dotted_line", defaults.dottedLine),
             mode = if (stringPref("laser_mode", defaults.mode.name) == LaserMode.DOT.name) LaserMode.DOT else LaserMode.TRAIL,
             fadeDelayMs = longPref("laser_fade_ms", defaults.fadeDelayMs).coerceIn(250L, 5_000L),
             clearOnNewStroke = booleanPref("laser_clear_on_new_stroke", defaults.clearOnNewStroke)
@@ -2140,6 +2160,7 @@ internal class AnnotationOverlayController(
             .putFloat("laser_size", laserSettings.size)
             .putFloat("laser_opacity", laserSettings.opacity)
             .putBoolean("laser_tail", laserSettings.tail)
+            .putBoolean("laser_dotted_line", laserSettings.dottedLine)
             .putString("laser_mode", laserSettings.mode.name)
             .putLong("laser_fade_ms", laserSettings.fadeDelayMs)
             .putBoolean("laser_clear_on_new_stroke", laserSettings.clearOnNewStroke)
@@ -2255,6 +2276,6 @@ internal class AnnotationOverlayController(
         private const val PREF_ANNOTATION_ALWAYS_VISIBLE = "annotation_always_visible"
         private const val STATUS_TAG = "annotation_status_chip"
         private const val PLAY_TAG = "annotation_play_button"
-        private const val PLAYBACK_POLL_MS = 500L
+        private const val PLAYBACK_POLL_MS = 2_000L
     }
 }

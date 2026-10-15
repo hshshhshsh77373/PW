@@ -5987,6 +5987,34 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         else -> otherAiWebViews[activeAiProvider]
     }
 
+    private fun allAiWebViews(): List<android.webkit.WebView> =
+        listOfNotNull(aiWebView, deepSeekWebView) + otherAiWebViews.values.toList()
+
+    private fun persistAiWebViewUrl(webView: android.webkit.WebView) {
+        val url = usableAiTabUrl(webView.url) ?: return
+        when {
+            webView === aiWebView -> saveChatGptUrl(url)
+            webView === deepSeekWebView -> saveDeepSeekUrl(url)
+            else -> otherAiWebViews.entries
+                .firstOrNull { it.value === webView }
+                ?.key
+                ?.let { saveOtherAiUrl(it, url) }
+        }
+    }
+
+    private fun releaseDetachedAiWebViews() {
+        allAiWebViews().filter { it.parent == null }.forEach { webView ->
+            persistAiWebViewUrl(webView)
+            webView.stopLoading()
+            webView.clearHistory()
+            webView.removeAllViews()
+            webView.destroy()
+            if (aiWebView === webView) aiWebView = null
+            if (deepSeekWebView === webView) deepSeekWebView = null
+            otherAiWebViews.entries.removeAll { it.value === webView }
+        }
+    }
+
     private fun activeAiProviderOption(): AiProviderOption =
         aiProviderOptions.firstOrNull { it.id == activeAiProvider } ?: aiProviderOptions.first()
 
@@ -6014,12 +6042,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val insertIdx = (panelScrollView?.let { card.indexOfChild(it) } ?: -1)
             .let { if (it >= 0) it else card.childCount }
         card.addView(wv, insertIdx)
+        wv.onResume()
     }
 
     /** Remove provider pages from the panel and restore the normal scroll area. */
     private fun hideAiWebView() {
-        listOfNotNull(aiWebView, deepSeekWebView).plus(otherAiWebViews.values)
-            .forEach { (it.parent as? android.view.ViewGroup)?.removeView(it) }
+        allAiWebViews().forEach {
+            it.onPause()
+            (it.parent as? android.view.ViewGroup)?.removeView(it)
+        }
         aiBrowserToolbar?.visibility = View.GONE
         panelScrollView?.visibility = View.VISIBLE
     }
@@ -7629,8 +7660,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 } catch(_){}
                 return 0;
               }
-              function activeVideo(){
-                var all=videos();
+              function activeVideo(all){
+                all=all||videos();
                 var playing=all.filter(function(v){return !v.paused&&!v.ended;});
                 playing.sort(function(a,b){return displayedArea(b)-displayedArea(a);});
                 if(playing.length) return playing[0];
@@ -7815,25 +7846,40 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                   return false;
                 }
               };
-              function reportBounds(){
-                var v=activeVideo();
+              var lastPlaybackState=null;
+              var lastBoundsKey=null;
+              function reportBounds(v){
+                if(arguments.length===0) v=activeVideo();
                 if(!v) {
+                  if(lastBoundsKey==='none') return;
+                  lastBoundsKey='none';
                   try { AndroidConsole.onVideoBounds(0,0,0,0,false,0,0); } catch(_){}
                   return;
                 }
                 var r=v.getBoundingClientRect();
+                var playing=!v.paused&&!v.ended;
+                var key=[
+                  Math.round(r.left),Math.round(r.top),
+                  Math.round(r.width),Math.round(r.height),
+                  playing?1:0,Number(v.videoWidth)||0,Number(v.videoHeight)||0
+                ].join(':');
+                if(key===lastBoundsKey) return;
+                lastBoundsKey=key;
                 try {
                   AndroidConsole.onVideoBounds(
                     Number(r.left)||0, Number(r.top)||0,
                     Number(r.width)||0, Number(r.height)||0,
-                    !v.paused&&!v.ended,
+                    playing,
                     Number(v.videoWidth)||0, Number(v.videoHeight)||0
                   );
                 } catch(_){}
               }
-              function reportPlayback(){
-                var v=activeVideo();
-                try { AndroidConsole.onVideoPlaybackState(!!v&&!v.paused&&!v.ended); } catch(_){}
+              function reportPlayback(v){
+                if(arguments.length===0) v=activeVideo();
+                var playing=!!v&&!v.paused&&!v.ended;
+                if(playing===lastPlaybackState) return;
+                lastPlaybackState=playing;
+                try { AndroidConsole.onVideoPlaybackState(playing); } catch(_){}
               }
               function watch(v){
                 if(!v || v.__pwAnnotationPlaybackWatched) return;
@@ -7841,15 +7887,19 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                   Object.defineProperty(v,'__pwAnnotationPlaybackWatched',{value:true});
                 } catch(_) { return; }
                 ['play','playing','pause','ended','emptied','loadedmetadata'].forEach(function(name){
-                  v.addEventListener(name, reportPlayback, true);
+                  v.addEventListener(name,function(){
+                    var current=activeVideo();
+                    reportPlayback(current);
+                    reportBounds(current);
+                  },true);
                 });
               }
               if(window.__pwVideoDetectionInstalled) {
                 var existing=videos();
                 existing.forEach(watch);
                 try { AndroidConsole.onVideoDetected(existing.length>0); } catch(_){}
-                reportPlayback();
-                reportBounds();
+                reportPlayback(activeVideo(existing));
+                reportBounds(activeVideo(existing));
                 return;
               }
               window.__pwVideoDetectionInstalled = true;
@@ -7858,26 +7908,37 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 var all=videos();
                 all.forEach(watch);
                 var found=all.length>0;
+                var current=activeVideo(all);
                 if(found === last) {
-                  reportPlayback();
-                  reportBounds();
+                  reportPlayback(current);
+                  reportBounds(current);
                   return;
                 }
                 last = found;
                 try { AndroidConsole.onVideoDetected(found); } catch(_){}
-                reportPlayback();
-                reportBounds();
+                reportPlayback(current);
+                reportBounds(current);
+              }
+              var reportTimer=0;
+              function scheduleReport(){
+                if(reportTimer) return;
+                reportTimer=setTimeout(function(){
+                  reportTimer=0;
+                  report();
+                },250);
               }
               report();
               try {
-                new MutationObserver(function(){ report(); }).observe(
+                new MutationObserver(scheduleReport).observe(
                   document.documentElement || document.body,
                   {childList:true, subtree:true}
                 );
               } catch(_){}
-              try { document.addEventListener('scroll', report, true); } catch(_){}
-              try { window.addEventListener('resize', report, true); } catch(_){}
-              setInterval(report, 450);
+              try { document.addEventListener('scroll', scheduleReport, true); } catch(_){}
+              try { window.addEventListener('resize', scheduleReport, true); } catch(_){}
+              setInterval(function(){
+                if(!document.hidden) report();
+              },1500);
             })();
             """.trimIndent(),
             null
@@ -8402,6 +8463,9 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     override fun onResume() {
         super.onResume()
         binding.webView.onResume()
+        if (activeFilterChip == "ai") {
+            activeAiWebViewOrNull()?.takeIf { it.parent != null }?.onResume()
+        }
         makeFullScreen()
         DownloadService.errorCallback = { report -> showDownloadErrorDialog(report) }
         globalAnnotationEnabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -8435,6 +8499,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             pipWasPlayingAtEntry = true
         }
         super.onPause()
+        allAiWebViews().forEach { it.onPause() }
         if (Build.VERSION.SDK_INT < Build.VERSION_CODES.O || !isInPictureInPictureMode) {
             binding.webView.onPause()
         }
@@ -8451,6 +8516,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         otherAiWebViews.forEach { (providerId, webView) ->
             webView.url?.takeIf { it.isNotBlank() && it != "about:blank" }
                 ?.let { saveOtherAiUrl(providerId, it) }
+        }
+    }
+
+    override fun onTrimMemory(level: Int) {
+        super.onTrimMemory(level)
+        if (level >= android.content.ComponentCallbacks2.TRIM_MEMORY_RUNNING_LOW) {
+            releaseDetachedAiWebViews()
         }
     }
 

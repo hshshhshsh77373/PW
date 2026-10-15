@@ -35,7 +35,6 @@ import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.ScrollView
 import android.widget.TextView
 import kotlin.math.abs
 import kotlin.math.roundToInt
@@ -705,7 +704,7 @@ class FloatingCalculatorView(
     }
 
     private fun buildFormulaGrid(): View {
-        val scroll = ScrollView(context).apply {
+        val scroll = SafeScrollView(context).apply {
             isFillViewport = true
             isVerticalScrollBarEnabled = false
             overScrollMode = View.OVER_SCROLL_IF_CONTENT_SCROLLS

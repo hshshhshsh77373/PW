@@ -35,6 +35,7 @@ import android.widget.Toast
 import androidx.core.app.NotificationCompat
 import androidx.core.content.ContextCompat
 import java.nio.ByteBuffer
+import java.util.concurrent.Executors
 import kotlin.math.roundToInt
 
 /**
@@ -70,15 +71,12 @@ class AnnotationOverlayService : Service() {
     private var pendingSampleX = 0
     private var pendingSampleY = 0
     private var pendingSample: ((Int) -> Unit)? = null
+    private val captureExecutor = Executors.newSingleThreadExecutor { runnable ->
+        Thread(runnable, "pw-screen-capture").apply { isDaemon = true }
+    }
     private val projectionCallback = object : MediaProjection.Callback() {
         override fun onStop() {
-            virtualDisplay?.release()
-            virtualDisplay = null
-            imageReader?.close()
-            imageReader = null
-            mediaProjection = null
-            captureRequest = CaptureRequest.NONE
-            pendingSample = null
+            releaseCaptureResources(stopProjection = false)
             showToast("Screen capture stopped")
         }
     }
@@ -144,7 +142,12 @@ class AnnotationOverlayService : Service() {
                 @Suppress("DEPRECATION")
                 val data = intent?.getParcelableExtra<Intent>(EXTRA_PROJECTION_DATA)
                 if (resultCode == Activity.RESULT_OK && data != null) {
-                    startProjection(resultCode, data)
+                    try {
+                        startProjection(resultCode, data)
+                    } catch (_: Exception) {
+                        releaseCaptureResources(stopProjection = true)
+                        showToast("Screen capture could not start")
+                    }
                 } else {
                     captureRequest = CaptureRequest.NONE
                     pendingSample = null
@@ -171,13 +174,8 @@ class AnnotationOverlayService : Service() {
                 overlayAttached = false
             }
         }
-        imageReader?.close()
-        imageReader = null
-        virtualDisplay?.release()
-        virtualDisplay = null
-        mediaProjection?.unregisterCallback(projectionCallback)
-        mediaProjection?.stop()
-        mediaProjection = null
+        releaseCaptureResources(stopProjection = true)
+        captureExecutor.shutdown()
         mainHandler.removeCallbacksAndMessages(null)
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N) {
             stopForeground(STOP_FOREGROUND_REMOVE)
@@ -507,12 +505,22 @@ class AnnotationOverlayService : Service() {
             }
             return
         }
-        captureNextFrame()
+        try {
+            attachCaptureSurface()
+        } catch (_: RuntimeException) {
+            finishCaptureRequest()
+            showToast("Screen capture is unavailable")
+        }
     }
 
     private fun startProjection(resultCode: Int, data: Intent) {
         if (mediaProjection != null) {
-            captureNextFrame()
+            try {
+                attachCaptureSurface()
+            } catch (_: RuntimeException) {
+                finishCaptureRequest()
+                showToast("Screen capture is unavailable")
+            }
             return
         }
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.UPSIDE_DOWN_CAKE) {
@@ -532,41 +540,159 @@ class AnnotationOverlayService : Service() {
         val manager = getSystemService(Context.MEDIA_PROJECTION_SERVICE) as MediaProjectionManager
         mediaProjection = manager.getMediaProjection(resultCode, data)
         mediaProjection?.registerCallback(projectionCallback, mainHandler)
+        attachCaptureSurface()
+    }
+
+    private fun attachCaptureSurface() {
+        val projection = mediaProjection ?: return
         val metrics = resources.displayMetrics
         val width = metrics.widthPixels
         val height = metrics.heightPixels
-        imageReader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2)
-        imageReader?.setOnImageAvailableListener({ reader ->
-            if (captureRequest == CaptureRequest.NONE) {
-                reader.acquireLatestImage()?.close()
-                return@setOnImageAvailableListener
-            }
-            val image = reader.acquireLatestImage() ?: return@setOnImageAvailableListener
-            val bitmap = try {
-                imageToBitmap(image)
-            } finally {
-                image.close()
-            }
-            handleCapturedFrame(bitmap)
-        }, mainHandler)
-        virtualDisplay = mediaProjection?.createVirtualDisplay(
-            "PW annotation capture",
+        val reader = imageReader ?: ImageReader.newInstance(
             width,
             height,
-            metrics.densityDpi,
-            DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
-            imageReader?.surface,
-            null,
-            mainHandler
-        )
-        captureNextFrame()
+            PixelFormat.RGBA_8888,
+            2
+        ).also { imageReader = it }
+        reader.setOnImageAvailableListener({ availableReader ->
+            val image = availableReader.acquireLatestImage() ?: return@setOnImageAvailableListener
+            val request = captureRequest
+            var closeImageHere = true
+            try {
+                when (request) {
+                    CaptureRequest.NONE -> Unit
+                    CaptureRequest.SAMPLE -> {
+                        val color = sampleImagePixel(image, pendingSampleX, pendingSampleY)
+                        val callback = pendingSample
+                        finishCaptureRequest()
+                        if (color != null) {
+                            callback?.invoke(color)
+                        } else {
+                            showToast("Could not sample this pixel")
+                        }
+                    }
+                    CaptureRequest.SCREENSHOT -> {
+                        finishCaptureRequest()
+                        try {
+                            captureExecutor.execute {
+                                var bitmap: Bitmap? = null
+                                var imageClosed = false
+                                try {
+                                    val capturedBitmap = imageToBitmap(image)
+                                    bitmap = capturedBitmap
+                                    image.close()
+                                    imageClosed = true
+                                    mainHandler.post { releaseIdleImageReader() }
+                                    saveScreenshot(capturedBitmap)
+                                } catch (_: OutOfMemoryError) {
+                                    mainHandler.post { showToast("Not enough memory to capture screen") }
+                                } catch (_: Exception) {
+                                    mainHandler.post { showToast("Could not capture screen") }
+                                } finally {
+                                    bitmap?.let { if (!it.isRecycled) it.recycle() }
+                                    if (!imageClosed) image.close()
+                                }
+                            }
+                            closeImageHere = false
+                        } catch (error: Exception) {
+                            throw error
+                        }
+                    }
+                }
+            } catch (_: Exception) {
+                finishCaptureRequest()
+                showToast("Could not capture screen")
+            } finally {
+                if (closeImageHere) {
+                    image.close()
+                    if (captureRequest == CaptureRequest.NONE) {
+                        releaseIdleImageReader()
+                    }
+                }
+            }
+        }, mainHandler)
+        val display = virtualDisplay
+        if (display == null) {
+            virtualDisplay = projection.createVirtualDisplay(
+                "PW annotation capture",
+                width,
+                height,
+                metrics.densityDpi,
+                DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
+                reader.surface,
+                null,
+                mainHandler
+            )
+        } else {
+            display.resize(width, height, metrics.densityDpi)
+            display.setSurface(reader.surface)
+        }
     }
 
-    private fun captureNextFrame() {
-        if (imageReader == null) return
-        mainHandler.postDelayed({
-            imageReader?.acquireLatestImage()?.close()
-        }, 80L)
+    private fun releaseIdleImageReader() {
+        if (captureRequest != CaptureRequest.NONE) return
+        try {
+            virtualDisplay?.setSurface(null)
+        } catch (_: RuntimeException) {
+        }
+        try {
+            imageReader?.setOnImageAvailableListener(null, null)
+            imageReader?.close()
+        } catch (_: RuntimeException) {
+        } finally {
+            imageReader = null
+        }
+    }
+
+    private fun finishCaptureRequest() {
+        captureRequest = CaptureRequest.NONE
+        pendingSample = null
+        // Keep the projection permission reusable, but detach the full-screen
+        // buffer surface while idle so it does not capture every video frame.
+        try {
+            virtualDisplay?.setSurface(null)
+        } catch (_: RuntimeException) {
+        }
+    }
+
+    private fun releaseCaptureResources(stopProjection: Boolean) {
+        captureRequest = CaptureRequest.NONE
+        pendingSample = null
+        try {
+            virtualDisplay?.setSurface(null)
+        } catch (_: RuntimeException) {
+        }
+        try {
+            virtualDisplay?.release()
+        } catch (_: RuntimeException) {
+        }
+        virtualDisplay = null
+        try {
+            imageReader?.setOnImageAvailableListener(null, null)
+            imageReader?.close()
+        } catch (_: RuntimeException) {
+        }
+        imageReader = null
+        val projection = mediaProjection
+        mediaProjection = null
+        if (stopProjection) {
+            projection?.unregisterCallback(projectionCallback)
+            projection?.stop()
+        }
+    }
+
+    private fun sampleImagePixel(image: Image, x: Int, y: Int): Int? {
+        val plane = image.planes.firstOrNull() ?: return null
+        val sampleX = x.coerceIn(0, image.width - 1)
+        val sampleY = y.coerceIn(0, image.height - 1)
+        val buffer = plane.buffer.duplicate()
+        val offset = sampleY * plane.rowStride + sampleX * plane.pixelStride
+        if (offset < 0 || offset + 3 >= buffer.limit()) return null
+        val red = buffer.get(offset).toInt() and 0xFF
+        val green = buffer.get(offset + 1).toInt() and 0xFF
+        val blue = buffer.get(offset + 2).toInt() and 0xFF
+        val alpha = buffer.get(offset + 3).toInt() and 0xFF
+        return Color.argb(alpha, red, green, blue)
     }
 
     private fun imageToBitmap(image: Image): Bitmap {
@@ -583,21 +709,6 @@ class AnnotationOverlayService : Service() {
         val cropped = Bitmap.createBitmap(padded, 0, 0, image.width, image.height)
         padded.recycle()
         return cropped
-    }
-
-    private fun handleCapturedFrame(bitmap: Bitmap) {
-        when (captureRequest) {
-            CaptureRequest.SAMPLE -> {
-                val x = pendingSampleX.coerceIn(0, bitmap.width - 1)
-                val y = pendingSampleY.coerceIn(0, bitmap.height - 1)
-                pendingSample?.invoke(bitmap.getPixel(x, y))
-                bitmap.recycle()
-            }
-            CaptureRequest.SCREENSHOT -> saveScreenshot(bitmap)
-            CaptureRequest.NONE -> bitmap.recycle()
-        }
-        captureRequest = CaptureRequest.NONE
-        pendingSample = null
     }
 
     private fun saveScreenshot(bitmap: Bitmap) {
@@ -625,9 +736,9 @@ class AnnotationOverlayService : Service() {
                 values.put(MediaStore.Images.Media.IS_PENDING, 0)
                 contentResolver.update(uri, values, null, null)
             }
-            showToast("Screenshot saved to Pictures/PW")
+            mainHandler.post { showToast("Screenshot saved to Pictures/PW") }
         } catch (_: Exception) {
-            showToast("Could not save screenshot")
+            mainHandler.post { showToast("Could not save screenshot") }
         } finally {
             bitmap.recycle()
         }
