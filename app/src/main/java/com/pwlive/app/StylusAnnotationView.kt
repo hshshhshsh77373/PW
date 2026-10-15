@@ -361,15 +361,20 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             return
         }
         if (previous != null) activeLaserLengthPx += distanceBetween(previous, point)
+        val canExtendCachedPath = activeLaserPath != null && !activeLaserPathDirty
         activeLaserSamples.addLast(point)
+        if (canExtendCachedPath) {
+            activeLaserPath?.lineTo(point.x, point.y)
+        } else {
+            activeLaserPathDirty = true
+        }
         updateLaserDot(point)
-        activeLaserPathDirty = true
         trimActiveLaserSamples()
     }
 
     private fun trimActiveLaserSamples() {
         var trimmed = false
-        while (activeLaserSamples.size > MAX_LASER_TRAIL_POINTS) {
+        while (!laserSettings.tail && activeLaserSamples.size > MAX_NO_TAIL_SAMPLES) {
             val first = activeLaserSamples.removeFirst()
             activeLaserSamples.peekFirst()?.let { next ->
                 activeLaserLengthPx -= distanceBetween(first, next)
@@ -853,10 +858,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             }
         }
         if (selectedTool == AnnotationTool.LASER && activeLaserSamples.isNotEmpty()) {
-            val livePoints = activeLaserSamples.toList()
             drawStroke(
                 canvas,
-                livePoints,
+                emptyList(),
                 laserSettings.color,
                 (laserSettings.opacity * 255f).toInt(),
                 laserSettings.size,
@@ -919,11 +923,11 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         cachedAveragePressure: Float? = null,
         laserDashed: Boolean = false
     ) {
-        if (points.isEmpty()) return
         if (tool == AnnotationTool.LASER) {
+            val path = cachedPath ?: if (points.isNotEmpty()) buildSmoothPath(points) else return
             drawNeonStroke(
                 canvas,
-                cachedPath ?: buildSmoothPath(points),
+                path,
                 color,
                 alpha,
                 width,
@@ -931,6 +935,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             )
             return
         }
+        if (points.isEmpty()) return
         paint.style = Paint.Style.STROKE
         paint.color = color
         paint.alpha = alpha.coerceIn(0, 255)
@@ -1208,7 +1213,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     companion object {
         private const val STYLUS_IDLE_TIMEOUT_MS = 2_000L
-        private const val MAX_LASER_TRAIL_POINTS = 300
+        private const val MAX_NO_TAIL_SAMPLES = 300
         private const val MAX_TEMPORARY_LASER_STROKES = 12
         private const val MAX_ACTIVE_NON_LASER_STROKE_POINTS = 4_096
         private const val MAX_STORED_STROKES = 1_000
