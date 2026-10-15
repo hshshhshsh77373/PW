@@ -29,6 +29,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             field = value
             if (!value) {
                 activeStroke.clear()
+                activeLaserPath = null
                 laserDot = null
                 eraserCursor = null
                 invalidate()
@@ -156,6 +157,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private val strokes = mutableListOf<NativeStroke>()
     private val redoStrokes = mutableListOf<NativeStroke>()
     private val activeStroke = mutableListOf<InkPoint>()
+    private var activeLaserPath: Path? = null
     private var retainedPointCount = 0
     private var historyLimitNoticeShown = false
     private var laserDot: PointF? = null
@@ -308,6 +310,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     private fun beginStroke(point: InkPoint) {
         activeStroke.clear()
+        activeLaserPath = null
         laserDot = null
         if (selectedTool == AnnotationTool.ERASER) {
             updateEraserCursor(point.x, point.y)
@@ -356,17 +359,21 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             val dx = point.x - previous.x
             val dy = point.y - previous.y
             if (dx * dx + dy * dy < MIN_POINT_DISTANCE_SQUARED) {
-                activeStroke[activeStroke.lastIndex] = point
+                if (selectedTool != AnnotationTool.LASER) {
+                    activeStroke[activeStroke.lastIndex] = point
+                }
                 return
             }
         }
 
         activeStroke += point
         if (selectedTool == AnnotationTool.LASER) {
-            while (activeStroke.size > MAX_LASER_TRAIL_POINTS) {
-                activeStroke.removeAt(0)
+            val path = activeLaserPath ?: Path().also {
+                it.moveTo(point.x, point.y)
+                activeLaserPath = it
             }
-        } else if (activeStroke.size > MAX_ACTIVE_STROKE_POINTS) {
+            if (activeStroke.size > 1) path.lineTo(point.x, point.y)
+        } else if (activeStroke.size > MAX_ACTIVE_NON_LASER_STROKE_POINTS) {
             // Compact in place at the hard bound; repeated ArrayList.removeAt()
             // here would shift thousands of points and create an eraser-like lag.
             val lastPoint = activeStroke.last()
@@ -388,6 +395,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         if (dropperSamplingThisStroke) {
             dropperSamplingThisStroke = false
             activeStroke.clear()
+            activeLaserPath = null
             laserDot = null
             previousEraserPoint = null
             return
@@ -412,7 +420,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             } else {
                 activeStroke.toMutableList()
             }
-            strokes += NativeStroke(
+            val savedStroke = NativeStroke(
                 paths = mutableListOf(savedPoints),
                 color = color,
                 width = width,
@@ -424,12 +432,19 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 temporary = isLaser,
                 fadeDelayMs = laserSettings.fadeDelayMs
             )
+            if (isLaser) {
+                val cachedPath = Path(activeLaserPath ?: buildSmoothPath(savedPoints))
+                savedStroke.cacheRenderData(
+                    listOf(NativeStroke.RenderData(cachedPath, 0.5f))
+                )
+            }
+            strokes += savedStroke
             retainedPointCount += savedPoints.size
             clearRedoHistory()
             trimStoredHistory()
-            if (isLaser) trimTemporaryLaserTrails()
         }
         activeStroke.clear()
+        activeLaserPath = null
         laserDot = null
         previousEraserPoint = null
     }
@@ -471,18 +486,6 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             historyLimitNoticeShown = true
             onAnnotationHistoryTrimmed?.invoke()
         }
-    }
-
-    private fun trimTemporaryLaserTrails() {
-        var trailCount = strokes.count { it.temporary }
-        while (trailCount > MAX_TEMPORARY_LASER_STROKES) {
-            val index = strokes.indexOfFirst { it.temporary }
-            if (index < 0) break
-            val removed = strokes.removeAt(index)
-            retainedPointCount -= pointCount(removed)
-            trailCount--
-        }
-        retainedPointCount = retainedPointCount.coerceAtLeast(0)
     }
 
     private fun eraseAt(point: InkPoint) {
@@ -770,7 +773,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             } else {
                 drawingSettings.shape
             }
-            val renderPoints = if (shape != DrawingShape.FREEHAND && activeStroke.size > 1) {
+            val renderPoints = if (selectedTool == AnnotationTool.LASER) {
+                activeStroke
+            } else if (shape != DrawingShape.FREEHAND && activeStroke.size > 1) {
                 listOf(activeStroke.first(), activeStroke.last())
             } else {
                 predictedStrokePoints(activeStroke)
@@ -784,6 +789,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 if (selectedTool == AnnotationTool.LASER) laserSettings.size else drawingSettings.width,
                 selectedTool,
                 shape,
+                cachedPath = if (selectedTool == AnnotationTool.LASER) activeLaserPath else null,
                 laserDashed = selectedTool == AnnotationTool.LASER && laserSettings.dashedLine
             )
         }
@@ -1070,6 +1076,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     fun clearAnnotations() {
         activeStroke.clear()
+        activeLaserPath = null
         laserDot = null
         previousEraserPoint = null
         redoStrokes.clear()
@@ -1109,11 +1116,9 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     companion object {
         private const val STYLUS_IDLE_TIMEOUT_MS = 2_000L
-        private const val MAX_LASER_TRAIL_POINTS = 90
-        private const val MAX_ACTIVE_STROKE_POINTS = 4_096
+        private const val MAX_ACTIVE_NON_LASER_STROKE_POINTS = 4_096
         private const val MAX_STORED_STROKES = 1_000
         private const val MAX_STORED_ANNOTATION_POINTS = 100_000
-        private const val MAX_TEMPORARY_LASER_STROKES = 12
         private const val MAX_ERASER_STEPS_PER_SAMPLE = 48
         private const val LASER_FADE_FRAME_INTERVAL_MS = 33L
         private const val MIN_POINT_DISTANCE_SQUARED = 0.64f
