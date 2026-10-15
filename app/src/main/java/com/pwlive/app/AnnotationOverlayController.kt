@@ -17,6 +17,7 @@ import android.os.Environment
 import android.os.Handler
 import android.os.Looper
 import android.provider.MediaStore
+import android.text.InputType
 import android.view.Gravity
 import android.view.GestureDetector
 import android.view.MotionEvent
@@ -27,6 +28,7 @@ import android.view.ViewGroup
 import android.webkit.WebView
 import android.widget.FrameLayout
 import android.widget.HorizontalScrollView
+import android.widget.EditText
 import android.widget.ImageButton
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -73,7 +75,17 @@ internal class AnnotationOverlayController(
             ) {
                 val panelBounds = Rect()
                 settingsPanel?.getHitRect(panelBounds)
-                if (!panelBounds.contains(event.x.toInt(), event.y.toInt())) {
+                val laserPillBounds = Rect()
+                val tappedLaserLengthPill = laserLengthPill
+                    ?.takeIf { it.visibility == View.VISIBLE }
+                    ?.let { pill ->
+                        this@AnnotationOverlayController.overlay
+                            .offsetDescendantRectToMyCoords(pill, laserPillBounds)
+                        laserPillBounds.contains(event.x.toInt(), event.y.toInt())
+                    } == true
+                if (!panelBounds.contains(event.x.toInt(), event.y.toInt()) &&
+                    !tappedLaserLengthPill
+                ) {
                     consumingOutsideFingerGesture = true
                     this@AnnotationOverlayController.closeSettingsPanel()
                     return true
@@ -108,6 +120,10 @@ internal class AnnotationOverlayController(
     private var calculatorButton: ImageButton? = null
     private var toolbarRotateButton: ImageButton? = null
     private var toolbarStatusChip: TextView? = null
+    private var laserToolSlot: FrameLayout? = null
+    private var laserToolIconButton: ImageButton? = null
+    private var laserLengthPill: TextView? = null
+    private var latestLaserLengthDp = 0
     private var settingsPanel: View? = null
     private var calculatorPanel: FloatingCalculatorView? = null
     private var calculatorMaximized = false
@@ -159,6 +175,10 @@ internal class AnnotationOverlayController(
         stylusView.onStylusIndicatorChanged = {
             stylusIndicator = it
             updateStatusChip()
+        }
+        stylusView.onLaserLengthChanged = {
+            latestLaserLengthDp = it.coerceAtLeast(0)
+            updateLaserLengthButton()
         }
         stylusView.onAnnotationHistoryTrimmed = {
             Toast.makeText(
@@ -412,13 +432,43 @@ internal class AnnotationOverlayController(
             ).apply { bottomMargin = dp(76f) }
         }
 
-        row.addView(toolButton(R.drawable.laser_pointer, "Laser pointer") {
+        val laserIcon = toolButton(R.drawable.laser_pointer, "Laser pointer") {
             val wasSelected = selectedTool == AnnotationTool.LASER
             selectedTool = AnnotationTool.LASER
             updateStylus()
             toggleToolSettings(AnnotationTool.LASER, wasSelected)
             updateToolbarSelection()
-        })
+        }
+        laserToolIconButton = laserIcon
+        val laserSlot = FrameLayout(context).apply {
+            layoutParams = LinearLayout.LayoutParams(dp(80f), dp(39f)).apply {
+                marginStart = dp(1.5f)
+                marginEnd = dp(1.5f)
+            }
+            addView(
+                laserIcon,
+                FrameLayout.LayoutParams(dp(39f), dp(39f), Gravity.CENTER)
+            )
+        }
+        val laserLength = TextView(context).apply {
+            textSize = 10f
+            gravity = Gravity.CENTER
+            setTextColor(Color.WHITE)
+            setPadding(dp(5f), 0, dp(5f), 0)
+            background = rounded(Color.argb(46, 99, 230, 190), dp(16f), 0)
+            layoutParams = FrameLayout.LayoutParams(
+                dp(78f),
+                dp(31f),
+                Gravity.CENTER
+            )
+            visibility = View.GONE
+            setOnClickListener { captureDetectedLaserLength() }
+        }
+        laserSlot.addView(laserLength)
+        laserToolSlot = laserSlot
+        laserLengthPill = laserLength
+        row.addView(laserSlot)
+        updateLaserLengthButton()
         row.addView(toolButton(R.drawable.annotation_pencil, "Pen") {
             val wasSelected = selectedTool == AnnotationTool.PEN
             selectedTool = AnnotationTool.PEN
@@ -760,19 +810,54 @@ internal class AnnotationOverlayController(
             val selectedColor = Color.argb(66, 255, 82, 100)
             for (index in 0 until minOf(4, row.childCount)) {
                 val child = row.getChildAt(index)
-                if (child is ImageButton) {
-                    child.background = rounded(
-                        if ((index == 0 && selectedTool == AnnotationTool.LASER) ||
-                            (index == 1 && selectedTool == AnnotationTool.PEN) ||
-                            (index == 2 && selectedTool == AnnotationTool.HIGHLIGHTER) ||
-                            (index == 3 && selectedTool == AnnotationTool.ERASER)
-                        ) selectedColor else Color.TRANSPARENT,
-                        dp(12f),
-                        0
-                    )
-                }
+                child.background = rounded(
+                    if ((index == 0 && selectedTool == AnnotationTool.LASER) ||
+                        (index == 1 && selectedTool == AnnotationTool.PEN) ||
+                        (index == 2 && selectedTool == AnnotationTool.HIGHLIGHTER) ||
+                        (index == 3 && selectedTool == AnnotationTool.ERASER)
+                    ) selectedColor else Color.TRANSPARENT,
+                    dp(12f),
+                    0
+                )
             }
         }
+    }
+
+    private fun updateLaserLengthButton() {
+        val detectingGlowLength = laserSettings.lengthDetectionEnabled &&
+            laserSettings.tail &&
+            !laserSettings.dashedLine
+        laserToolIconButton?.visibility = if (detectingGlowLength) View.GONE else View.VISIBLE
+        laserLengthPill?.let { pill ->
+            pill.visibility = if (detectingGlowLength) View.VISIBLE else View.GONE
+            if (detectingGlowLength) {
+                pill.text = String.format(Locale.US, "%,d dp", latestLaserLengthDp)
+                pill.contentDescription =
+                    "Detected laser length $latestLaserLengthDp dp. Tap to set the Fix length start."
+            }
+        }
+        laserToolSlot?.contentDescription =
+            if (detectingGlowLength) "Laser length detector" else "Laser pointer"
+    }
+
+    private fun captureDetectedLaserLength() {
+        if (latestLaserLengthDp <= 0) {
+            Toast.makeText(context, "Draw a laser trail first to detect its length", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val start = latestLaserLengthDp.coerceIn(1, MAX_FIXED_LENGTH_START_DP)
+        val end = start + FIXED_LENGTH_RANGE_OFFSET_DP
+        laserSettings = laserSettings.copy(
+            fixedLengthEnabled = true,
+            fixedLengthStartDp = start,
+            fixedLengthEndDp = end,
+            fixedLengthDp = start
+        )
+        saveLaserSettings()
+        selectedTool = AnnotationTool.LASER
+        updateStylus()
+        updateToolbarSelection()
+        showSettingsPanel(AnnotationTool.LASER)
     }
 
     private fun updateEyeButton() {
@@ -1202,6 +1287,14 @@ internal class AnnotationOverlayController(
             refreshSettingsPanel()
         })
         if (laserSettings.tail && !laserSettings.dashedLine) {
+            panel.addView(togglePill("Length Detect", laserSettings.lengthDetectionEnabled) {
+                laserSettings = laserSettings.copy(
+                    lengthDetectionEnabled = !laserSettings.lengthDetectionEnabled
+                )
+                saveLaserSettings()
+                updateLaserLengthButton()
+                refreshSettingsPanel()
+            })
             panel.addView(togglePill("Fix length", laserSettings.fixedLengthEnabled) {
                 laserSettings = laserSettings.copy(
                     fixedLengthEnabled = !laserSettings.fixedLengthEnabled
@@ -1210,6 +1303,60 @@ internal class AnnotationOverlayController(
                 refreshSettingsPanel()
             })
             if (laserSettings.fixedLengthEnabled) {
+                panel.addView(description("Slider range values are in dp."))
+                val boundsRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                boundsRow.addView(TextView(context).apply {
+                    text = "Start"
+                    textSize = 10f
+                    setTextColor(Color.WHITE.withAlpha(0.58f))
+                })
+                val startInput = lengthBoundInput(
+                    laserSettings.fixedLengthStartDp,
+                    "Slider start length in dp"
+                )
+                boundsRow.addView(startInput)
+                boundsRow.addView(TextView(context).apply {
+                    text = "End"
+                    textSize = 10f
+                    setTextColor(Color.WHITE.withAlpha(0.58f))
+                })
+                val endInput = lengthBoundInput(
+                    laserSettings.fixedLengthEndDp,
+                    "Slider end length in dp"
+                )
+                boundsRow.addView(endInput)
+                val saveBounds = {
+                    val requestedStart = startInput.text.toString().toIntOrNull()
+                        ?: laserSettings.fixedLengthStartDp
+                    val requestedEnd = endInput.text.toString().toIntOrNull()
+                        ?: laserSettings.fixedLengthEndDp
+                    val safeStart = requestedStart.coerceIn(1, MAX_FIXED_LENGTH_START_DP)
+                    val safeEnd = requestedEnd.coerceIn(safeStart, Int.MAX_VALUE)
+                    val rangeSteps = (safeEnd - safeStart) / FIXED_LENGTH_STEP_DP
+                    val selectedStep = (
+                        (
+                            laserSettings.fixedLengthDp.toLong() - safeStart +
+                                FIXED_LENGTH_STEP_DP / 2
+                            ) / FIXED_LENGTH_STEP_DP
+                        ).coerceIn(0L, rangeSteps.toLong()).toInt()
+                    laserSettings = laserSettings.copy(
+                        fixedLengthStartDp = safeStart,
+                        fixedLengthEndDp = safeEnd,
+                        fixedLengthDp = safeStart + selectedStep * FIXED_LENGTH_STEP_DP
+                    )
+                    saveLaserSettings()
+                    refreshSettingsPanel()
+                }
+                boundsRow.addView(textButton(
+                    "Set",
+                    "Save the fixed-length slider start and end",
+                    action = saveBounds
+                ))
+                panel.addView(boundsRow)
+
                 val lengthRow = LinearLayout(context).apply {
                     orientation = LinearLayout.HORIZONTAL
                     gravity = Gravity.CENTER_VERTICAL
@@ -1227,9 +1374,20 @@ internal class AnnotationOverlayController(
                     gravity = Gravity.CENTER
                     layoutParams = LinearLayout.LayoutParams(dp(48f), ViewGroup.LayoutParams.WRAP_CONTENT)
                 }
+                val sliderStart = laserSettings.fixedLengthStartDp
+                    .coerceIn(1, MAX_FIXED_LENGTH_START_DP)
+                val sliderEnd = laserSettings.fixedLengthEndDp
+                    .coerceIn(sliderStart, Int.MAX_VALUE)
+                val sliderSteps =
+                    ((sliderEnd - sliderStart) / FIXED_LENGTH_STEP_DP).coerceAtLeast(0)
                 lengthRow.addView(SeekBar(context).apply {
-                    max = 6
-                    progress = ((laserSettings.fixedLengthDp - 400) / 50).coerceIn(0, 6)
+                    max = sliderSteps
+                    progress = (
+                        (
+                            laserSettings.fixedLengthDp.toLong() - sliderStart +
+                                FIXED_LENGTH_STEP_DP / 2
+                            ) / FIXED_LENGTH_STEP_DP
+                        ).coerceIn(0L, sliderSteps.toLong()).toInt()
                     val tint = Color.rgb(255, 82, 100)
                     progressTintList = android.content.res.ColorStateList.valueOf(tint)
                     thumbTintList = android.content.res.ColorStateList.valueOf(tint)
@@ -1237,7 +1395,9 @@ internal class AnnotationOverlayController(
                     setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
                         override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
                             if (!fromUser) return
-                            val selectedLength = 400 + progress.coerceIn(0, 6) * 50
+                            val selectedLength =
+                                sliderStart +
+                                    progress.coerceIn(0, sliderSteps) * FIXED_LENGTH_STEP_DP
                             laserSettings = laserSettings.copy(fixedLengthDp = selectedLength)
                             saveLaserSettings()
                             lengthValue.text = "$selectedLength dp"
@@ -1250,7 +1410,7 @@ internal class AnnotationOverlayController(
                 lengthRow.addView(lengthValue)
                 panel.addView(lengthRow)
                 panel.addView(description(
-                    "400–700 dp in 50 dp steps. Keeps the newest glow segment and trims older points as you write."
+                    "Length Detect shows the live trail length in the toolbar. Tap it to set Start to that length and End to 25,000 dp above it. The slider moves in 50 dp steps."
                 ))
             }
         }
@@ -1898,6 +2058,23 @@ internal class AnnotationOverlayController(
         setPadding(0, dp(8f), 0, 0)
     }
 
+    private fun lengthBoundInput(value: Int, description: String): EditText =
+        EditText(context).apply {
+            setText(value.toString())
+            textSize = 10f
+            setTextColor(Color.WHITE)
+            gravity = Gravity.CENTER
+            inputType = InputType.TYPE_CLASS_NUMBER
+            setSingleLine(true)
+            setSelectAllOnFocus(true)
+            contentDescription = description
+            background = rounded(Color.argb(28, 255, 255, 255), dp(9f), 0)
+            layoutParams = LinearLayout.LayoutParams(dp(66f), dp(34f)).apply {
+                marginStart = dp(4f)
+                marginEnd = dp(8f)
+            }
+        }
+
     private fun slider(min: Float, max: Float, value: Float, tint: Int, onChange: (Float) -> Unit): SeekBar =
         SeekBar(context).apply {
             this.max = 1000
@@ -2195,6 +2372,19 @@ internal class AnnotationOverlayController(
 
     private fun loadLaserSettings(): LaserSettings {
         val defaults = LaserSettings()
+        val startDp = intPref("laser_fixed_length_start_dp", defaults.fixedLengthStartDp)
+            .coerceIn(1, MAX_FIXED_LENGTH_START_DP)
+        val endDp = intPref("laser_fixed_length_end_dp", defaults.fixedLengthEndDp)
+            .coerceIn(startDp, Int.MAX_VALUE)
+        val selectableSteps = (endDp - startDp) / FIXED_LENGTH_STEP_DP
+        val savedLengthDp = intPref("laser_fixed_length_dp", defaults.fixedLengthDp)
+        val selectedLengthDp = startDp +
+            (
+                (
+                    savedLengthDp.toLong() - startDp +
+                        FIXED_LENGTH_STEP_DP / 2
+                    ) / FIXED_LENGTH_STEP_DP
+                ).coerceIn(0L, selectableSteps.toLong()).toInt() * FIXED_LENGTH_STEP_DP
         return LaserSettings(
             color = intPref("laser_color", defaults.color),
             size = floatPref("laser_size", defaults.size).coerceIn(4f, 34f),
@@ -2211,15 +2401,19 @@ internal class AnnotationOverlayController(
                 "laser_fixed_length_enabled",
                 defaults.fixedLengthEnabled
             ),
-            fixedLengthDp = run {
-                val savedLength = intPref("laser_fixed_length_dp", defaults.fixedLengthDp)
-                    .coerceIn(400, 700)
-                400 + (((savedLength - 400 + 25) / 50) * 50)
-            }
+            fixedLengthStartDp = startDp,
+            fixedLengthEndDp = endDp,
+            fixedLengthDp = selectedLengthDp,
+            lengthDetectionEnabled = booleanPref(
+                "laser_length_detection_enabled",
+                defaults.lengthDetectionEnabled
+            )
         )
     }
 
     private fun saveLaserSettings() {
+        val startDp = laserSettings.fixedLengthStartDp.coerceIn(1, MAX_FIXED_LENGTH_START_DP)
+        val endDp = laserSettings.fixedLengthEndDp.coerceIn(startDp, Int.MAX_VALUE)
         prefs.edit()
             .putInt("laser_color", laserSettings.color)
             .putFloat("laser_size", laserSettings.size)
@@ -2230,9 +2424,16 @@ internal class AnnotationOverlayController(
             .putLong("laser_fade_ms", laserSettings.fadeDelayMs)
             .putBoolean("laser_clear_on_new_stroke", laserSettings.clearOnNewStroke)
             .putBoolean("laser_fixed_length_enabled", laserSettings.fixedLengthEnabled)
-            .putInt("laser_fixed_length_dp", laserSettings.fixedLengthDp.coerceIn(400, 700))
+            .putInt("laser_fixed_length_start_dp", startDp)
+            .putInt("laser_fixed_length_end_dp", endDp)
+            .putInt(
+                "laser_fixed_length_dp",
+                laserSettings.fixedLengthDp.coerceIn(startDp, endDp)
+            )
+            .putBoolean("laser_length_detection_enabled", laserSettings.lengthDetectionEnabled)
             .apply()
         updateStylus()
+        updateLaserLengthButton()
     }
 
     private fun loadDrawingSettings(prefix: String, defaults: DrawingSettings): DrawingSettings =
@@ -2344,5 +2545,9 @@ internal class AnnotationOverlayController(
         private const val STATUS_TAG = "annotation_status_chip"
         private const val PLAY_TAG = "annotation_play_button"
         private const val PLAYBACK_POLL_MS = 2_000L
+        private const val FIXED_LENGTH_RANGE_OFFSET_DP = 25_000
+        private const val FIXED_LENGTH_STEP_DP = 50
+        private const val MAX_FIXED_LENGTH_START_DP =
+            Int.MAX_VALUE - FIXED_LENGTH_RANGE_OFFSET_DP
     }
 }

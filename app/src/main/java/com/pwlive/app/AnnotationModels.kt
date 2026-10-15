@@ -45,7 +45,10 @@ internal data class LaserSettings(
     val fadeDelayMs: Long = 1_500L,
     val clearOnNewStroke: Boolean = false,
     val fixedLengthEnabled: Boolean = false,
-    val fixedLengthDp: Int = 400
+    val fixedLengthStartDp: Int = 400,
+    val fixedLengthEndDp: Int = 25_000,
+    val fixedLengthDp: Int = 400,
+    val lengthDetectionEnabled: Boolean = false
 )
 
 internal data class DrawingSettings(

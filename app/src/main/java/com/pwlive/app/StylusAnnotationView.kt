@@ -58,6 +58,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 0f
             )
             trimActiveLaserSamples()
+            publishLaserLengthIfEnabled()
             invalidate()
         }
     var penSettings: DrawingSettings = DrawingSettings()
@@ -81,6 +82,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         }
     var dropperArmed: Boolean = false
     var onStylusIndicatorChanged: ((StylusIndicator) -> Unit)? = null
+    var onLaserLengthChanged: ((Int) -> Unit)? = null
     var onDropperSampleRequested: ((Float, Float) -> Unit)? = null
     var onAnnotationHistoryTrimmed: (() -> Unit)? = null
     private var laserDashEffect = DashPathEffect(floatArrayOf(8f, 5f), 0f)
@@ -162,6 +164,8 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private var activeLaserPath: Path? = null
     private var activeLaserPathDirty = false
     private var activeLaserLengthPx = 0f
+    private var activeLaserTotalLengthPx = 0f
+    private var lastReportedLaserLengthDp = -1
     private var retainedPointCount = 0
     private var historyLimitNoticeShown = false
     private var laserDot: PointF? = null
@@ -329,7 +333,12 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 previousEraserPoint = point
                 eraseAt(point)
             }
-            selectedTool == AnnotationTool.LASER -> appendLaserPoint(point)
+            selectedTool == AnnotationTool.LASER -> {
+                activeLaserTotalLengthPx = 0f
+                lastReportedLaserLengthDp = -1
+                publishLaserLengthIfEnabled()
+                appendLaserPoint(point)
+            }
             else -> appendActivePoint(point)
         }
     }
@@ -360,7 +369,11 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             updateLaserDot(point)
             return
         }
-        if (previous != null) activeLaserLengthPx += distanceBetween(previous, point)
+        if (previous != null) {
+            val segmentLength = distanceBetween(previous, point)
+            activeLaserLengthPx += segmentLength
+            activeLaserTotalLengthPx += segmentLength
+        }
         val canExtendCachedPath = activeLaserPath != null && !activeLaserPathDirty
         activeLaserSamples.addLast(point)
         if (canExtendCachedPath) {
@@ -369,6 +382,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             activeLaserPathDirty = true
         }
         updateLaserDot(point)
+        publishLaserLengthIfEnabled()
         trimActiveLaserSamples()
     }
 
@@ -422,6 +436,25 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         activeLaserPath = null
         activeLaserPathDirty = false
         laserDot = null
+    }
+
+    private fun publishLaserLengthIfEnabled() {
+        if (!laserSettings.lengthDetectionEnabled ||
+            !laserSettings.tail ||
+            laserSettings.dashedLine
+        ) return
+        val density = resources.displayMetrics.density.coerceAtLeast(0.01f)
+        val lengthDp = (activeLaserTotalLengthPx / density + 0.5f).toInt().coerceAtLeast(0)
+        if (lengthDp != lastReportedLaserLengthDp) {
+            lastReportedLaserLengthDp = lengthDp
+            onLaserLengthChanged?.invoke(lengthDp)
+        }
+    }
+
+    private fun resetLaserLengthMeasurement() {
+        activeLaserTotalLengthPx = 0f
+        lastReportedLaserLengthDp = -1
+        publishLaserLengthIfEnabled()
     }
 
     private fun updateLaserDot(point: InkPoint) {
@@ -1175,6 +1208,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     fun clearAnnotations() {
         activeStroke.clear()
         clearActiveLaserStroke()
+        resetLaserLengthMeasurement()
         previousEraserPoint = null
         redoStrokes.clear()
         strokes.clear()
