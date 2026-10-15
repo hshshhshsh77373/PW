@@ -5364,19 +5364,20 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
   function hasShortJavaScriptForm(code){
     var value=code.trim();
     return /^(?:[A-Z_a-z$][\w$]*(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*\([^;\n]*\)|(?:\+\+|--)\s*[A-Z_a-z$][\w$]*|[A-Z_a-z$][\w$]*\s*(?:\+\+|--))\s*;?$/.test(value)||
-      /^(?:[A-Z_a-z$][\w$]*)(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value);
+      /^(?:[A-Z_a-z$][\w$]*)(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value)||
+      /^-?\d+(?:\.\d+)?(?:\s*(?:\*\*|[+\-*/%])\s*-?\d+(?:\.\d+)?)+\s*;?$/.test(value)||
+      /^(?:true|false|null|undefined|NaN|Infinity)\s*;?$/.test(value);
   }
   function looksLikeJavaScript(pre,code){
     var lang=language(pre);
-    if(lang && !/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|coffeescript|coffee|livescript|flow|react|vue|svelte|angular|solid|next|nuxt|astro)$/.test(lang))return false;
+    if(lang && !/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|coffeescript|coffee|livescript|flow|react|vue|svelte|angular|solid|next|nuxt|astro|text|plain|plaintext|txt)$/.test(lang))return false;
     if(!code || !code.trim())return false;
     if(!isBalanced(code)||hasIncompleteJavaScriptEnding(code))return false;
     if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
     if(/^\s*(body|html|#[\w-]+|\.[\w-]+)\s*\{[\s\S]*\}\s*$/i.test(code))return false;
-    // An explicit non-JS language (especially DeepSeek's "text") is never
-    // eligible. Without a language label, require a real JS construct/API;
-    // generic braces and semicolons caused ordinary prose blocks to qualify.
-    if(!lang && !/(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[A-Za-z_$][\w$]*|\b[A-Za-z_$][\w$]*\s*(?:\+\+|--))/m.test(code)&&!hasShortJavaScriptForm(code))return false;
+    // Reject clearly non-JS languages. Providers sometimes label valid snippets
+    // as plain text, so those need a concrete JavaScript syntax/API signal.
+    if((!lang||/^(text|plain|plaintext|txt)$/.test(lang))&&!/(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch|typeof|delete|void)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[A-Za-z_$][\w$]*|\b[A-Za-z_$][\w$]*\s*(?:\+\+|--))/m.test(code)&&!hasShortJavaScriptForm(code))return false;
     return true;
   }
   function removeRow(pre){
@@ -5444,11 +5445,18 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      },1800);
   }
   function isGenerating(){
-    return !!document.querySelector(
+    var controls=document.querySelectorAll(
       '[aria-label*="Stop" i],[aria-label*="停止" i],' +
       '[data-testid*="stop" i],[data-testid*="停止" i],' +
       'button[title*="Stop" i],button[title*="停止" i]'
     );
+    for(var i=0;i<controls.length;i++){
+      var control=controls[i];
+      if(control.disabled)continue;
+      var rect=control.getBoundingClientRect();
+      if(rect.width>0&&rect.height>0)return true;
+    }
+    return false;
   }
   // Only process the OUTERMOST <pre> — ChatGPT sometimes nests a <pre> inside
   // another <pre>, which caused duplicate button rows for the same code block.
@@ -5640,14 +5648,16 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
    function hasShortJavaScriptForm(code){
      var value=code.trim();
      return /^(?:[A-Z_a-z$][\w$]*(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*\([^;\n]*\)|(?:\+\+|--)\s*[A-Z_a-z$][\w$]*|[A-Z_a-z$][\w$]*\s*(?:\+\+|--))\s*;?$/.test(value)||
-       /^(?:[A-Z_a-z$][\w$]*)(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value);
+       /^(?:[A-Z_a-z$][\w$]*)(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value)||
+       /^-?\d+(?:\.\d+)?(?:\s*(?:\*\*|[+\-*/%])\s*-?\d+(?:\.\d+)?)+\s*;?$/.test(value)||
+       /^(?:true|false|null|undefined|NaN|Infinity)\s*;?$/.test(value);
    }
    function looksLikeJavaScript(pre,code){
      var lang=language(pre);
-     if(lang&&!/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro)$/.test(lang))return false;
+     if(lang&&!/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro|text|plain|plaintext|txt)$/.test(lang))return false;
      if(!code||!code.trim()||!isBalanced(code)||hasIncompleteJavaScriptEnding(code))return false;
      if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
-     return !!lang || !!(/(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[A-Za-z_$][\w$]*|\b[A-Za-z_$][\w$]*\s*(?:\+\+|--))/m.test(code)||hasShortJavaScriptForm(code));
+     return !!lang&&!/^(text|plain|plaintext|txt)$/.test(lang) || !!(/(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch|typeof|delete|void)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[A-Za-z_$][\w$]*|\b[A-Za-z_$][\w$]*\s*(?:\+\+|--))/m.test(code)||hasShortJavaScriptForm(code));
    }
     function schedule(pre){
      if(!pre)return;
@@ -5669,11 +5679,18 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      },1800);
    }
    function isGenerating(){
-     return !!document.querySelector(
+      var controls=document.querySelectorAll(
        '[aria-label*="Stop" i],[aria-label*="停止" i],' +
        '[data-testid*="stop" i],[data-testid*="停止" i],' +
        'button[title*="Stop" i],button[title*="停止" i]'
      );
+      for(var i=0;i<controls.length;i++){
+        var control=controls[i];
+        if(control.disabled)continue;
+        var rect=control.getBoundingClientRect();
+        if(rect.width>0&&rect.height>0)return true;
+      }
+      return false;
    }
    function isNestedPre(pre){return !!(pre.parentElement&&pre.parentElement.closest('pre'));}
    function scan(){document.querySelectorAll('pre').forEach(function(pre){if(!isNestedPre(pre))schedule(pre);});}
@@ -9478,7 +9495,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     /**
-     * Single entry point for code detected in ChatGPT.
+     * Single entry point for code detected in AI provider chats.
      *
      * The WebView-side detector is intentionally conservative, but it cannot
      * parse a block while ChatGPT is still streaming it. Always validate again
@@ -9529,9 +9546,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val language = languageHint?.trim()?.lowercase(Locale.US).orEmpty()
         val javascriptLanguage = Regex(
             "^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|" +
-                "es[0-9]+|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro)$"
+                "es[0-9]+|esnext|babel|coffeescript|coffee|livescript|flow|react|vue|svelte|angular|solid|next|nuxt|astro)$"
         ).matches(language)
-        if (language.isNotEmpty() && !javascriptLanguage) {
+        val plainTextLanguage = Regex("^(text|plain|plaintext|txt)$").matches(language)
+        if (language.isNotEmpty() && !javascriptLanguage && !plainTextLanguage) {
             Toast.makeText(this, "⚠ This block is not browser JavaScript", Toast.LENGTH_SHORT).show()
             return null
         }
@@ -9581,9 +9599,16 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 "|(?:^|[;\\n])\\s*[_A-Za-z\\x24][\\w$]*\\s*=(?!=|>)\\s*\\S" +
                 "|(?:^|[;\\n])\\s*(?:\\+\\+|--)\\s*[_A-Za-z\\x24][\\w$]*\\s*;?\\s*$" +
                 "|(?:^|[;\\n])\\s*[_A-Za-z\\x24][\\w$]*\\s*(?:\\+\\+|--)\\s*;?\\s*$"
-        ).containsMatchIn(code)
+        ).containsMatchIn(code) ||
+            Regex("""^-?\d+(?:\.\d+)?(?:\s*(?:\*\*|[+\-*/%])\s*-?\d+(?:\.\d+)?)+\s*;?$""").containsMatchIn(code) ||
+            Regex("""^(?:true|false|null|undefined|NaN|Infinity)\s*;?$""").containsMatchIn(code)
         if (!hasJavaScriptSignal) {
             Toast.makeText(this, "⚠ No browser JavaScript was detected in this block", Toast.LENGTH_SHORT).show()
+            return null
+        }
+
+        if (hasIncompleteJavaScriptEnding(code)) {
+            Toast.makeText(this, "⚠ Script ends with an unfinished expression", Toast.LENGTH_LONG).show()
             return null
         }
 
@@ -9593,6 +9618,80 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             return null
         }
         return code
+    }
+
+    private fun hasIncompleteJavaScriptEnding(code: String): Boolean {
+        val visibleCode = StringBuilder()
+        var state = 0 // 0=code, 1=single quote, 2=double quote, 3=template, 4=line comment, 5=block comment
+        var escaped = false
+        var index = 0
+        while (index < code.length) {
+            val char = code[index]
+            val next = code.getOrNull(index + 1)
+            when (state) {
+                4 -> {
+                    if (char == '\n') {
+                        state = 0
+                        visibleCode.append('\n')
+                    }
+                    index++
+                    continue
+                }
+                5 -> {
+                    if (char == '*' && next == '/') {
+                        state = 0
+                        index += 2
+                    } else index++
+                    continue
+                }
+                1, 2, 3 -> {
+                    if (escaped) escaped = false
+                    else if (char == '\\') escaped = true
+                    else if ((state == 1 && char == '\'') ||
+                        (state == 2 && char == '"') ||
+                        (state == 3 && char == '`')
+                    ) {
+                        state = 0
+                        visibleCode.append('x')
+                    }
+                    index++
+                    continue
+                }
+            }
+
+            if (char == '/' && next == '/') {
+                state = 4
+                index += 2
+                continue
+            }
+            if (char == '/' && next == '*') {
+                state = 5
+                index += 2
+                continue
+            }
+            when (char) {
+                '\'' -> state = 1
+                '"' -> state = 2
+                '`' -> state = 3
+                else -> visibleCode.append(char)
+            }
+            index++
+        }
+
+        val tail = visibleCode.toString().trimEnd()
+        val unfinishedOperator = Regex(
+            """(?:=>|&&|\|\||\?\?|(?<![=<>!])=(?!=|>)|(?<!\+)\+(?!\+)|(?<!-)-(?!-)|[*.%,?:])\s*$"""
+        ).containsMatchIn(tail)
+        val unfinishedKeyword = Regex(
+            """\b(?:const|let|var|new|throw|extends|import|export|await|else|try|finally)\s*$"""
+        ).containsMatchIn(tail)
+        val unfinishedDeclaration = Regex(
+            """\b(?:const|let|var|function|class)\s+[A-Za-z_]\w*\s*(?:\([^)]*\))?\s*$"""
+        ).containsMatchIn(tail)
+        val unfinishedControlHeader = Regex(
+            """\b(?:if|for|while|switch|catch)\s*\([^)]*\)\s*$"""
+        ).containsMatchIn(tail)
+        return unfinishedOperator || unfinishedKeyword || unfinishedDeclaration || unfinishedControlHeader
     }
 
     // ── Add / Edit Script Dialog ──────────────────────────────────────────────

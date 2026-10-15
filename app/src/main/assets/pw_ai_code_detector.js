@@ -27,16 +27,20 @@
   document.head.appendChild(style);
 
   var javascriptLanguages = /^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es[0-9]+|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro)$/i;
-  var nonJavaScriptLanguages = /^(text|plain|plaintext|txt|html|xml|css|scss|less|json|jsonc|yaml|yml|toml|markdown|md|python|py|java|kotlin|kt|swift|go|golang|rust|rs|c|cpp|c\+\+|csharp|cs|sql|bash|sh|shell|powershell|ps1|ruby|rb|php|dart|r|diff|dockerfile)$/i;
+  var nonJavaScriptLanguages = /^(html|xml|css|scss|less|json|jsonc|yaml|yml|toml|markdown|md|python|py|java|kotlin|kt|swift|go|golang|rust|rs|c|cpp|c\+\+|csharp|cs|sql|bash|sh|shell|powershell|ps1|ruby|rb|php|dart|r|diff|dockerfile)$/i;
   var candidateSelector =
     'pre,[data-testid*="code-block" i],[class*="code-block" i],[data-block-type="code"]';
 
   function hostFor(element) {
     if (!element || element.nodeType !== 1) return null;
     if (element.tagName === 'PRE') return element;
-    return element.closest(
+    var parentPre = element.closest('pre');
+    if (parentPre) return parentPre;
+    var block = element.closest(
       'pre,[data-testid*="code-block" i],[class*="code-block" i],[data-block-type="code"]'
     );
+    if (!block) return null;
+    return block.querySelector('pre') || block;
   }
 
   function codeElement(host) {
@@ -123,19 +127,22 @@
   function hasShortJavaScriptForm(code) {
     var value = code.trim();
     return /^(?:[$A-Z_a-z][\w$]*(?:\s*(?:\?\.|\.)\s*[$A-Z_a-z][\w$]*)*\s*\([^;\n]*\)|(?:\+\+|--)\s*[$A-Z_a-z][\w$]*|[$A-Z_a-z][\w$]*\s*(?:\+\+|--))\s*;?$/.test(value) ||
-      /^(?:[$A-Z_a-z][\w$]*)(?:\s*(?:\?\.|\.)\s*[$A-Z_a-z][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value);
+      /^(?:[$A-Z_a-z][\w$]*)(?:\s*(?:\?\.|\.)\s*[$A-Z_a-z][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value) ||
+      /^-?\d+(?:\.\d+)?(?:\s*(?:\*\*|[+\-*/%])\s*-?\d+(?:\.\d+)?)+\s*;?$/.test(value) ||
+      /^(?:true|false|null|undefined|NaN|Infinity)\s*;?$/.test(value);
   }
 
   function looksLikeJavaScript(host, code) {
     var lang = language(host);
+    var plainTextLanguage = /^(text|plain|plaintext|txt)$/i.test(lang);
     if (!code || !code.trim()) return false;
-    if (lang && !javascriptLanguages.test(lang)) return false;
+    if (lang && !javascriptLanguages.test(lang) && !plainTextLanguage) return false;
     if (nonJavaScriptLanguages.test(lang)) return false;
     if (!isBalanced(code) || hasIncompleteEnding(code)) return false;
     if (/^\s*(?:<(!doctype|html|head|body|style|script|div)\b|#!\/|SELECT\s|def\s)/i.test(code)) return false;
     if (/^\s*(?:body|html|#[\w-]+|\.[\w-]+)\s*\{[\s\S]*\}\s*$/i.test(code)) return false;
     if (lang && javascriptLanguages.test(lang)) return true;
-    return /(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[$A-Z_a-z][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[$A-Z_a-z][\w$]*|\b[$A-Z_a-z][\w$]*\s*(?:\+\+|--))/m.test(code) ||
+    return /(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch|typeof|delete|void)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[$A-Z_a-z][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[$A-Z_a-z][\w$]*|\b[$A-Z_a-z][\w$]*\s*(?:\+\+|--))/m.test(code) ||
       hasShortJavaScriptForm(code);
   }
 
