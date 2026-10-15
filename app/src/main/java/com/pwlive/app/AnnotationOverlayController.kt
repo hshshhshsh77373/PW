@@ -56,7 +56,7 @@ internal class AnnotationOverlayController(
 ) {
     private val prefs = context.getSharedPreferences(PREFS, Context.MODE_PRIVATE)
     private val legacyPrefs = context.getSharedPreferences(LEGACY_PREFS, Context.MODE_PRIVATE)
-    private val overlay = object : FrameLayout(context) {
+    private val overlay: FrameLayout = object : FrameLayout(context) {
         private var consumingOutsideFingerGesture = false
 
         override fun dispatchTouchEvent(event: MotionEvent): Boolean {
@@ -79,8 +79,7 @@ internal class AnnotationOverlayController(
                 val tappedLaserLengthPill = laserLengthPill
                     ?.takeIf { it.visibility == View.VISIBLE }
                     ?.let { pill ->
-                        this@AnnotationOverlayController.overlay
-                            .offsetDescendantRectToMyCoords(pill, laserPillBounds)
+                        offsetDescendantRectToMyCoords(pill, laserPillBounds)
                         laserPillBounds.contains(event.x.toInt(), event.y.toInt())
                     } == true
                 if (!panelBounds.contains(event.x.toInt(), event.y.toInt()) &&
