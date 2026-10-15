@@ -1165,7 +1165,7 @@ internal class AnnotationOverlayController(
         options.addView(togglePill("No tail", !laserSettings.tail) {
             laserSettings = laserSettings.copy(
                 tail = false,
-                dottedLine = false,
+                dashedLine = false,
                 mode = LaserMode.DOT
             )
             saveLaserSettings()
@@ -1192,9 +1192,9 @@ internal class AnnotationOverlayController(
             gravity = Gravity.CENTER_VERTICAL or Gravity.END
         })
         panel.addView(options)
-        panel.addView(togglePill("Dotted line · no glow", laserSettings.dottedLine) {
+        panel.addView(togglePill("Dashed line · no glow", laserSettings.dashedLine) {
             laserSettings = laserSettings.copy(
-                dottedLine = !laserSettings.dottedLine,
+                dashedLine = !laserSettings.dashedLine,
                 tail = true,
                 mode = LaserMode.TRAIL
             )
@@ -1234,7 +1234,7 @@ internal class AnnotationOverlayController(
             panel.addView(fadeRow)
         }
         panel.addView(description(
-            "Dotted line draws without glow. Laser trails stay visible while the stylus is active, then fade after the selected idle time. Pen and highlighter strokes stay until cleared."
+            "Dashed line draws without glow. Laser trails stay visible while the stylus is active, then fade after the selected idle time. Pen and highlighter strokes stay until cleared."
         ))
         return panel
     }
@@ -2147,7 +2147,10 @@ internal class AnnotationOverlayController(
             size = floatPref("laser_size", defaults.size).coerceIn(4f, 34f),
             opacity = floatPref("laser_opacity", defaults.opacity).coerceIn(0.1f, 1f),
             tail = booleanPref("laser_tail", defaults.tail),
-            dottedLine = booleanPref("laser_dotted_line", defaults.dottedLine),
+            dashedLine = booleanPref(
+                "laser_dashed_line",
+                booleanPref("laser_dotted_line", defaults.dashedLine)
+            ),
             mode = if (stringPref("laser_mode", defaults.mode.name) == LaserMode.DOT.name) LaserMode.DOT else LaserMode.TRAIL,
             fadeDelayMs = longPref("laser_fade_ms", defaults.fadeDelayMs).coerceIn(250L, 5_000L),
             clearOnNewStroke = booleanPref("laser_clear_on_new_stroke", defaults.clearOnNewStroke)
@@ -2160,7 +2163,7 @@ internal class AnnotationOverlayController(
             .putFloat("laser_size", laserSettings.size)
             .putFloat("laser_opacity", laserSettings.opacity)
             .putBoolean("laser_tail", laserSettings.tail)
-            .putBoolean("laser_dotted_line", laserSettings.dottedLine)
+            .putBoolean("laser_dashed_line", laserSettings.dashedLine)
             .putString("laser_mode", laserSettings.mode.name)
             .putLong("laser_fade_ms", laserSettings.fadeDelayMs)
             .putBoolean("laser_clear_on_new_stroke", laserSettings.clearOnNewStroke)

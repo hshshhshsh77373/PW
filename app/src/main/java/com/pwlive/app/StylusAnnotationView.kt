@@ -53,7 +53,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         set(value) {
             field = value
             laserDashEffect = DashPathEffect(
-                floatArrayOf(max(1f, value.size * 0.16f), max(3f, value.size * 1.05f)),
+                floatArrayOf(max(8f, value.size * 2.2f), max(4f, value.size * 1.1f)),
                 0f
             )
             invalidate()
@@ -81,7 +81,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     var onStylusIndicatorChanged: ((StylusIndicator) -> Unit)? = null
     var onDropperSampleRequested: ((Float, Float) -> Unit)? = null
     var onAnnotationHistoryTrimmed: (() -> Unit)? = null
-    private var laserDashEffect = DashPathEffect(floatArrayOf(1f, 12f), 0f)
+    private var laserDashEffect = DashPathEffect(floatArrayOf(8f, 5f), 0f)
 
     private data class InkPoint(
         val x: Float,
@@ -97,7 +97,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         val alpha: Int,
         val tool: AnnotationTool,
         val shape: DrawingShape,
-        val dotted: Boolean,
+        val dashed: Boolean,
         val createdAt: Long,
         val temporary: Boolean,
         val fadeDelayMs: Long
@@ -419,7 +419,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 alpha = alpha,
                 tool = selectedTool,
                 shape = shape,
-                dotted = isLaser && laserSettings.dottedLine,
+                dashed = isLaser && laserSettings.dashedLine,
                 createdAt = System.currentTimeMillis(),
                 temporary = isLaser,
                 fadeDelayMs = laserSettings.fadeDelayMs
@@ -755,7 +755,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                     stroke.shape,
                     cached?.path,
                     cached?.averagePressure,
-                    stroke.dotted
+                    stroke.dashed
                 )
             }
         }
@@ -784,7 +784,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 if (selectedTool == AnnotationTool.LASER) laserSettings.size else drawingSettings.width,
                 selectedTool,
                 shape,
-                laserDotted = selectedTool == AnnotationTool.LASER && laserSettings.dottedLine
+                laserDashed = selectedTool == AnnotationTool.LASER && laserSettings.dashedLine
             )
         }
         laserDot?.let {
@@ -818,7 +818,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         shape: DrawingShape = DrawingShape.FREEHAND,
         cachedPath: Path? = null,
         cachedAveragePressure: Float? = null,
-        laserDotted: Boolean = false
+        laserDashed: Boolean = false
     ) {
         if (points.isEmpty()) return
         if (tool == AnnotationTool.LASER) {
@@ -828,7 +828,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 color,
                 alpha,
                 width,
-                laserDotted
+                laserDashed
             )
             return
         }
@@ -930,7 +930,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         color: Int,
         alpha: Int,
         width: Float,
-        dotted: Boolean
+        dashed: Boolean
     ) {
         val safeWidth = width.coerceAtLeast(2f)
         paint.style = Paint.Style.STROKE
@@ -938,7 +938,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         paint.strokeJoin = Paint.Join.ROUND
         paint.color = color
         paint.maskFilter = null
-        if (dotted) {
+        if (dashed) {
             paint.pathEffect = laserDashEffect
             paint.alpha = alpha.coerceIn(0, 255)
             paint.strokeWidth = safeWidth

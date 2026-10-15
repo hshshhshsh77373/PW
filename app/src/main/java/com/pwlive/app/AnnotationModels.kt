@@ -40,7 +40,7 @@ internal data class LaserSettings(
     val size: Float = 10f,
     val opacity: Float = 0.96f,
     val tail: Boolean = true,
-    val dottedLine: Boolean = false,
+    val dashedLine: Boolean = false,
     val mode: LaserMode = LaserMode.TRAIL,
     val fadeDelayMs: Long = 1_500L,
     val clearOnNewStroke: Boolean = false
