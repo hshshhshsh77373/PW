@@ -5285,7 +5285,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     private val PW_CHATGPT_JS = """
 (function(){
   'use strict';
-  var PW_BUTTONS_VERSION='complete-live-v2';
+  var PW_BUTTONS_VERSION='complete-live-v3';
   // The AI WebView can survive Kotlin code changes. Remove rows created by an
   // older injector before installing the current detector.
   if(window.__pwBtnsVersion===PW_BUTTONS_VERSION){
@@ -5334,19 +5334,49 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         if((c===')'&&open!=='(')||(c===']'&&open!=='[')||(c==='}'&&open!=='{'))return false;
       }
     }
-    return !single&&!double&&!template&&!line&&!block&&!stack.length;
+    return !single&&!double&&!template&&!block&&!stack.length;
+  }
+  function hasIncompleteJavaScriptEnding(code){
+    var text='',state='normal',quote='',escaped=false;
+    for(var i=0;i<code.length;i++){
+      var c=code[i],n=code[i+1];
+      if(state==='line'){if(c==='\n'){state='normal';text+='\n';}continue;}
+      if(state==='block'){if(c==='*'&&n==='/'){state='normal';i++;}continue;}
+      if(state==='single'||state==='double'||state==='template'){
+        if(escaped){escaped=false;continue;}
+        if(c==='\\'){escaped=true;continue;}
+        if((state==='single'&&c==="'")||(state==='double'&&c==='"')||(state==='template'&&c==='`')){
+          state='normal';text+='x';
+        }
+        continue;
+      }
+      if(c==='/'&&n==='/'){state='line';i++;continue;}
+      if(c==='/'&&n==='*'){state='block';i++;continue;}
+      if(c==="'"){state='single';continue;}
+      if(c==='"'){state='double';continue;}
+      if(c==='`'){state='template';continue;}
+      text+=c;
+    }
+    text=text.trimEnd();
+    return /(?:=>|&&|\|\||\?\?|(?<![=<>!])=(?!=|>)|(?<!\+)\+(?!\+)|(?<!-)-(?!-)|[*.%,?:])\s*$/.test(text)||
+      /\b(?:const|let|var)\s+[A-Z_a-z$][\w$]*\s*$|\b(?:throw|new|extends|import|export)\s*$/.test(text);
+  }
+  function hasShortJavaScriptForm(code){
+    var value=code.trim();
+    return /^(?:[A-Z_a-z$][\w$]*(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*\([^;\n]*\)|(?:\+\+|--)\s*[A-Z_a-z$][\w$]*|[A-Z_a-z$][\w$]*\s*(?:\+\+|--))\s*;?$/.test(value)||
+      /^(?:[A-Z_a-z$][\w$]*)(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value);
   }
   function looksLikeJavaScript(pre,code){
     var lang=language(pre);
     if(lang && !/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|coffeescript|coffee|livescript|flow|react|vue|svelte|angular|solid|next|nuxt|astro)$/.test(lang))return false;
-    if(!code || code.length<8)return false;
-    if(!isBalanced(code))return false;
+    if(!code || !code.trim())return false;
+    if(!isBalanced(code)||hasIncompleteJavaScriptEnding(code))return false;
     if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
     if(/^\s*(body|html|#[\w-]+|\.[\w-]+)\s*\{[\s\S]*\}\s*$/i.test(code))return false;
     // An explicit non-JS language (especially DeepSeek's "text") is never
     // eligible. Without a language label, require a real JS construct/API;
     // generic braces and semicolons caused ordinary prose blocks to qualify.
-    if(!lang && !/(?:\b(?:const|let|var|function|class|async|await|return|new)\b|=>|\b(?:if|for|while|switch|catch)\s*\(|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=\s*(?:[^=]|$))/m.test(code))return false;
+    if(!lang && !/(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[A-Za-z_$][\w$]*|\b[A-Za-z_$][\w$]*\s*(?:\+\+|--))/m.test(code)&&!hasShortJavaScriptForm(code))return false;
     return true;
   }
   function removeRow(pre){
@@ -5368,7 +5398,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     run.onclick=function(){
       var latest=codeText(pre);
        if(!looksLikeJavaScript(pre,latest)){run.textContent='↻ Refetching…';try{PwBridge.refetchCodeBlocks();}catch(ex){}setTimeout(function(){run.textContent='▶ Run';},2200);return;}
-      PwBridge.runCode(latest);run.textContent='⏳…';setTimeout(function(){run.textContent='▶ Run';},2800);
+      PwBridge.runCode(latest,language(pre));run.textContent='⏳…';setTimeout(function(){run.textContent='▶ Run';},2800);
     };
     row.appendChild(run);
     var tog=document.createElement('button');
@@ -5376,7 +5406,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     tog.onclick=function(){
       var latest=codeText(pre);
        if(!looksLikeJavaScript(pre,latest)){tog.textContent='↻ Refetching…';try{PwBridge.refetchCodeBlocks();}catch(ex){}setTimeout(function(){tog.textContent='⚡ Make Toggle';},2200);return;}
-      PwBridge.makeToggle(latest);
+      PwBridge.makeToggle(latest,language(pre));
     };
     row.appendChild(tog);
     var copy=document.createElement('button');
@@ -5500,7 +5530,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     private val PW_DEEPSEEK_JS = """
 (function(){
   'use strict';
-  var PW_BUTTONS_VERSION='complete-live-v2';
+  var PW_BUTTONS_VERSION='complete-live-v3';
   // The AI WebView can survive Kotlin code changes. Remove rows created by an
   // older injector before installing the current detector.
   if(window.__pwBtnsVersion===PW_BUTTONS_VERSION){
@@ -5533,14 +5563,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
        e.stopPropagation();
        var latest=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
        if(!looksLikeJavaScript(pre,latest)){run.textContent='↻ Refreshing…';try{PwBridge.refetchCodeBlocks();}catch(ex){};setTimeout(function(){run.textContent='▶ Run';},2200);return;}
-       try{PwBridge.runCode(latest);}catch(ex){}
+       try{PwBridge.runCode(latest,language(pre));}catch(ex){}
      };
     var tog=document.createElement('button');tog.className='pw-btn pw-tog';tog.textContent='⚡ Make Toggle';
      tog.onclick=function(e){
        e.stopPropagation();
        var latest=((pre.querySelector('code')||pre).innerText||'').replace(/\r\n?/g,'\n').trim();
        if(!looksLikeJavaScript(pre,latest)){try{PwBridge.refetchCodeBlocks();}catch(ex){};return;}
-       try{PwBridge.makeToggle(latest);}catch(ex){}
+       try{PwBridge.makeToggle(latest,language(pre));}catch(ex){}
      };
     var cop=document.createElement('button');cop.className='pw-btn pw-copy';cop.textContent='📋 Copy';
      cop.onclick=function(e){e.stopPropagation();try{PwBridge.copyCode(((pre.querySelector('code')||pre).innerText||''));}catch(ex){}};
@@ -5582,14 +5612,42 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
          if((c===')'&&open!=='(')||(c===']'&&open!=='[')||(c==='}'&&open!=='{'))return false;
        }
      }
-     return !single&&!double&&!template&&!line&&!block&&!stack.length;
+     return !single&&!double&&!template&&!block&&!stack.length;
+   }
+   function hasIncompleteJavaScriptEnding(code){
+     var text='',state='normal',escaped=false;
+     for(var i=0;i<code.length;i++){
+       var c=code[i],n=code[i+1];
+       if(state==='line'){if(c==='\n'){state='normal';text+='\n';}continue;}
+       if(state==='block'){if(c==='*'&&n==='/'){state='normal';i++;}continue;}
+       if(state==='single'||state==='double'||state==='template'){
+         if(escaped){escaped=false;continue;}
+         if(c==='\\'){escaped=true;continue;}
+         if((state==='single'&&c==="'")||(state==='double'&&c==='"')||(state==='template'&&c==='`')){state='normal';text+='x';}
+         continue;
+       }
+       if(c==='/'&&n==='/'){state='line';i++;continue;}
+       if(c==='/'&&n==='*'){state='block';i++;continue;}
+       if(c==="'"){state='single';continue;}
+       if(c==='"'){state='double';continue;}
+       if(c==='`'){state='template';continue;}
+       text+=c;
+     }
+     text=text.trimEnd();
+     return /(?:=>|&&|\|\||\?\?|(?<![=<>!])=(?!=|>)|(?<!\+)\+(?!\+)|(?<!-)-(?!-)|[*.%,?:])\s*$/.test(text)||
+       /\b(?:const|let|var)\s+[A-Z_a-z$][\w$]*\s*$|\b(?:throw|new|extends|import|export)\s*$/.test(text);
+   }
+   function hasShortJavaScriptForm(code){
+     var value=code.trim();
+     return /^(?:[A-Z_a-z$][\w$]*(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*\([^;\n]*\)|(?:\+\+|--)\s*[A-Z_a-z$][\w$]*|[A-Z_a-z$][\w$]*\s*(?:\+\+|--))\s*;?$/.test(value)||
+       /^(?:[A-Z_a-z$][\w$]*)(?:\s*(?:\?\.|\.)\s*[A-Z_a-z$][\w$]*)*\s*=(?!=|>)\s*\S[\s\S]*;?$/.test(value);
    }
    function looksLikeJavaScript(pre,code){
      var lang=language(pre);
      if(lang&&!/^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|es6|es7|es8|es2015|es2016|es2017|es2018|es2019|es2020|es2021|es2022|es2023|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro)$/.test(lang))return false;
-     if(!code||code.length<8||!isBalanced(code))return false;
+     if(!code||!code.trim()||!isBalanced(code)||hasIncompleteJavaScriptEnding(code))return false;
      if(/^(<(!doctype|html|script|style|div|body)|#!\/|SELECT\s|def\s)/i.test(code))return false;
-     return !!lang || !!(/(?:\b(?:const|let|var|function|class|async|await|return|new)\b|=>|\b(?:if|for|while|switch|catch)\s*\(|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=\s*(?:[^=]|$))/m.test(code));
+     return !!lang || !!(/(?:\b(?:const|let|var|function|class|async|await|return|new|throw|try|catch|if|for|while|switch)\b|=>|\b(?:document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\s*[.(]|(?:^|[;\n])\s*[A-Za-z_$][\w$]*\s*=(?!=|>)\s*\S|(?:\+\+|--)\s*[A-Za-z_$][\w$]*|\b[A-Za-z_$][\w$]*\s*(?:\+\+|--))/m.test(code)||hasShortJavaScriptForm(code));
    }
     function schedule(pre){
      if(!pre)return;
@@ -5876,8 +5934,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             userAgentString = "Mozilla/5.0 (Linux; Android 14; Pixel 8) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/125.0.0.0 Mobile Safari/537.36"
         }
         configureWebViewCookies(wv)
+        wv.addJavascriptInterface(PwBridge(provider.id), "PwBridge")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                loadAsset("pw_ai_code_detector.js")?.let {
+                    view.evaluateJavascript(it, null)
+                }
                 if (url.isNotBlank() && url != "about:blank") saveOtherAiUrl(provider.id, url)
             }
 
@@ -6668,12 +6730,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         """.trimIndent(), null)
     }
 
-    /** JavaScript bridge for provider chat actions and code-block controls in ChatGPT/DeepSeek. */
+    /** JavaScript bridge for code-block controls across all provider chats. */
     inner class PwBridge(private val providerId: String) {
         @android.webkit.JavascriptInterface
-        fun runCode(code: String) {
+        fun runCode(code: String, languageHint: String) {
             runOnUiThread {
-                val safeCode = normalizeDetectedJavaScript(code)
+                val safeCode = normalizeDetectedJavaScript(code, languageHint)
                 if (safeCode == null) {
                     refetchActiveAiCodeBlocks()
                     return@runOnUiThread
@@ -6688,12 +6750,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
 
         @android.webkit.JavascriptInterface
-        fun makeToggle(code: String) {
+        fun makeToggle(code: String, languageHint: String) {
             runOnUiThread {
-                if (normalizeDetectedJavaScript(code) == null) {
+                if (normalizeDetectedJavaScript(code, languageHint) == null) {
                     refetchActiveAiCodeBlocks()
                 } else {
-                    openDetectedScriptEditor(code)
+                    openDetectedScriptEditor(code, languageHint)
                 }
             }
         }
@@ -7477,7 +7539,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      * text and lets the detector observe the complete response again.
      */
     private fun refetchActiveAiCodeBlocks() {
-        val active = if (activeAiProvider == "deepseek") deepSeekWebView else aiWebView
+        val active = activeAiWebViewOrNull()
         if (active == null) {
             Toast.makeText(this, "AI page is not ready yet", Toast.LENGTH_SHORT).show()
             return
@@ -9423,8 +9485,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      * on the Android side before opening Script Manager so a partial or
      * non-browser block can never become a saved toggle.
      */
-    private fun openDetectedScriptEditor(rawCode: String) {
-        val code = normalizeDetectedJavaScript(rawCode) ?: return
+    private fun openDetectedScriptEditor(rawCode: String, languageHint: String? = null) {
+        val code = normalizeDetectedJavaScript(rawCode, languageHint) ?: return
         showAddEditScriptDialog(
             existing        = null,
             prefilledScript = code,
@@ -9454,13 +9516,25 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      * try to guess where code starts or ends inside prose; guessing is what
      * caused half scripts and non-console content to reach Script Manager.
      */
-    private fun normalizeDetectedJavaScript(rawCode: String): String? {
+    private fun normalizeDetectedJavaScript(
+        rawCode: String,
+        languageHint: String? = null
+    ): String? {
         var code = rawCode
             .replace("\u200B", "")
             .replace("\uFEFF", "")
             .replace("\r\n", "\n")
             .replace("\r", "\n")
             .trim()
+        val language = languageHint?.trim()?.lowercase(Locale.US).orEmpty()
+        val javascriptLanguage = Regex(
+            "^(js|javascript|mjs|cjs|ecmascript|jsx|tsx|ts|typescript|node|nodejs|vanilla|" +
+                "es[0-9]+|esnext|babel|react|vue|svelte|angular|solid|next|nuxt|astro)$"
+        ).matches(language)
+        if (language.isNotEmpty() && !javascriptLanguage) {
+            Toast.makeText(this, "⚠ This block is not browser JavaScript", Toast.LENGTH_SHORT).show()
+            return null
+        }
 
         if (code.startsWith("```") && code.endsWith("```")) {
             val lines = code.split('\n').toMutableList()
@@ -9476,8 +9550,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             code = code.lineSequence().drop(1).joinToString("\n").trim()
         }
 
-        if (code.length < 8) {
-            Toast.makeText(this, "⚠ The detected block is too short to be a script", Toast.LENGTH_SHORT).show()
+        if (code.isBlank()) {
+            Toast.makeText(this, "⚠ The detected block is empty", Toast.LENGTH_SHORT).show()
             return null
         }
 
@@ -9500,9 +9574,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             return null
         }
 
-        val hasJavaScriptSignal = Regex(
+        val hasJavaScriptSignal = javascriptLanguage || Regex(
             "(?s)\\b(const|let|var|function|class|if|for|while|try|async|await|return|new)\\b" +
-                "|=>|[;{}]|\\b(document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame)\\s*[.(]"
+                "|=>|[;{}]|\\b(document|window|console|location|navigator|fetch|setTimeout|setInterval|requestAnimationFrame|alert|confirm|prompt)\\s*[.(]" +
+                "|(?:^|[;\\n])\\s*[_A-Za-z\\x24][\\w$]*(?:\\s*(?:\\?\\.|\\.)\\s*[_A-Za-z\\x24][\\w$]*)*\\s*\\([^;\\n]*\\)\\s*;?\\s*$" +
+                "|(?:^|[;\\n])\\s*[_A-Za-z\\x24][\\w$]*\\s*=(?!=|>)\\s*\\S" +
+                "|(?:^|[;\\n])\\s*(?:\\+\\+|--)\\s*[_A-Za-z\\x24][\\w$]*\\s*;?\\s*$" +
+                "|(?:^|[;\\n])\\s*[_A-Za-z\\x24][\\w$]*\\s*(?:\\+\\+|--)\\s*;?\\s*$"
         ).containsMatchIn(code)
         if (!hasJavaScriptSignal) {
             Toast.makeText(this, "⚠ No browser JavaScript was detected in this block", Toast.LENGTH_SHORT).show()
