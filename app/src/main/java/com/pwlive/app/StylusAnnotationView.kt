@@ -9,6 +9,7 @@ import android.graphics.PointF
 import android.graphics.RectF
 import android.view.MotionEvent
 import android.view.View
+import java.util.ArrayDeque
 import kotlin.math.hypot
 import kotlin.math.max
 import kotlin.math.min
@@ -29,8 +30,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             field = value
             if (!value) {
                 activeStroke.clear()
-                activeLaserPath = null
-                laserDot = null
+                clearActiveLaserStroke()
                 eraserCursor = null
                 invalidate()
             }
@@ -57,6 +57,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 floatArrayOf(max(8f, value.size * 2.2f), max(4f, value.size * 1.1f)),
                 0f
             )
+            trimActiveLaserSamples()
             invalidate()
         }
     var penSettings: DrawingSettings = DrawingSettings()
@@ -157,7 +158,10 @@ internal class StylusAnnotationView(context: Context) : View(context) {
     private val strokes = mutableListOf<NativeStroke>()
     private val redoStrokes = mutableListOf<NativeStroke>()
     private val activeStroke = mutableListOf<InkPoint>()
+    private val activeLaserSamples = ArrayDeque<InkPoint>()
     private var activeLaserPath: Path? = null
+    private var activeLaserPathDirty = false
+    private var activeLaserLengthPx = 0f
     private var retainedPointCount = 0
     private var historyLimitNoticeShown = false
     private var laserDot: PointF? = null
@@ -310,8 +314,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     private fun beginStroke(point: InkPoint) {
         activeStroke.clear()
-        activeLaserPath = null
-        laserDot = null
+        clearActiveLaserStroke()
         if (selectedTool == AnnotationTool.ERASER) {
             updateEraserCursor(point.x, point.y)
         }
@@ -326,8 +329,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 previousEraserPoint = point
                 eraseAt(point)
             }
-            selectedTool == AnnotationTool.LASER && !laserSettings.tail ->
-                laserDot = PointF(point.x, point.y)
+            selectedTool == AnnotationTool.LASER -> appendLaserPoint(point)
             else -> appendActivePoint(point)
         }
     }
@@ -347,11 +349,92 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 eraseBetween(previousEraserPoint, point)
                 previousEraserPoint = point
             }
-            selectedTool == AnnotationTool.LASER && !laserSettings.tail ->
-                laserDot = PointF(point.x, point.y)
+            selectedTool == AnnotationTool.LASER -> appendLaserPoint(point)
             else -> appendActivePoint(point)
         }
     }
+
+    private fun appendLaserPoint(point: InkPoint) {
+        val previous = activeLaserSamples.peekLast()
+        if (previous != null && distanceSquared(previous, point) < MIN_POINT_DISTANCE_SQUARED) {
+            updateLaserDot(point)
+            return
+        }
+        if (previous != null) activeLaserLengthPx += distanceBetween(previous, point)
+        activeLaserSamples.addLast(point)
+        updateLaserDot(point)
+        activeLaserPathDirty = true
+        trimActiveLaserSamples()
+    }
+
+    private fun trimActiveLaserSamples() {
+        var trimmed = false
+        while (activeLaserSamples.size > MAX_LASER_TRAIL_POINTS) {
+            val first = activeLaserSamples.removeFirst()
+            activeLaserSamples.peekFirst()?.let { next ->
+                activeLaserLengthPx -= distanceBetween(first, next)
+            }
+            trimmed = true
+        }
+
+        if (laserSettings.tail && !laserSettings.dashedLine && laserSettings.fixedLengthEnabled) {
+            val maxLengthPx = laserSettings.fixedLengthDp * resources.displayMetrics.density
+            while (activeLaserSamples.size > 1 && activeLaserLengthPx > maxLengthPx) {
+                val iterator = activeLaserSamples.iterator()
+                val first = iterator.next()
+                val second = iterator.next()
+                val firstSegmentLength = distanceBetween(first, second)
+                val excessLength = activeLaserLengthPx - maxLengthPx
+                if (firstSegmentLength <= excessLength || firstSegmentLength <= 0.0001f) {
+                    activeLaserSamples.removeFirst()
+                    activeLaserLengthPx -= firstSegmentLength
+                } else {
+                    val fraction = (excessLength / firstSegmentLength).coerceIn(0f, 1f)
+                    activeLaserSamples.removeFirst()
+                    activeLaserSamples.addFirst(interpolatePoint(first, second, fraction))
+                    activeLaserLengthPx = maxLengthPx
+                }
+                trimmed = true
+            }
+        }
+
+        activeLaserLengthPx = activeLaserLengthPx.coerceAtLeast(0f)
+        if (trimmed) activeLaserPathDirty = true
+    }
+
+    private fun activeLaserRenderPath(): Path? {
+        if (activeLaserSamples.isEmpty()) return null
+        if (activeLaserPath == null || activeLaserPathDirty) {
+            activeLaserPath = buildSmoothPath(activeLaserSamples.toList())
+            activeLaserPathDirty = false
+        }
+        return activeLaserPath
+    }
+
+    private fun clearActiveLaserStroke() {
+        activeLaserSamples.clear()
+        activeLaserLengthPx = 0f
+        activeLaserPath = null
+        activeLaserPathDirty = false
+        laserDot = null
+    }
+
+    private fun updateLaserDot(point: InkPoint) {
+        val dot = laserDot ?: PointF().also { laserDot = it }
+        dot.set(point.x, point.y)
+    }
+
+    private fun distanceBetween(first: InkPoint, second: InkPoint): Float =
+        hypot((second.x - first.x).toDouble(), (second.y - first.y).toDouble()).toFloat()
+
+    private fun interpolatePoint(first: InkPoint, second: InkPoint, fraction: Float): InkPoint =
+        InkPoint(
+            x = first.x + (second.x - first.x) * fraction,
+            y = first.y + (second.y - first.y) * fraction,
+            pressure = first.pressure + (second.pressure - first.pressure) * fraction,
+            eventTimeMs = first.eventTimeMs +
+                ((second.eventTimeMs - first.eventTimeMs) * fraction).toLong()
+        )
 
     private fun appendActivePoint(point: InkPoint) {
         val previous = activeStroke.lastOrNull()
@@ -359,21 +442,13 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             val dx = point.x - previous.x
             val dy = point.y - previous.y
             if (dx * dx + dy * dy < MIN_POINT_DISTANCE_SQUARED) {
-                if (selectedTool != AnnotationTool.LASER) {
-                    activeStroke[activeStroke.lastIndex] = point
-                }
+                activeStroke[activeStroke.lastIndex] = point
                 return
             }
         }
 
         activeStroke += point
-        if (selectedTool == AnnotationTool.LASER) {
-            val path = activeLaserPath ?: Path().also {
-                it.moveTo(point.x, point.y)
-                activeLaserPath = it
-            }
-            if (activeStroke.size > 1) path.lineTo(point.x, point.y)
-        } else if (activeStroke.size > MAX_ACTIVE_NON_LASER_STROKE_POINTS) {
+        if (activeStroke.size > MAX_ACTIVE_NON_LASER_STROKE_POINTS) {
             // Compact in place at the hard bound; repeated ArrayList.removeAt()
             // here would shift thousands of points and create an eraser-like lag.
             val lastPoint = activeStroke.last()
@@ -395,13 +470,16 @@ internal class StylusAnnotationView(context: Context) : View(context) {
         if (dropperSamplingThisStroke) {
             dropperSamplingThisStroke = false
             activeStroke.clear()
-            activeLaserPath = null
-            laserDot = null
+            clearActiveLaserStroke()
             previousEraserPoint = null
             return
         }
-        if (selectedTool != AnnotationTool.ERASER && activeStroke.isNotEmpty()) {
-            val isLaser = selectedTool == AnnotationTool.LASER
+        val isLaser = selectedTool == AnnotationTool.LASER
+        val strokePoints = if (isLaser) activeLaserSamples.toList() else activeStroke
+        if (selectedTool != AnnotationTool.ERASER &&
+            strokePoints.isNotEmpty() &&
+            (!isLaser || laserSettings.tail)
+        ) {
             val drawingSettings = when (selectedTool) {
                 AnnotationTool.PEN -> penSettings
                 AnnotationTool.HIGHLIGHTER -> highlighterSettings
@@ -415,10 +493,10 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 (drawingSettings.opacity * 255f).toInt().coerceIn(0, 255)
             }
             val shape = if (isLaser) DrawingShape.FREEHAND else drawingSettings.shape
-            val savedPoints = if (shape != DrawingShape.FREEHAND && activeStroke.size > 1) {
-                mutableListOf(activeStroke.first(), activeStroke.last())
+            val savedPoints = if (shape != DrawingShape.FREEHAND && strokePoints.size > 1) {
+                mutableListOf(strokePoints.first(), strokePoints.last())
             } else {
-                activeStroke.toMutableList()
+                strokePoints.toMutableList()
             }
             val savedStroke = NativeStroke(
                 paths = mutableListOf(savedPoints),
@@ -433,7 +511,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 fadeDelayMs = laserSettings.fadeDelayMs
             )
             if (isLaser) {
-                val cachedPath = Path(activeLaserPath ?: buildSmoothPath(savedPoints))
+                val cachedPath = Path(activeLaserRenderPath() ?: buildSmoothPath(savedPoints))
                 savedStroke.cacheRenderData(
                     listOf(NativeStroke.RenderData(cachedPath, 0.5f))
                 )
@@ -442,11 +520,23 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             retainedPointCount += savedPoints.size
             clearRedoHistory()
             trimStoredHistory()
+            if (isLaser) trimTemporaryLaserTrails()
         }
         activeStroke.clear()
-        activeLaserPath = null
-        laserDot = null
+        clearActiveLaserStroke()
         previousEraserPoint = null
+    }
+
+    private fun trimTemporaryLaserTrails() {
+        var trailCount = strokes.count { it.temporary }
+        while (trailCount > MAX_TEMPORARY_LASER_STROKES) {
+            val index = strokes.indexOfFirst { it.temporary }
+            if (index < 0) break
+            val removed = strokes.removeAt(index)
+            retainedPointCount -= pointCount(removed)
+            trailCount--
+        }
+        retainedPointCount = retainedPointCount.coerceAtLeast(0)
     }
 
     private fun pointCount(stroke: NativeStroke): Int =
@@ -762,20 +852,26 @@ internal class StylusAnnotationView(context: Context) : View(context) {
                 )
             }
         }
-        if (activeStroke.isNotEmpty()) {
+        if (selectedTool == AnnotationTool.LASER && activeLaserSamples.isNotEmpty()) {
+            val livePoints = activeLaserSamples.toList()
+            drawStroke(
+                canvas,
+                livePoints,
+                laserSettings.color,
+                (laserSettings.opacity * 255f).toInt(),
+                laserSettings.size,
+                AnnotationTool.LASER,
+                cachedPath = activeLaserRenderPath(),
+                laserDashed = laserSettings.dashedLine
+            )
+        } else if (activeStroke.isNotEmpty()) {
             val drawingSettings = when (selectedTool) {
                 AnnotationTool.PEN -> penSettings
                 AnnotationTool.HIGHLIGHTER -> highlighterSettings
                 else -> DrawingSettings()
             }
-            val shape = if (selectedTool == AnnotationTool.LASER) {
-                DrawingShape.FREEHAND
-            } else {
-                drawingSettings.shape
-            }
-            val renderPoints = if (selectedTool == AnnotationTool.LASER) {
-                activeStroke
-            } else if (shape != DrawingShape.FREEHAND && activeStroke.size > 1) {
+            val shape = drawingSettings.shape
+            val renderPoints = if (shape != DrawingShape.FREEHAND && activeStroke.size > 1) {
                 listOf(activeStroke.first(), activeStroke.last())
             } else {
                 predictedStrokePoints(activeStroke)
@@ -783,17 +879,14 @@ internal class StylusAnnotationView(context: Context) : View(context) {
             drawStroke(
                 canvas,
                 renderPoints,
-                if (selectedTool == AnnotationTool.LASER) laserSettings.color else drawingSettings.color,
-                if (selectedTool == AnnotationTool.LASER) (laserSettings.opacity * 255f).toInt()
-                else (drawingSettings.opacity * 255f).toInt(),
-                if (selectedTool == AnnotationTool.LASER) laserSettings.size else drawingSettings.width,
+                drawingSettings.color,
+                (drawingSettings.opacity * 255f).toInt(),
+                drawingSettings.width,
                 selectedTool,
-                shape,
-                cachedPath = if (selectedTool == AnnotationTool.LASER) activeLaserPath else null,
-                laserDashed = selectedTool == AnnotationTool.LASER && laserSettings.dashedLine
+                shape
             )
         }
-        laserDot?.let {
+        laserDot?.takeIf { selectedTool == AnnotationTool.LASER && !laserSettings.tail }?.let {
             drawNeonDot(
                 canvas,
                 it,
@@ -1076,8 +1169,7 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     fun clearAnnotations() {
         activeStroke.clear()
-        activeLaserPath = null
-        laserDot = null
+        clearActiveLaserStroke()
         previousEraserPoint = null
         redoStrokes.clear()
         strokes.clear()
@@ -1116,6 +1208,8 @@ internal class StylusAnnotationView(context: Context) : View(context) {
 
     companion object {
         private const val STYLUS_IDLE_TIMEOUT_MS = 2_000L
+        private const val MAX_LASER_TRAIL_POINTS = 300
+        private const val MAX_TEMPORARY_LASER_STROKES = 12
         private const val MAX_ACTIVE_NON_LASER_STROKE_POINTS = 4_096
         private const val MAX_STORED_STROKES = 1_000
         private const val MAX_STORED_ANNOTATION_POINTS = 100_000

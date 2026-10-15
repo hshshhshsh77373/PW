@@ -43,7 +43,9 @@ internal data class LaserSettings(
     val dashedLine: Boolean = false,
     val mode: LaserMode = LaserMode.TRAIL,
     val fadeDelayMs: Long = 1_500L,
-    val clearOnNewStroke: Boolean = false
+    val clearOnNewStroke: Boolean = false,
+    val fixedLengthEnabled: Boolean = false,
+    val fixedLengthDp: Int = 400
 )
 
 internal data class DrawingSettings(

@@ -1201,6 +1201,59 @@ internal class AnnotationOverlayController(
             saveLaserSettings()
             refreshSettingsPanel()
         })
+        if (laserSettings.tail && !laserSettings.dashedLine) {
+            panel.addView(togglePill("Fix length", laserSettings.fixedLengthEnabled) {
+                laserSettings = laserSettings.copy(
+                    fixedLengthEnabled = !laserSettings.fixedLengthEnabled
+                )
+                saveLaserSettings()
+                refreshSettingsPanel()
+            })
+            if (laserSettings.fixedLengthEnabled) {
+                val lengthRow = LinearLayout(context).apply {
+                    orientation = LinearLayout.HORIZONTAL
+                    gravity = Gravity.CENTER_VERTICAL
+                }
+                lengthRow.addView(TextView(context).apply {
+                    text = "Length"
+                    textSize = 11f
+                    setTextColor(Color.WHITE.withAlpha(0.58f))
+                    layoutParams = LinearLayout.LayoutParams(dp(48f), ViewGroup.LayoutParams.WRAP_CONTENT)
+                })
+                val lengthValue = TextView(context).apply {
+                    text = "${laserSettings.fixedLengthDp} dp"
+                    textSize = 11f
+                    setTextColor(Color.WHITE)
+                    gravity = Gravity.CENTER
+                    layoutParams = LinearLayout.LayoutParams(dp(48f), ViewGroup.LayoutParams.WRAP_CONTENT)
+                }
+                lengthRow.addView(SeekBar(context).apply {
+                    max = 6
+                    progress = ((laserSettings.fixedLengthDp - 400) / 50).coerceIn(0, 6)
+                    val tint = Color.rgb(255, 82, 100)
+                    progressTintList = android.content.res.ColorStateList.valueOf(tint)
+                    thumbTintList = android.content.res.ColorStateList.valueOf(tint)
+                    layoutParams = LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f)
+                    setOnSeekBarChangeListener(object : SeekBar.OnSeekBarChangeListener {
+                        override fun onProgressChanged(bar: SeekBar?, progress: Int, fromUser: Boolean) {
+                            if (!fromUser) return
+                            val selectedLength = 400 + progress.coerceIn(0, 6) * 50
+                            laserSettings = laserSettings.copy(fixedLengthDp = selectedLength)
+                            saveLaserSettings()
+                            lengthValue.text = "$selectedLength dp"
+                        }
+
+                        override fun onStartTrackingTouch(bar: SeekBar?) = Unit
+                        override fun onStopTrackingTouch(bar: SeekBar?) = Unit
+                    })
+                })
+                lengthRow.addView(lengthValue)
+                panel.addView(lengthRow)
+                panel.addView(description(
+                    "400–700 dp in 50 dp steps. Keeps the newest glow segment and trims older points as you write."
+                ))
+            }
+        }
         if (showFadeSlider) {
             val fadeRow = LinearLayout(context).apply {
                 orientation = LinearLayout.HORIZONTAL
@@ -1234,7 +1287,7 @@ internal class AnnotationOverlayController(
             panel.addView(fadeRow)
         }
         panel.addView(description(
-            "Dashed line draws without glow. Laser trails stay visible while the stylus is active, then fade after the selected idle time. Pen and highlighter strokes stay until cleared."
+            "Laser strokes keep at most 300 recent stylus samples; No tail clears on lift. Glow trails fade after the selected idle delay and keep at most 12 trails. Dashed lines have no glow; pen and highlighter stay until cleared."
         ))
         return panel
     }
@@ -2153,7 +2206,16 @@ internal class AnnotationOverlayController(
             ),
             mode = if (stringPref("laser_mode", defaults.mode.name) == LaserMode.DOT.name) LaserMode.DOT else LaserMode.TRAIL,
             fadeDelayMs = longPref("laser_fade_ms", defaults.fadeDelayMs).coerceIn(250L, 5_000L),
-            clearOnNewStroke = booleanPref("laser_clear_on_new_stroke", defaults.clearOnNewStroke)
+            clearOnNewStroke = booleanPref("laser_clear_on_new_stroke", defaults.clearOnNewStroke),
+            fixedLengthEnabled = booleanPref(
+                "laser_fixed_length_enabled",
+                defaults.fixedLengthEnabled
+            ),
+            fixedLengthDp = run {
+                val savedLength = intPref("laser_fixed_length_dp", defaults.fixedLengthDp)
+                    .coerceIn(400, 700)
+                400 + (((savedLength - 400 + 25) / 50) * 50)
+            }
         )
     }
 
@@ -2167,6 +2229,8 @@ internal class AnnotationOverlayController(
             .putString("laser_mode", laserSettings.mode.name)
             .putLong("laser_fade_ms", laserSettings.fadeDelayMs)
             .putBoolean("laser_clear_on_new_stroke", laserSettings.clearOnNewStroke)
+            .putBoolean("laser_fixed_length_enabled", laserSettings.fixedLengthEnabled)
+            .putInt("laser_fixed_length_dp", laserSettings.fixedLengthDp.coerceIn(400, 700))
             .apply()
         updateStylus()
     }
