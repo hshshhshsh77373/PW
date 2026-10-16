@@ -51,6 +51,8 @@ import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
 import androidx.webkit.ServiceWorkerClientCompat
 import androidx.webkit.ServiceWorkerControllerCompat
+import androidx.webkit.ScriptHandler
+import androidx.webkit.WebViewCompat
 import androidx.webkit.WebViewFeature
 import com.pwlive.app.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
@@ -137,8 +139,9 @@ class MainActivity : AppCompatActivity() {
         var activeUrl: String? = null
     )
     @Volatile private var pendingAddressSearch: PendingAddressSearch? = null
-    @Volatile private var adBlockEnabled = false   // Request filtering plus YouTube player ad handling
+    @Volatile private var adBlockEnabled = true    // Enabled by default; request and page filtering
     @Volatile private var adBlockPageUrl = ""
+    private var adBlockDocumentStartScriptHandler: ScriptHandler? = null
     private val adBlockEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AdBlockEngine(applicationContext) {
             runOnUiThread {
@@ -152,6 +155,9 @@ class MainActivity : AppCompatActivity() {
     }
     private val adBlockCosmeticScript by lazy(LazyThreadSafetyMode.NONE) {
         assets.open("adblock_cosmetics.js").bufferedReader().use { it.readText() }
+    }
+    private val adBlockEarlyCosmeticScript by lazy(LazyThreadSafetyMode.NONE) {
+        assets.open("adblock_early_cosmetics.js").bufferedReader().use { it.readText() }
     }
     private val youtubeAdBlockerScript by lazy(LazyThreadSafetyMode.NONE) {
         assets.open("youtube_ad_blocker.js").bufferedReader().use { it.readText() }
@@ -334,10 +340,10 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_AI_STARTUP_DEFAULT_PENDING = "ai_startup_default_pending"
         private const val MAX_SAVED_WEBVIEW_URL_LENGTH = 8 * 1024
         private const val MAX_CONSOLE_LOGS_PER_DRAIN = 256
-        private const val AD_BLOCK_FILTER_LIST_COUNT = 4
+        private const val AD_BLOCK_FILTER_LIST_COUNT = 5
         private val FALLBACK_AD_DOMAINS = setOf(
             "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-            "adservice.google.com", "adservice.google.co.in",
+            "googletagservices.com", "adservice.google.com", "adservice.google.co.in",
             "pagead2.googlesyndication.com", "tpc.googlesyndication.com",
             "partner.googleadservices.com", "ads.google.com",
             "amazon-adsystem.com", "adnxs.com", "appnexus.com",
@@ -348,7 +354,9 @@ class MainActivity : AppCompatActivity() {
             "triplelift.com", "inmobi.com", "smaato.com", "smaato.net",
             "exoclick.com", "trafficfactory.biz", "adcash.com", "popads.net",
             "propellerads.com", "adsterra.com", "clickadu.com", "hilltopads.net",
-            "mgid.com", "revcontent.com", "advertising.com"
+            "mgid.com", "revcontent.com", "advertising.com",
+            "media.net", "adsrvr.org", "bidswitch.net", "adtech.de",
+            "33across.com", "moatads.com", "mathtag.com"
         )
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
@@ -479,7 +487,8 @@ class MainActivity : AppCompatActivity() {
         darkModeEnabled       = prefs.getBoolean(PREF_DARK_MODE, false)
         webViewBelowStatusBar = prefs.getBoolean(PREF_WEBVIEW_BELOW_STATUS, false)
         forceInAppEnabled     = prefs.getBoolean(PREF_FORCE_IN_APP, false)
-        adBlockEnabled        = prefs.getBoolean(PREF_AD_BLOCK, false)
+        // Turn protection on for new installs while preserving an explicit saved choice.
+        adBlockEnabled        = prefs.getBoolean(PREF_AD_BLOCK, true)
         lockZoomEnabled       = prefs.getBoolean(PREF_LOCK_ZOOM, false)
         val savedAiProvider = prefs.getString(PREF_LAST_AI_PROVIDER, "chatgpt") ?: "chatgpt"
         activeAiProvider = aiProviderOptions.firstOrNull { it.id == savedAiProvider }?.id ?: "chatgpt"
@@ -975,6 +984,31 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    /**
+     * Hide common third-party ad frames at document start, before a page can
+     * briefly paint them. Filter-list requests and site-specific cosmetics
+     * continue to handle the broader cases.
+     */
+    private fun updateAdBlockDocumentStartScript(view: WebView) {
+        if (!adBlockEnabled) {
+            adBlockDocumentStartScriptHandler?.remove()
+            adBlockDocumentStartScriptHandler = null
+            return
+        }
+        if (adBlockDocumentStartScriptHandler != null) return
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)) return
+
+        runCatching {
+            adBlockDocumentStartScriptHandler = WebViewCompat.addDocumentStartJavaScript(
+                view,
+                adBlockEarlyCosmeticScript,
+                setOf("*")
+            )
+        }.onFailure { error ->
+            android.util.Log.w("PWAdBlocker", "Could not enable early ad cosmetics", error)
+        }
+    }
+
     private fun setupAdBlockServiceWorkerInterception() {
         if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
             !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
@@ -1240,6 +1274,7 @@ class MainActivity : AppCompatActivity() {
         }
 
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
+        updateAdBlockDocumentStartScript(webView)
 
         webView.webViewClient = object : WebViewClient() {
             override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
@@ -3917,9 +3952,9 @@ class MainActivity : AppCompatActivity() {
                 sub  = if (adBlockEnabled) {
                     val count = adBlockEngine.ruleCount
                     if (count > 0) {
-                        "Community filters · $count rules loaded · YouTube best effort"
+                        "All-site community filters · $count rules loaded · YouTube best effort"
                     } else {
-                        "Loading community filters from $AD_BLOCK_FILTER_LIST_COUNT lists · YouTube best effort"
+                        "Loading all-site filters from $AD_BLOCK_FILTER_LIST_COUNT lists · YouTube best effort"
                     }
                 }
                        else "Ads & trackers allowed (toggle to block)",
@@ -3928,6 +3963,7 @@ class MainActivity : AppCompatActivity() {
             ) { isOn ->
                 adBlockEnabled = isOn
                 prefs.edit().putBoolean(PREF_AD_BLOCK, isOn).apply()
+                updateAdBlockDocumentStartScript(binding.webView)
                 if (isOn) adBlockEngine.refreshListsIfStale()
                 Toast.makeText(this,
                     if (isOn) "🛡 Ad blocker ON — reloading page" else "🛡 Ad blocker OFF — reloading page",
@@ -9266,6 +9302,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         pendingGeolocationCallback = null
         annotationOverlayController?.dispose()
         annotationOverlayController = null
+        adBlockDocumentStartScriptHandler?.remove()
+        adBlockDocumentStartScriptHandler = null
         calculatorWindow?.let { (binding.root as? FrameLayout)?.removeView(it) }
         calculatorWindow = null
         calculatorLauncher?.let { (binding.root as? FrameLayout)?.removeView(it) }

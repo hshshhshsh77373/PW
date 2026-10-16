@@ -121,6 +121,16 @@
   window[stateKey] = { scan: scan };
   scan();
 
+  if (document.documentElement && window.MutationObserver) {
+    var observer = new MutationObserver(scheduleScan);
+    observer.observe(document.documentElement, {
+      childList: true,
+      subtree: true,
+      attributes: true,
+      attributeFilter: ['class']
+    });
+  }
+
   document.addEventListener('yt-navigate-finish', scheduleScan, true);
   window.addEventListener('popstate', scheduleScan, true);
   window.setInterval(handlePlayerAd, 300);

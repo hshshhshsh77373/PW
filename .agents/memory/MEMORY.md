@@ -4,7 +4,7 @@
 - [Android release build prerequisites](android-release-build.md) — Java, SDK discovery, and a usable Gradle wrapper may need explicit setup before release builds.
 - [Annotation renderer parity](annotation-renderer-parity.md) — Native StylusAnnotationView is the reference; hover/wait count as laser-idle, separate from its indicator timeout.
 - [Android overlay touch regions](android-overlay-touch-regions.md) — Public SDK does not expose arbitrary system-overlay touch regions; split windows when partial click-through is required.
-- [YouTube WebView ad filtering](youtube-webview-ad-blocking.md) — YouTube shares video delivery with ad playback; never block googlevideo.com wholesale.
+- [YouTube WebView ad filtering](youtube-webview-ad-blocking.md) — Apply general rules across all pages; keep YouTube-specific handling additive and preserve ordinary media.
 - [Nested web builder dependencies](nested-web-builder-dependencies.md) — When installing for `/web`, match its declared Express 4 version; Express 5 breaks the existing wildcard route.
 - [Floating calculator interactions](floating-calculator-interactions.md) — Match the working annotation drag model for launcher/panel movement and keep display-state UI separate from the later OpenCalc engine pass.
 - [Global calculator overlay touch bounds](global-calculator-overlay.md) — Resize the system window with the visual calculator scale so outside app touches remain outside the panel.

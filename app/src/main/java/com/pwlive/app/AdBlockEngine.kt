@@ -78,6 +78,10 @@ internal class AdBlockEngine(
         FilterList(
             "peter-lowe-adservers.txt",
             "https://pgl.yoyo.org/as/serverlist.php?hostformat=adblockplus"
+        ),
+        FilterList(
+            "adguard-mobile-ads.txt",
+            "https://filters.adtidy.org/extension/ublock/filters/11.txt"
         )
     )
 
