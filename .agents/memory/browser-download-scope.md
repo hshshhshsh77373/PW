@@ -7,6 +7,6 @@ The Main App browser should support downloads across websites and file types, in
 
 Treat `data:` URLs as embedded file content, not HTTP URLs: decode them locally, preserve the anchor's `download` filename, and never include payloads in diagnostics.
 
-**Why:** The user explicitly asked for broad browser-download coverage; a `data:` image was routed as HTTP, its payload appeared in an error report, and a generated image was saved under a generic name instead of the site's suggested filename.
+**Why:** The user explicitly asked for broad browser-download coverage; generated data/blob URLs failed when handled as ordinary HTTP or only from the top frame after page scripts had run.
 
-**How to apply:** Keep the main WebView download path broad and preserve site cookies/referrers where available. Do not promise success when a remote site requires unavailable authentication, blocks non-browser requests, uses DRM, or exposes data only through an unsupported flow; report those limits clearly.
+**How to apply:** Keep the main WebView download path broad and preserve site cookies/referrers where available. Capture blob links at document start in every frame, include programmatic anchor clicks, and preserve the page's filename. Do not promise success when a remote site requires unavailable authentication, blocks non-browser requests, uses DRM, or has already revoked its blob URL.

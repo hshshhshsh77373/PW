@@ -151,6 +151,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var adBlockEnabled = true    // Enabled by default; request and page filtering
     @Volatile private var adBlockPageUrl = ""
     private var adBlockDocumentStartScriptHandler: ScriptHandler? = null
+    private var blobDocumentStartScriptHandler: ScriptHandler? = null
     private val adBlockEngine by lazy(LazyThreadSafetyMode.SYNCHRONIZED) {
         AdBlockEngine(applicationContext) {
             runOnUiThread {
@@ -1857,6 +1858,7 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(BlobDownloadInterface(), "AndroidDownload")
         webView.addJavascriptInterface(JsConsoleInterface(), "AndroidConsole")
         webView.addJavascriptInterface(ErrorReporterInterface("Main page"), "AndroidErrorReporter")
+        installBlobDocumentStartHook(webView)
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             val downloadMimeType = mimetype.orEmpty().ifBlank { mimeTypeForUrl(url) }
@@ -1876,7 +1878,7 @@ class MainActivity : AppCompatActivity() {
                         var fname   = '$safeFile';
                         var mhint   = '$safeMime';
 
-                        function err(msg){ AndroidDownload.receiveBlob('','','ERR:'+msg,dlId); }
+                        function err(msg){ AndroidDownload.failBlobDownload(dlId, fname, String(msg||'Blob download failed')); }
 
                         function processBlob(blob){
                             try {
@@ -9177,8 +9179,27 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         )
     }
 
+    private fun installBlobDocumentStartHook(view: WebView) {
+        if (blobDocumentStartScriptHandler != null ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.DOCUMENT_START_SCRIPT)
+        ) return
+
+        runCatching {
+            blobDocumentStartScriptHandler = WebViewCompat.addDocumentStartJavaScript(
+                view,
+                blobHooksScript(),
+                setOf("*")
+            )
+        }.onFailure { error ->
+            android.util.Log.w("PWDownload", "Could not install early blob download hooks", error)
+        }
+    }
+
     private fun injectBlobHooks(view: WebView) {
-        view.evaluateJavascript("""
+        view.evaluateJavascript(blobHooksScript(), null)
+    }
+
+    private fun blobHooksScript(): String = """
             (function(){
                 if(window.__pwBlobHookInstalled) return;
                 window.__pwBlobHookInstalled = true;
@@ -9245,24 +9266,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     return _revoke(url);
                 };
 
-                document.addEventListener('click', function(e){
-                    var a = e.target;
-                    while(a && a.nodeName !== 'A') a = a.parentElement;
-                    if(!a) return;
+                function handleDownloadAnchor(a){
+                    if(!a) return false;
                     var href = a.getAttribute('href') || '';
                     if(href.slice(0,5).toLowerCase() === 'data:'){
-                        if(!a.hasAttribute('download')) return;
-                        e.preventDefault();
-                        e.stopImmediatePropagation();
+                        if(!a.hasAttribute('download')) return false;
                         var dataName = (a.getAttribute('download') || '').trim() || 'download';
                         AndroidDownload.receiveDataUrl(href, dataName, a.type || '');
-                        return;
+                        return true;
                     }
-                    if(!href.startsWith('blob:')) return;
-                    if(!a.hasAttribute('download') && a.target !== '_blank') return;
-
-                    e.preventDefault();
-                    e.stopImmediatePropagation();
+                    if(!href.startsWith('blob:')) return false;
+                    if(!a.hasAttribute('download') && a.target !== '_blank') return false;
 
                     var fname = (a.getAttribute('download') || '').trim() || href.split('/').pop() || 'download';
                     var mhint = a.type || '';
@@ -9295,10 +9309,24 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                             }
                             sendErr('fetch failed and blob store empty');
                         });
+                    return true;
+                }
+
+                document.addEventListener('click', function(e){
+                    var a = e.target;
+                    while(a && a.nodeName !== 'A') a = a.parentElement;
+                    if(!handleDownloadAnchor(a)) return;
+                    e.preventDefault();
+                    e.stopImmediatePropagation();
                 }, true);
+
+                var nativeAnchorClick = HTMLAnchorElement.prototype.click;
+                HTMLAnchorElement.prototype.click = function(){
+                    if(handleDownloadAnchor(this)) return;
+                    return nativeAnchorClick.apply(this, arguments);
+                };
             })();
-        """.trimIndent(), null)
-    }
+        """.trimIndent()
 
     // ── Lifecycle ─────────────────────────────────────────────────────────────
 
@@ -9531,6 +9559,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         annotationOverlayController = null
         adBlockDocumentStartScriptHandler?.remove()
         adBlockDocumentStartScriptHandler = null
+        blobDocumentStartScriptHandler?.remove()
+        blobDocumentStartScriptHandler = null
         calculatorWindow?.let { (binding.root as? FrameLayout)?.removeView(it) }
         calculatorWindow = null
         calculatorLauncher?.let { (binding.root as? FrameLayout)?.removeView(it) }
