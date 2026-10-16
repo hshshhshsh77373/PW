@@ -111,7 +111,8 @@ class MainActivity : AppCompatActivity() {
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "errors"
-    private var chipOrder = mutableListOf("all", "controls", "terminal", "errors", "webconsole", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
+    private var activeErrorLogTab = "app"
+    private var chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -272,8 +273,7 @@ class MainActivity : AppCompatActivity() {
     private var refreshChipStates: (() -> Unit)? = null
     private val errorLogChangeListener: () -> Unit = {
         runOnUiThread {
-            if (!isFinishing && floatingPanel != null &&
-                activeFilterChip in setOf("errors", "webconsole")) {
+            if (!isFinishing && floatingPanel != null && activeFilterChip == "errors") {
                 refreshPanelContent()
             }
         }
@@ -476,16 +476,13 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "terminal", "errors", "webconsole", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            val defaults = listOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { id ->
                 if (id == "terminal") {
                     val controlsIndex = ordered.indexOf("controls")
                     ordered.add(if (controlsIndex >= 0) controlsIndex + 1 else 0, id)
-                } else if (id == "webconsole") {
-                    val errorsIndex = ordered.indexOf("errors")
-                    ordered.add(if (errorsIndex >= 0) errorsIndex + 1 else 0, id)
                 } else {
                     ordered.add(id)
                 }
@@ -493,7 +490,7 @@ class MainActivity : AppCompatActivity() {
             chipOrder = ordered
         } else {
             // First launch — Terminal follows Controls; Scripts remains included.
-            chipOrder = mutableListOf("all", "controls", "terminal", "errors", "webconsole", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
         }
         activeFilterChip = (prefs.getString(PREF_ACTIVE_CHIP, "errors") ?: "errors")
             .takeIf { it in chipOrder } ?: "errors"
@@ -2233,6 +2230,7 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("ClickableViewAccessibility")
     private fun openSettingsPanel(preferredChip: String? = null) {
         activeFilterChip = preferredChip ?: "errors"
+        activeErrorLogTab = "app"
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .edit().putString(PREF_ACTIVE_CHIP, activeFilterChip).apply()
         refreshChipStates?.invoke()
@@ -2249,8 +2247,7 @@ class MainActivity : AppCompatActivity() {
                             res?.trim() == "true" &&
                             activeFilterChip != "videoplayer" &&
                             activeFilterChip != "terminal" &&
-                            activeFilterChip != "errors" &&
-                            activeFilterChip != "webconsole") {
+                            activeFilterChip != "errors") {
                             activeFilterChip = "videoplayer"
                             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                                 .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
@@ -2864,8 +2861,7 @@ class MainActivity : AppCompatActivity() {
             "all"           to "All",
             "controls"      to "Controls",
             "terminal"      to "Terminal",
-            "errors"        to "App Errors",
-            "webconsole"    to "Web Console",
+            "errors"        to "Error",
             "display"       to "Display",
             "downloads"     to "Downloads",
             "tools"         to "Tools",
@@ -3434,11 +3430,6 @@ class MainActivity : AppCompatActivity() {
             return
         }
         if (activeFilterChip == "errors") {
-            panelScrollView?.setBackgroundColor(cBg)
-            buildErrorTabContent(container, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger)
-            return
-        }
-        if (activeFilterChip == "webconsole") {
             panelScrollView?.setBackgroundColor(cBg)
             buildErrorTabContent(container, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger)
             return
@@ -7179,7 +7170,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     ) {
         val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
-        val isWebConsoleTab = activeFilterChip == "webconsole"
+        val isWebConsoleTab = activeErrorLogTab == "web"
         val records = AppErrorDiagnostics.load(applicationContext).filter {
             AppErrorDiagnostics.isWebConsoleCategory(it.category) == isWebConsoleTab
         }
@@ -7188,7 +7179,49 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             it.category.contains("CRASH") || it.category == "NATIVE_CRASH"
         }
 
-        container.setPadding(12.dp(), 12.dp(), 12.dp(), 16.dp())
+        container.setPadding(10.dp(), 8.dp(), 10.dp(), 12.dp())
+
+        val errorModeSwitch = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(3.dp(), 3.dp(), 3.dp(), 3.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.parseColor("#191735"))
+                cornerRadius = 12.dp().toFloat()
+                setStroke(1.dp(), cDiv)
+            }
+        }
+        fun addErrorMode(label: String, tabId: String) {
+            val selected = activeErrorLogTab == tabId
+            errorModeSwitch.addView(TextView(this).apply {
+                text = label
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.WHITE else cSub)
+                setPadding(8.dp(), 0, 8.dp(), 0)
+                background = GradientDrawable().apply {
+                    setColor(if (selected) cAccent else Color.TRANSPARENT)
+                    cornerRadius = 9.dp().toFloat()
+                }
+                contentDescription = label
+                isSelected = selected
+                layoutParams = LinearLayout.LayoutParams(0, 30.dp(), 1f).apply {
+                    if (tabId == "web") leftMargin = 3.dp()
+                }
+                setOnClickListener {
+                    if (activeErrorLogTab != tabId) {
+                        activeErrorLogTab = tabId
+                        refreshPanelContent()
+                    }
+                }
+            })
+        }
+        addErrorMode("App errors", "app")
+        addErrorMode("Web console", "web")
+        container.addView(errorModeSwitch, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 8.dp() })
 
         val hero = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -7391,10 +7424,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
             val card = LinearLayout(this).apply {
                 orientation = LinearLayout.VERTICAL
-                setPadding(13.dp(), 12.dp(), 13.dp(), 12.dp())
+                setPadding(9.dp(), 7.dp(), 9.dp(), 7.dp())
                 background = GradientDrawable().apply {
                     setColor(cRow)
-                    cornerRadius = 16.dp().toFloat()
+                    cornerRadius = 12.dp().toFloat()
                     setStroke(1.dp(), Color.argb(
                         90,
                         Color.red(severityColor),
@@ -7410,11 +7443,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
             top.addView(TextView(this).apply {
                 text = record.category.replace('_', ' ')
-                textSize = 9f
+                textSize = 8.5f
                 typeface = Typeface.DEFAULT_BOLD
                 letterSpacing = 0.05f
                 setTextColor(severityColor)
-                setPadding(8.dp(), 5.dp(), 8.dp(), 5.dp())
+                setPadding(6.dp(), 3.dp(), 6.dp(), 3.dp())
                 background = GradientDrawable().apply {
                     setColor(Color.argb(
                         35,
@@ -7422,13 +7455,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                         Color.green(severityColor),
                         Color.blue(severityColor)
                     ))
-                    cornerRadius = 10.dp().toFloat()
+                    cornerRadius = 8.dp().toFloat()
                 }
             })
             top.addView(TextView(this).apply {
                 text = java.text.SimpleDateFormat("MMM d · HH:mm:ss", Locale.getDefault())
                     .format(Date(record.timestampMs))
-                textSize = 9f
+                textSize = 8.5f
                 setTextColor(cSub)
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
                 layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
@@ -7437,15 +7470,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
             card.addView(TextView(this).apply {
                 text = record.title
-                textSize = 13f
+                textSize = 11.5f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(cText)
-                setPadding(0, 9.dp(), 0, 4.dp())
+                maxLines = 1
+                ellipsize = android.text.TextUtils.TruncateAt.END
+                setPadding(0, 5.dp(), 0, 2.dp())
             })
 
             fun addExpandableLog(text: String, textSize: Float, monospace: Boolean, inset: Boolean) {
                 if (text.isBlank()) return
-                val isLong = text.length > 700 || text.count { it == '\n' } > 8
+                val isLong = text.length > 280 || text.count { it == '\n' } > 4
                 var expanded = false
                 val logView = TextView(this).apply {
                     this.text = text
@@ -7457,19 +7492,19 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     )
                     setTextIsSelectable(true)
                     setPadding(
-                        if (inset) 10.dp() else 0,
-                        if (inset) 9.dp() else 0,
-                        if (inset) 10.dp() else 0,
-                        if (inset) 9.dp() else 7.dp()
+                        if (inset) 8.dp() else 0,
+                        if (inset) 6.dp() else 0,
+                        if (inset) 8.dp() else 0,
+                        if (inset) 5.dp() else 4.dp()
                     )
                     if (inset) {
                         background = GradientDrawable().apply {
                             setColor(Color.parseColor("#17152E"))
-                            cornerRadius = 10.dp().toFloat()
+                            cornerRadius = 8.dp().toFloat()
                         }
                     }
                     if (isLong) {
-                        maxLines = 7
+                        maxLines = if (monospace) 3 else 2
                         ellipsize = android.text.TextUtils.TruncateAt.END
                     }
                 }
@@ -7480,11 +7515,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                         this.textSize = 10f
                         typeface = Typeface.DEFAULT_BOLD
                         setTextColor(cAccent2)
-                        setPadding(2.dp(), 6.dp(), 2.dp(), 8.dp())
+                        setPadding(2.dp(), 3.dp(), 2.dp(), 4.dp())
                     }
                     toggle.setOnClickListener {
                         expanded = !expanded
-                        logView.maxLines = if (expanded) Int.MAX_VALUE else 7
+                        logView.maxLines = if (expanded) {
+                            Int.MAX_VALUE
+                        } else if (monospace) {
+                            3
+                        } else {
+                            2
+                        }
                         logView.ellipsize = if (expanded) {
                             null
                         } else {
@@ -7501,10 +7542,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             if (record.source.isNotBlank()) {
                 card.addView(TextView(this).apply {
                     text = "Source  ${record.source}"
-                    textSize = 9.5f
+                    textSize = 8.5f
                     setTextColor(cSub)
                     setTextIsSelectable(true)
-                    setPadding(0, 0, 0, 8.dp())
+                    maxLines = 1
+                    ellipsize = android.text.TextUtils.TruncateAt.END
+                    setPadding(0, 0, 0, 4.dp())
                 })
             }
 
@@ -7513,18 +7556,18 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 gravity = Gravity.END or Gravity.CENTER_VERTICAL
-                setPadding(0, 9.dp(), 0, 0)
+                setPadding(0, 5.dp(), 0, 0)
             }
             fun cardAction(label: String, color: Int, action: () -> Unit) = TextView(this).apply {
                 text = label
-                textSize = 10f
+                textSize = 9f
                 typeface = Typeface.DEFAULT_BOLD
                 gravity = Gravity.CENTER
                 setTextColor(color)
-                setPadding(13.dp(), 7.dp(), 13.dp(), 7.dp())
+                setPadding(9.dp(), 5.dp(), 9.dp(), 5.dp())
                 background = GradientDrawable().apply {
                     setColor(Color.argb(34, Color.red(color), Color.green(color), Color.blue(color)))
-                    cornerRadius = 13.dp().toFloat()
+                    cornerRadius = 10.dp().toFloat()
                     setStroke(1.dp(), Color.argb(85, Color.red(color), Color.green(color), Color.blue(color)))
                 }
                 layoutParams = LinearLayout.LayoutParams(
@@ -7547,14 +7590,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 layoutParams = LinearLayout.LayoutParams(
                     LinearLayout.LayoutParams.WRAP_CONTENT,
                     LinearLayout.LayoutParams.WRAP_CONTENT
-                ).apply { leftMargin = 8.dp() }
+                ).apply { leftMargin = 6.dp() }
             })
             card.addView(actions)
 
             container.addView(card, LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { bottomMargin = 10.dp() })
+            ).apply { bottomMargin = 6.dp() })
         }
     }
 
