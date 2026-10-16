@@ -58,6 +58,8 @@ object AppErrorDiagnostics {
     private val lock = Any()
     private val listeners = CopyOnWriteArrayList<WeakReference<() -> Unit>>()
 
+    fun isWebConsoleCategory(category: String): Boolean = category.startsWith("WEB_")
+
     fun addListener(listener: () -> Unit) {
         listeners.forEach { reference ->
             val current = reference.get()
@@ -102,6 +104,15 @@ object AppErrorDiagnostics {
             if (!directory.exists() && !directory.mkdirs()) {
                 throw IllegalStateException("Could not create the private error history directory")
             }
+            val previousDuplicates = directory
+                .listFiles { file -> file.isFile && file.name.endsWith(".json") }
+                .orEmpty()
+                .filter { file ->
+                    runCatching { JSONObject(file.readText(StandardCharsets.UTF_8)).toRecord() }
+                        .getOrNull()
+                        ?.let { it.id != record.id && it.category == record.category && it.message == record.message }
+                        ?: false
+                }
             val target = File(directory, "${record.id}.json")
             val temporary = File(directory, ".${record.id}.tmp")
             val bytes = record.toJson().toString().toByteArray(StandardCharsets.UTF_8)
@@ -113,20 +124,34 @@ object AppErrorDiagnostics {
                 temporary.copyTo(target, overwrite = true)
                 temporary.delete()
             }
+            previousDuplicates.forEach { it.delete() }
         }
         notifyListeners()
         return record
     }
 
     fun load(context: android.content.Context): List<AppErrorRecord> = synchronized(lock) {
-        recordsDirectory(context)
+        val parsedRecords = recordsDirectory(context)
             .listFiles { file -> file.isFile && file.name.endsWith(".json") }
             .orEmpty()
             .mapNotNull { file ->
-                runCatching { JSONObject(file.readText(StandardCharsets.UTF_8)).toRecord() }
-                    .getOrNull()
+                runCatching {
+                    file to JSONObject(file.readText(StandardCharsets.UTF_8)).toRecord()
+                }.getOrNull()
             }
-            .sortedByDescending { it.timestampMs }
+            .sortedWith(
+                compareByDescending<Pair<File, AppErrorRecord>> { it.second.timestampMs }
+                    .thenByDescending { it.first.lastModified() }
+            )
+        val seenMessages = HashSet<Pair<String, String>>()
+        parsedRecords.mapNotNull { (file, record) ->
+            if (seenMessages.add(record.category to record.message)) {
+                record
+            } else {
+                file.delete()
+                null
+            }
+        }
     }
 
     fun delete(context: android.content.Context, id: String): Boolean {
@@ -139,10 +164,19 @@ object AppErrorDiagnostics {
         return deleted
     }
 
-    fun clear(context: android.content.Context): Boolean {
+    fun clear(context: android.content.Context, webConsoleOnly: Boolean? = null): Boolean {
         val success = synchronized(lock) {
             val directory = recordsDirectory(context)
-            val files = directory.listFiles().orEmpty()
+            val files = directory.listFiles().orEmpty().filter { file ->
+                if (!file.isFile || webConsoleOnly == null) {
+                    true
+                } else {
+                    runCatching {
+                        val record = JSONObject(file.readText(StandardCharsets.UTF_8)).toRecord()
+                        isWebConsoleCategory(record.category) == webConsoleOnly
+                    }.getOrDefault(false)
+                }
+            }
             files.all { !it.isFile || it.delete() }
         }
         if (success) notifyListeners()

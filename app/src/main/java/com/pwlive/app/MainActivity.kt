@@ -110,8 +110,8 @@ class MainActivity : AppCompatActivity() {
     private var calculatorRestoreScale = 1f
 
     // ── Filter chip state ─────────────────────────────────────────────────────
-    private var activeFilterChip = "all"
-    private var chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
+    private var activeFilterChip = "errors"
+    private var chipOrder = mutableListOf("all", "controls", "terminal", "errors", "webconsole", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -272,7 +272,8 @@ class MainActivity : AppCompatActivity() {
     private var refreshChipStates: (() -> Unit)? = null
     private val errorLogChangeListener: () -> Unit = {
         runOnUiThread {
-            if (!isFinishing && floatingPanel != null && activeFilterChip == "errors") {
+            if (!isFinishing && floatingPanel != null &&
+                activeFilterChip in setOf("errors", "webconsole")) {
                 refreshPanelContent()
             }
         }
@@ -475,13 +476,16 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            val defaults = listOf("all", "controls", "terminal", "errors", "webconsole", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { id ->
                 if (id == "terminal") {
                     val controlsIndex = ordered.indexOf("controls")
                     ordered.add(if (controlsIndex >= 0) controlsIndex + 1 else 0, id)
+                } else if (id == "webconsole") {
+                    val errorsIndex = ordered.indexOf("errors")
+                    ordered.add(if (errorsIndex >= 0) errorsIndex + 1 else 0, id)
                 } else {
                     ordered.add(id)
                 }
@@ -489,10 +493,10 @@ class MainActivity : AppCompatActivity() {
             chipOrder = ordered
         } else {
             // First launch — Terminal follows Controls; Scripts remains included.
-            chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            chipOrder = mutableListOf("all", "controls", "terminal", "errors", "webconsole", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
         }
-        activeFilterChip = (prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all")
-            .takeIf { it in chipOrder } ?: "all"
+        activeFilterChip = (prefs.getString(PREF_ACTIVE_CHIP, "errors") ?: "errors")
+            .takeIf { it in chipOrder } ?: "errors"
 
         // Load saved visual effects
         prefs.getString(PREF_VISUAL_EFFECTS, "")
@@ -2228,12 +2232,10 @@ class MainActivity : AppCompatActivity() {
 
     @SuppressLint("ClickableViewAccessibility")
     private fun openSettingsPanel(preferredChip: String? = null) {
-        if (preferredChip != null) {
-            activeFilterChip = preferredChip
-            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
-                .edit().putString(PREF_ACTIVE_CHIP, preferredChip).apply()
-            refreshChipStates?.invoke()
-        }
+        activeFilterChip = preferredChip ?: "errors"
+        getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+            .edit().putString(PREF_ACTIVE_CHIP, activeFilterChip).apply()
+        refreshChipStates?.invoke()
         // ── Auto-detect video without blocking panel creation ──────────────────
         // The native panel must open even if the WebView is busy or its
         // evaluateJavascript callback is delayed. The callback only updates the
@@ -2247,7 +2249,8 @@ class MainActivity : AppCompatActivity() {
                             res?.trim() == "true" &&
                             activeFilterChip != "videoplayer" &&
                             activeFilterChip != "terminal" &&
-                            activeFilterChip != "errors") {
+                            activeFilterChip != "errors" &&
+                            activeFilterChip != "webconsole") {
                             activeFilterChip = "videoplayer"
                             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                                 .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
@@ -2861,7 +2864,8 @@ class MainActivity : AppCompatActivity() {
             "all"           to "All",
             "controls"      to "Controls",
             "terminal"      to "Terminal",
-            "errors"        to "Error",
+            "errors"        to "App Errors",
+            "webconsole"    to "Web Console",
             "display"       to "Display",
             "downloads"     to "Downloads",
             "tools"         to "Tools",
@@ -3431,7 +3435,12 @@ class MainActivity : AppCompatActivity() {
         }
         if (activeFilterChip == "errors") {
             panelScrollView?.setBackgroundColor(cBg)
-            buildErrorTabContent(container, cBg, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger)
+            buildErrorTabContent(container, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger)
+            return
+        }
+        if (activeFilterChip == "webconsole") {
+            panelScrollView?.setBackgroundColor(cBg)
+            buildErrorTabContent(container, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger)
             return
         }
 
@@ -7160,7 +7169,6 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     private fun buildErrorTabContent(
         container: LinearLayout,
-        cBg: Int,
         cRow: Int,
         cAccent: Int,
         cAccent2: Int,
@@ -7171,7 +7179,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     ) {
         val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
-        val records = AppErrorDiagnostics.load(applicationContext)
+        val isWebConsoleTab = activeFilterChip == "webconsole"
+        val records = AppErrorDiagnostics.load(applicationContext).filter {
+            AppErrorDiagnostics.isWebConsoleCategory(it.category) == isWebConsoleTab
+        }
         val anrCount = records.count { it.category == "ANR" }
         val crashCount = records.count {
             it.category.contains("CRASH") || it.category == "NATIVE_CRASH"
@@ -7211,7 +7222,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             orientation = LinearLayout.VERTICAL
             layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
             addView(TextView(this@MainActivity).apply {
-                text = "Error history"
+                text = if (isWebConsoleTab) "Web console history" else "App error history"
                 textSize = 17f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(cText)
@@ -7254,12 +7265,20 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 gravity = Gravity.CENTER
             })
         }
-        metrics.addView(metric("TOTAL", records.size, cAccent2))
-        metrics.addView(metric("ANR", anrCount, Color.parseColor("#FFB86B")))
-        metrics.addView(metric("CRASHES", crashCount, cDanger))
+        if (isWebConsoleTab) {
+            metrics.addView(metric("WEB ERRORS", records.size, cAccent2))
+        } else {
+            metrics.addView(metric("TOTAL", records.size, cAccent2))
+            metrics.addView(metric("ANR", anrCount, Color.parseColor("#FFB86B")))
+            metrics.addView(metric("CRASHES", crashCount, cDanger))
+        }
         hero.addView(metrics)
         hero.addView(TextView(this).apply {
-            text = "Captures Main PW crashes, WebView errors and unresponsive-main-thread snapshots. Android may restrict details for force-stops, low-memory kills, and other apps."
+            text = if (isWebConsoleTab) {
+                "WebView JavaScript, console, page-load and HTTP errors are kept separate from app crashes and ANRs."
+            } else {
+                "Main PW crash and ANR diagnostics are kept separate from WebView console and page errors."
+            }
             textSize = 10f
             setTextColor(cSub)
             setLineSpacing(1.dp().toFloat(), 1f)
@@ -7288,7 +7307,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 gravity = Gravity.CENTER
             })
             empty.addView(TextView(this).apply {
-                text = "No errors recorded"
+                text = if (isWebConsoleTab) "No web console errors" else "No app errors recorded"
                 textSize = 14f
                 typeface = Typeface.DEFAULT_BOLD
                 setTextColor(cText)
@@ -7296,7 +7315,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 setPadding(0, 8.dp(), 0, 0)
             })
             empty.addView(TextView(this).apply {
-                text = "Detected crashes, page errors, and ANR snapshots will be saved here."
+                text = if (isWebConsoleTab) {
+                    "JavaScript console, script, and page-load errors will be saved here."
+                } else {
+                    "Detected app crashes and ANR snapshots will be saved here. Android may limit details for force-stops and abrupt system kills."
+                }
                 textSize = 11f
                 setTextColor(cSub)
                 gravity = Gravity.CENTER
@@ -7318,14 +7341,24 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 cornerRadius = 14.dp().toFloat()
                 setStroke(1.dp(), Color.argb(90, Color.red(cDanger), Color.green(cDanger), Color.blue(cDanger)))
             }
-            contentDescription = "Delete all saved errors"
+            contentDescription = if (isWebConsoleTab) {
+                "Delete all saved WebView errors"
+            } else {
+                "Delete all saved app crashes and ANRs"
+            }
             setOnClickListener {
                 AlertDialog.Builder(this@MainActivity)
-                    .setTitle("Clear error history?")
-                    .setMessage("This permanently deletes all saved error cards from this device.")
+                    .setTitle(if (isWebConsoleTab) "Clear web console history?" else "Clear app error history?")
+                    .setMessage(
+                        if (isWebConsoleTab) {
+                            "This permanently deletes all saved WebView error cards from this device."
+                        } else {
+                            "This permanently deletes all saved app crash and ANR cards from this device."
+                        }
+                    )
                     .setNegativeButton("Cancel", null)
-                    .setPositiveButton("Clear all") { _, _ ->
-                        if (!AppErrorDiagnostics.clear(applicationContext)) {
+                    .setPositiveButton("Clear") { _, _ ->
+                        if (!AppErrorDiagnostics.clear(applicationContext, isWebConsoleTab)) {
                             Toast.makeText(this@MainActivity, "Could not clear error history", Toast.LENGTH_SHORT).show()
                         }
                     }
@@ -7337,7 +7370,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             gravity = Gravity.CENTER_VERTICAL
             setPadding(2.dp(), 2.dp(), 2.dp(), 8.dp())
             addView(TextView(this@MainActivity).apply {
-                text = "SAVED ERRORS"
+                text = if (isWebConsoleTab) "SAVED WEB ERRORS" else "SAVED APP ERRORS"
                 textSize = 10f
                 letterSpacing = 0.08f
                 typeface = Typeface.DEFAULT_BOLD
@@ -7410,15 +7443,60 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 setPadding(0, 9.dp(), 0, 4.dp())
             })
 
-            if (record.message.isNotBlank()) {
-                card.addView(TextView(this).apply {
-                    text = record.message
-                    textSize = 11f
-                    setTextColor(Color.parseColor("#D8D4ED"))
+            fun addExpandableLog(text: String, textSize: Float, monospace: Boolean, inset: Boolean) {
+                if (text.isBlank()) return
+                val isLong = text.length > 700 || text.count { it == '\n' } > 8
+                var expanded = false
+                val logView = TextView(this).apply {
+                    this.text = text
+                    this.textSize = textSize
+                    typeface = if (monospace) Typeface.MONOSPACE else Typeface.DEFAULT
+                    setTextColor(
+                        if (monospace) Color.parseColor("#C9C5E0")
+                        else Color.parseColor("#D8D4ED")
+                    )
                     setTextIsSelectable(true)
-                    setPadding(0, 0, 0, 7.dp())
-                })
+                    setPadding(
+                        if (inset) 10.dp() else 0,
+                        if (inset) 9.dp() else 0,
+                        if (inset) 10.dp() else 0,
+                        if (inset) 9.dp() else 7.dp()
+                    )
+                    if (inset) {
+                        background = GradientDrawable().apply {
+                            setColor(Color.parseColor("#17152E"))
+                            cornerRadius = 10.dp().toFloat()
+                        }
+                    }
+                    if (isLong) {
+                        maxLines = 7
+                        ellipsize = android.text.TextUtils.TruncateAt.END
+                    }
+                }
+                card.addView(logView)
+                if (isLong) {
+                    val toggle = TextView(this).apply {
+                        this.text = "Show full log"
+                        this.textSize = 10f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(cAccent2)
+                        setPadding(2.dp(), 6.dp(), 2.dp(), 8.dp())
+                    }
+                    toggle.setOnClickListener {
+                        expanded = !expanded
+                        logView.maxLines = if (expanded) Int.MAX_VALUE else 7
+                        logView.ellipsize = if (expanded) {
+                            null
+                        } else {
+                            android.text.TextUtils.TruncateAt.END
+                        }
+                        toggle.text = if (expanded) "Collapse log" else "Show full log"
+                    }
+                    card.addView(toggle)
+                }
             }
+
+            addExpandableLog(record.message, 11f, monospace = false, inset = false)
 
             if (record.source.isNotBlank()) {
                 card.addView(TextView(this).apply {
@@ -7430,20 +7508,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 })
             }
 
-            if (record.details.isNotBlank()) {
-                card.addView(TextView(this).apply {
-                    text = record.details
-                    textSize = 9.5f
-                    typeface = Typeface.MONOSPACE
-                    setTextColor(Color.parseColor("#C9C5E0"))
-                    setTextIsSelectable(true)
-                    setPadding(10.dp(), 9.dp(), 10.dp(), 9.dp())
-                    background = GradientDrawable().apply {
-                        setColor(Color.parseColor("#17152E"))
-                        cornerRadius = 10.dp().toFloat()
-                    }
-                })
-            }
+            addExpandableLog(record.details, 9.5f, monospace = true, inset = true)
 
             val actions = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
