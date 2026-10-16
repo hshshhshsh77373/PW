@@ -13,6 +13,7 @@ import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
 import android.webkit.URLUtil
 import androidx.core.app.NotificationCompat
+import androidx.core.content.ContextCompat
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
 import kotlinx.coroutines.*
@@ -48,16 +49,54 @@ class DownloadService : Service() {
         const val ACTION_CANCEL = "com.pwlive.app.action.DOWNLOAD_CANCEL"
 
         const val EXTRA_DOWNLOAD_ID = "dl_id"
-        const val EXTRA_URL         = "dl_url"
-        const val EXTRA_FILE_NAME   = "dl_file_name"
-        const val EXTRA_MIME_TYPE   = "dl_mime_type"
-        const val EXTRA_COOKIES     = "dl_cookies"
-        const val EXTRA_USER_AGENT  = "dl_user_agent"
-        const val EXTRA_REFERER     = "dl_referer"
-        const val EXTRA_IS_BLOB     = "dl_is_blob"
 
         private var idCounter = 5000
         @Synchronized fun nextId() = idCounter++
+
+        private data class PendingDownload(
+            val url: String,
+            val fileName: String,
+            val mimeType: String,
+            val userAgent: String,
+            val referer: String,
+            val isBlob: Boolean
+        )
+
+        private val pendingDownloads = ConcurrentHashMap<Int, PendingDownload>()
+
+        /**
+         * Keep potentially large URLs and headers in this process instead of
+         * putting them in an Intent, which Android must copy through Binder.
+         */
+        fun enqueueDownload(
+            context: Context,
+            id: Int,
+            url: String,
+            fileName: String,
+            mimeType: String,
+            userAgent: String = "",
+            referer: String = "",
+            isBlob: Boolean = false
+        ) {
+            pendingDownloads[id] = PendingDownload(
+                url = url,
+                fileName = fileName,
+                mimeType = mimeType,
+                userAgent = userAgent,
+                referer = referer,
+                isBlob = isBlob
+            )
+            val intent = Intent(context, DownloadService::class.java).apply {
+                action = ACTION_START
+                putExtra(EXTRA_DOWNLOAD_ID, id)
+            }
+            try {
+                ContextCompat.startForegroundService(context, intent)
+            } catch (error: Exception) {
+                pendingDownloads.remove(id)
+                throw error
+            }
+        }
 
         /**
          * Set by MainActivity while it is in the foreground.
@@ -88,7 +127,6 @@ class DownloadService : Service() {
         val url: String,        // http/https URL  OR  absolute path to blob cache file
         val isBlob: Boolean,
         var mimeType: String,
-        val cookies: String,
         val userAgent: String,
         val referer: String,
         val downloaded: AtomicLong = AtomicLong(0),
@@ -117,7 +155,7 @@ class DownloadService : Service() {
         val id     = intent.getIntExtra(EXTRA_DOWNLOAD_ID, -1)
 
         when (action) {
-            ACTION_START  -> handleStart(intent, id)
+            ACTION_START  -> handleStart(id)
             ACTION_PAUSE  -> handlePause(id)
             ACTION_RESUME -> handleResume(id)
             ACTION_CANCEL -> handleCancel(id)
@@ -142,16 +180,32 @@ class DownloadService : Service() {
 
     // ── Action handlers ──────────────────────────────────────────────────────
 
-    private fun handleStart(intent: Intent, id: Int) {
+    private fun handleStart(id: Int) {
+        val request = pendingDownloads.remove(id)
+        if (request == null) {
+            android.util.Log.e("DownloadService", "Download request $id was not found in the in-process queue")
+            val failed = DLState(
+                id = id,
+                fileName = "download",
+                url = "",
+                isBlob = false,
+                mimeType = "application/octet-stream",
+                userAgent = "",
+                referer = ""
+            )
+            ensureForeground(failed)
+            nm.notify(id, errorNotif(failed, "Download request expired"))
+            finish(id)
+            return
+        }
         val state = DLState(
-            id         = id,
-            fileName   = intent.getStringExtra(EXTRA_FILE_NAME)  ?: "download",
-            url        = intent.getStringExtra(EXTRA_URL)        ?: return,
-            isBlob     = intent.getBooleanExtra(EXTRA_IS_BLOB, false),
-            mimeType   = intent.getStringExtra(EXTRA_MIME_TYPE)  ?: "application/octet-stream",
-            cookies    = intent.getStringExtra(EXTRA_COOKIES)    ?: "",
-            userAgent  = intent.getStringExtra(EXTRA_USER_AGENT) ?: "",
-            referer    = intent.getStringExtra(EXTRA_REFERER) ?: ""
+            id = id,
+            fileName = request.fileName,
+            url = request.url,
+            isBlob = request.isBlob,
+            mimeType = request.mimeType,
+            userAgent = request.userAgent,
+            referer = request.referer
         )
         active[id] = state
         showToast("Downloading: ${state.fileName}")
@@ -428,7 +482,6 @@ class DownloadService : Service() {
             .ifBlank { "download" }
 
     private fun openDownloadConnection(state: DLState, resumeFrom: Long): HttpURLConnection {
-        val sourceHost = runCatching { URL(state.url).host }.getOrNull()
         var currentUrl = state.url
         repeat(11) { redirectCount ->
             val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
@@ -437,16 +490,10 @@ class DownloadService : Service() {
                 readTimeout = 60_000
                 setRequestProperty("User-Agent", state.userAgent.ifBlank { "Mozilla/5.0" })
                 setRequestProperty("Accept", "*/*")
-                val currentHost = runCatching { URL(currentUrl).host }.getOrNull()
                 val currentCookies = runCatching {
                     CookieManager.getInstance().getCookie(currentUrl)
                 }.getOrNull()
-                when {
-                    !currentCookies.isNullOrBlank() ->
-                        setRequestProperty("Cookie", currentCookies)
-                    currentHost.equals(sourceHost, ignoreCase = true) && state.cookies.isNotBlank() ->
-                        setRequestProperty("Cookie", state.cookies)
-                }
+                if (!currentCookies.isNullOrBlank()) setRequestProperty("Cookie", currentCookies)
                 if (state.referer.isNotBlank()) setRequestProperty("Referer", state.referer)
                 if (resumeFrom > 0) setRequestProperty("Range", "bytes=$resumeFrom-")
             }

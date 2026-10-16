@@ -13,7 +13,10 @@ class DownloadReceiver : BroadcastReceiver() {
     override fun onReceive(context: Context, intent: Intent) {
         val serviceIntent = Intent(context, DownloadService::class.java).apply {
             action = intent.action
-            putExtras(intent)
+            putExtra(
+                DownloadService.EXTRA_DOWNLOAD_ID,
+                intent.getIntExtra(DownloadService.EXTRA_DOWNLOAD_ID, -1)
+            )
         }
         ContextCompat.startForegroundService(context, serviceIntent)
     }

@@ -2003,19 +2003,14 @@ class MainActivity : AppCompatActivity() {
         )
 
         val downloadId = DownloadService.nextId()
-        ContextCompat.startForegroundService(
-            this,
-            Intent(this, DownloadService::class.java).apply {
-                action = DownloadService.ACTION_START
-                putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
-                putExtra(DownloadService.EXTRA_URL, url)
-                putExtra(DownloadService.EXTRA_FILE_NAME, fileName)
-                putExtra(DownloadService.EXTRA_MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
-                putExtra(DownloadService.EXTRA_COOKIES, CookieManager.getInstance().getCookie(url).orEmpty())
-                putExtra(DownloadService.EXTRA_USER_AGENT, userAgent)
-                putExtra(DownloadService.EXTRA_REFERER, referer)
-                putExtra(DownloadService.EXTRA_IS_BLOB, false)
-            }
+        DownloadService.enqueueDownload(
+            context = this,
+            id = downloadId,
+            url = url,
+            fileName = fileName,
+            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            userAgent = userAgent,
+            referer = referer
         )
     }
 
@@ -9787,16 +9782,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     private fun enqueueBlobFile(file: File, fileName: String, mimeType: String, downloadId: Int) {
-        ContextCompat.startForegroundService(
-            this,
-            Intent(this, DownloadService::class.java).apply {
-                action = DownloadService.ACTION_START
-                putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
-                putExtra(DownloadService.EXTRA_URL, file.absolutePath)
-                putExtra(DownloadService.EXTRA_FILE_NAME, sanitizeDownloadFileName(fileName))
-                putExtra(DownloadService.EXTRA_MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
-                putExtra(DownloadService.EXTRA_IS_BLOB, true)
-            }
+        DownloadService.enqueueDownload(
+            context = this,
+            id = downloadId,
+            url = file.absolutePath,
+            fileName = sanitizeDownloadFileName(fileName),
+            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            isBlob = true
         )
     }
 
