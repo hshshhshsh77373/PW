@@ -79,6 +79,7 @@ class MainActivity : AppCompatActivity() {
 
     private lateinit var binding: ActivityMainBinding
     private val pendingBlobTransfers = ConcurrentHashMap<Int, PendingBlobTransfer>()
+    private val jsHandledDownloadEvents = ConcurrentHashMap<String, Long>()
     private var mainWebViewStateToken = MainWebViewStateStore.newToken()
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
@@ -1861,6 +1862,10 @@ class MainActivity : AppCompatActivity() {
         installBlobDocumentStartHook(webView)
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
+            if (consumeJsHandledDownloadEvent(url)) {
+                return@setDownloadListener
+            }
+
             val downloadMimeType = mimetype.orEmpty().ifBlank { mimeTypeForUrl(url) }
             val downloadUserAgent = userAgent.orEmpty()
             val fileName   = sanitizeDownloadFileName(
@@ -2030,6 +2035,28 @@ class MainActivity : AppCompatActivity() {
             isData = isDataUrl
         )
     }
+
+    private fun markJsHandledDownloadEvent(url: String) {
+        val now = System.currentTimeMillis()
+        jsHandledDownloadEvents.entries.forEach { (key, timestamp) ->
+            if (now - timestamp > 5_000L) {
+                jsHandledDownloadEvents.remove(key, timestamp)
+            }
+        }
+        jsHandledDownloadEvents[jsHandledDownloadEventKey(url)] = now
+    }
+
+    private fun consumeJsHandledDownloadEvent(url: String): Boolean {
+        val timestamp = jsHandledDownloadEvents.remove(jsHandledDownloadEventKey(url)) ?: return false
+        return System.currentTimeMillis() - timestamp <= 5_000L
+    }
+
+    private fun jsHandledDownloadEventKey(url: String): String =
+        if (url.startsWith("data:", ignoreCase = true)) {
+            "data:${url.length}:${url.hashCode()}"
+        } else {
+            url
+        }
 
     private fun sanitizeDownloadFileName(name: String): String =
         name
@@ -9331,6 +9358,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     if(!href.startsWith('blob:')) return false;
                     if(!a.hasAttribute('download') && a.target !== '_blank') return false;
 
+                    try { AndroidDownload.markBlobDownloadHandled(href); } catch(_) {}
                     var fname = (a.getAttribute('download') || '').trim() || href.split('/').pop() || 'download';
                     var mhint = a.type || '';
                     var dlId  = AndroidDownload.newBlobDownloadId();
@@ -9811,8 +9839,16 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         fun newBlobDownloadId(): Int = DownloadService.nextId()
 
         @android.webkit.JavascriptInterface
+        fun markBlobDownloadHandled(blobUrl: String) {
+            if (blobUrl.startsWith("blob:")) {
+                markJsHandledDownloadEvent(blobUrl)
+            }
+        }
+
+        @android.webkit.JavascriptInterface
         fun receiveDataUrl(dataUrl: String, fileName: String, mimeType: String) {
             if (!dataUrl.startsWith("data:", ignoreCase = true)) return
+            markJsHandledDownloadEvent(dataUrl)
             val safeName = sanitizeDownloadFileName(fileName).ifBlank { "download" }
             try {
                 startHttpDownload(
