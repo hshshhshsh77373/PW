@@ -483,7 +483,10 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
             TargetWebsiteInspector.normalizeUrl(enteredForm.homeUrl)
         } catch (e: Exception) {
             _uiState.update {
-                it.copy(error = e.message ?: "Enter a valid website address.", canBuild = false)
+                it.copy(
+                    error = "${e.message ?: "Enter a valid website address."} No GitHub requests or build were started.",
+                    canBuild = false
+                )
             }
             return
         }
@@ -601,8 +604,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                         } else {
                             "No usable icon was found in the page or fallback sources. The generated app-name icon is selected."
                         },
-                        websiteStatus = website.warning
-                            ?: "Target website responded successfully (HTTP ${website.statusCode}).",
+                        websiteStatus = "Target website responded successfully (HTTP ${website.statusCode}).",
                         canBuild = diffs.isNotEmpty(),
                         previewDiffs = diffs
                     )
@@ -650,7 +652,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         phase = BuildPhase.Preview,
                         canBuild = false,
-                        error = e.message ?: "Enter a valid website address."
+                        error = "${e.message ?: "Enter a valid website address."} No GitHub requests or build were started."
                     )
                 }
                 return@launch
@@ -666,7 +668,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                     it.copy(
                         phase = BuildPhase.Preview,
                         canBuild = false,
-                        error = e.message ?: "The target website could not be reached. No build was started."
+                        error = e.message
+                            ?: "The target website could not be reached. No GitHub requests or build were started."
                     )
                 }
                 return@launch
@@ -675,8 +678,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
             _uiState.update {
                 it.copy(
                     form = form,
-                    websiteStatus = website.warning
-                        ?: "Target website responded successfully (HTTP ${website.statusCode}).",
+                    websiteStatus = "Target website responded successfully (HTTP ${website.statusCode}).",
                     error = null
                 )
             }

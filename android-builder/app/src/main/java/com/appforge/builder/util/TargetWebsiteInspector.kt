@@ -20,8 +20,7 @@ data class WebsiteInspection(
     val requestedUrl: String,
     val finalUrl: String,
     val statusCode: Int,
-    val pageHtml: String,
-    val warning: String? = null
+    val pageHtml: String
 )
 
 data class WebsiteFavicon(
@@ -113,18 +112,17 @@ object TargetWebsiteInspector {
 
         response.use { result ->
             val code = result.code
-            val warning = when (code) {
-                401, 403 -> "The site responded, but may require sign-in or block automated checks (HTTP $code)."
-                429 -> "The site responded, but is temporarily rate-limiting checks (HTTP 429)."
-                else -> null
-            }
-            if (code !in 200..399 && code !in setOf(401, 403, 429)) {
+            if (code !in 200..299) {
                 val reason = when (code) {
+                    401 -> "The site requires sign-in (HTTP 401). AppForge could not verify the page."
+                    403 -> "The site blocked the verification request (HTTP 403). AppForge could not verify the page."
+                    429 -> "The site is temporarily rate-limiting verification (HTTP 429). Try again later."
                     404, 410 -> "The page was not found (HTTP $code). Check the address."
                     in 500..599 -> "The site is temporarily unavailable (HTTP $code). Try again later."
-                    else -> "The site returned HTTP $code. Check the address and try again."
+                    in 300..399 -> "AppForge could not complete the website redirect (HTTP $code). Check the address and try again."
+                    else -> "The site returned HTTP $code, so AppForge could not verify the page."
                 }
-                throw IOException(reason)
+                throw IOException("$reason No GitHub requests or build were started.")
             }
 
             val contentType = result.header("Content-Type").orEmpty()
@@ -140,8 +138,7 @@ object TargetWebsiteInspector {
                 requestedUrl = normalizedUrl,
                 finalUrl = result.request.url.toString(),
                 statusCode = code,
-                pageHtml = html,
-                warning = warning
+                pageHtml = html
             )
         }
     }
@@ -306,11 +303,12 @@ object TargetWebsiteInspector {
             it is UnknownHostException || it is SocketTimeoutException || it is SSLException
         } ?: error
         val host = runCatching { URI(url).host }.getOrNull().orEmpty()
-        return when (cause) {
+        val message = when (cause) {
             is UnknownHostException -> "Couldn't find $host. Check the spelling and try again."
             is SocketTimeoutException -> "No response from $host before the check timed out."
             is SSLException -> "A secure connection to $host could not be verified."
             else -> "Couldn't reach $host. Check the URL and your internet connection."
         }
+        return "$message No GitHub requests or build were started."
     }
 }

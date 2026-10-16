@@ -18,3 +18,4 @@
 - [Browser download scope](browser-download-scope.md) — Support files across websites, including direct/inline links and browser-generated blobs, while respecting site access controls.
 - [Android download Intent size](android-download-intent-size.md) — Keep large download URLs and headers out of Binder Intents; dispatch only a small ID to the service.
 - [Bounded download error UI](download-error-dialog-bounds.md) — Redact and cap download diagnostics before TextView layout, and replace progress notifications when a transfer fails.
+- [AppForge website preflight](appforge-website-preflight.md) — Verify and normalize the target URL before GitHub access or build work; stop clearly when verification fails.
