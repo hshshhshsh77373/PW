@@ -27,6 +27,7 @@ import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.text.input.ImeAction
 import androidx.compose.ui.text.input.KeyboardCapitalization
 import androidx.compose.ui.text.input.KeyboardType
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import com.appforge.builder.ui.components.*
@@ -98,6 +99,30 @@ fun NewBuildScreen(
             }
         }
     }
+
+    uiState.branchOverwritePrompt?.let { prompt ->
+        AlertDialog(
+            onDismissRequest = buildVm::cancelBranchOverwrite,
+            title = { Text("This GitHub branch already exists") },
+            text = {
+                Text(
+                    "AppForge will force-update ${prompt.repository}/${prompt.branch} with the new build commit. " +
+                        "Commits that exist only on that branch may become unreachable. No changes have been pushed yet."
+                )
+            },
+            confirmButton = {
+                TextButton(onClick = buildVm::confirmBranchOverwrite) {
+                    Text("Update branch and build", color = Red400)
+                }
+            },
+            dismissButton = {
+                TextButton(onClick = buildVm::cancelBranchOverwrite) {
+                    Text("Cancel")
+                }
+            },
+            containerColor = SurfaceVariant
+        )
+    }
 }
 
 @Composable
@@ -112,6 +137,7 @@ private fun FormSection(
     val error = uiState.error
     val clipboardManager = LocalClipboardManager.current
     val context = LocalContext.current
+    var branchMenuExpanded by remember(form.repo) { mutableStateOf(false) }
     val imagePicker = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.OpenDocument()
     ) { uri ->
@@ -190,16 +216,95 @@ private fun FormSection(
 
     // Branch and App ID (auto-generated)
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.spacedBy(12.dp)) {
-        OutlinedTextField(
-            value = form.branch,
-            onValueChange = buildVm::updateBranch,
-            label = { Text("Branch") },
-            singleLine = true,
-            modifier = Modifier.weight(1f),
-            keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            enabled = !isPreview && !loading,
-            colors = fieldColors()
-        )
+        Box(Modifier.weight(1f)) {
+            OutlinedTextField(
+                value = form.branch,
+                onValueChange = buildVm::updateBranch,
+                label = { Text("Output branch") },
+                trailingIcon = {
+                    IconButton(
+                        onClick = {
+                            branchMenuExpanded = true
+                            buildVm.loadRepositoryBranches()
+                        },
+                        enabled = !isPreview && !loading && !uiState.isLoadingBranches
+                    ) {
+                        if (uiState.isLoadingBranches) {
+                            CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                        } else {
+                            Icon(Icons.Filled.ArrowDropDown, contentDescription = "Load GitHub branches")
+                        }
+                    }
+                },
+                singleLine = true,
+                modifier = Modifier.fillMaxWidth(),
+                keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
+                enabled = !isPreview && !loading,
+                colors = fieldColors()
+            )
+            DropdownMenu(
+                expanded = branchMenuExpanded,
+                onDismissRequest = { branchMenuExpanded = false },
+                modifier = Modifier.heightIn(max = 360.dp)
+            ) {
+                when {
+                    uiState.isLoadingBranches -> {
+                        DropdownMenuItem(
+                            text = {
+                                Row(verticalAlignment = Alignment.CenterVertically) {
+                                    CircularProgressIndicator(Modifier.size(16.dp), strokeWidth = 2.dp)
+                                    Spacer(Modifier.width(10.dp))
+                                    Text("Loading GitHub branches…")
+                                }
+                            },
+                            onClick = {},
+                            enabled = false
+                        )
+                    }
+                    uiState.branchLoadError != null -> {
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    uiState.branchLoadError.orEmpty(),
+                                    color = Red400,
+                                    maxLines = 3,
+                                    overflow = TextOverflow.Ellipsis
+                                )
+                            },
+                            onClick = {},
+                            enabled = false
+                        )
+                    }
+                    uiState.availableBranches.isEmpty() -> {
+                        DropdownMenuItem(
+                            text = { Text("No branches found") },
+                            onClick = {},
+                            enabled = false
+                        )
+                    }
+                    else -> uiState.availableBranches.forEach { branch ->
+                        DropdownMenuItem(
+                            text = {
+                                Text(
+                                    branch.name +
+                                        if (branch.name == uiState.defaultRepositoryBranch) " · default" else ""
+                                )
+                            },
+                            onClick = {
+                                buildVm.updateBranch(branch.name)
+                                branchMenuExpanded = false
+                            }
+                        )
+                    }
+                }
+                HorizontalDivider()
+                DropdownMenuItem(
+                    text = { Text("Refresh branches", color = Blue400) },
+                    onClick = { buildVm.loadRepositoryBranches() },
+                    enabled = !uiState.isLoadingBranches
+                )
+            }
+        }
         OutlinedTextField(
             value = form.appId,
             onValueChange = buildVm::updateAppId,
@@ -211,6 +316,11 @@ private fun FormSection(
             colors = fieldColors()
         )
     }
+    Text(
+        "Choose a GitHub branch or type a new one. AppForge asks before updating an existing branch.",
+        style = MaterialTheme.typography.labelSmall,
+        color = Subtle
+    )
 
     // Error
     error?.let { msg ->

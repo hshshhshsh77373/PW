@@ -11,6 +11,7 @@ import com.appforge.builder.data.db.BuildRecord
 import com.appforge.builder.data.db.BuildStatus
 import com.appforge.builder.data.prefs.PrefsStore
 import com.appforge.builder.github.GitHubClient
+import com.appforge.builder.github.RepositoryBranch
 import com.appforge.builder.github.TreeEntry
 import com.appforge.builder.github.WorkflowJob
 import com.appforge.builder.util.IconUtils
@@ -113,6 +114,11 @@ data class MonitorState(
 data class BuildUiState(
     val phase: BuildPhase = BuildPhase.Idle,
     val form: FormState = FormState(),
+    val availableBranches: List<RepositoryBranch> = emptyList(),
+    val defaultRepositoryBranch: String? = null,
+    val isLoadingBranches: Boolean = false,
+    val branchLoadError: String? = null,
+    val branchOverwritePrompt: BranchOverwritePrompt? = null,
     val previewBitmap: Bitmap? = null,
     val faviconBitmap: Bitmap? = null,
     val generatedFallbackBitmap: Bitmap? = null,
@@ -131,6 +137,11 @@ data class BuildUiState(
     val resolvedDownloadUrl: String? = null
 )
 
+data class BranchOverwritePrompt(
+    val repository: String,
+    val branch: String
+)
+
 // ─── ViewModel ───────────────────────────────────────────────────────────────
 
 class BuildViewModel(application: Application) : AndroidViewModel(application) {
@@ -144,6 +155,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
     private var buildJob: Job? = null
     private var monitorJob: Job? = null
+    private var branchLoadJob: Job? = null
+    private var confirmedBranchOverwriteFor: BranchOverwritePrompt? = null
 
     init {
         viewModelScope.launch {
@@ -155,11 +168,14 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     // ─── Form Updates ─────────────────────────────────────────────────────────
 
     fun updateUrl(url: String) {
+        branchLoadJob?.cancel()
         val form = _uiState.value.form.copy(homeUrl = url, urlEdited = true)
         val updated = autoFill(form)
         _uiState.update {
             it.copy(
                 form = updated,
+                isLoadingBranches = false,
+                branchLoadError = null,
                 previewBitmap = null,
                 faviconBitmap = null,
                 generatedFallbackBitmap = null,
@@ -179,15 +195,114 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun updateRepo(repo: String) {
+        branchLoadJob?.cancel()
+        confirmedBranchOverwriteFor = null
         _uiState.update {
-            it.copy(form = it.form.copy(repo = repo), canBuild = false, error = null)
+            it.copy(
+                form = it.form.copy(repo = repo),
+                availableBranches = emptyList(),
+                defaultRepositoryBranch = null,
+                isLoadingBranches = false,
+                branchLoadError = null,
+                branchOverwritePrompt = null,
+                canBuild = false,
+                error = null
+            )
+        }
+    }
+
+    fun loadRepositoryBranches() {
+        branchLoadJob?.cancel()
+        val repository = _uiState.value.form.repo.trim()
+        val parts = repository.split("/", limit = 2).map { it.trim() }
+        if (
+            parts.size != 2 ||
+            parts.any { !it.matches(Regex("^[A-Za-z0-9_.-]+$")) } ||
+            repository != parts.joinToString("/")
+        ) {
+            _uiState.update {
+                it.copy(
+                    availableBranches = emptyList(),
+                    defaultRepositoryBranch = null,
+                    isLoadingBranches = false,
+                    branchLoadError = "Repository must use owner/repo format, for example owner/repo."
+                )
+            }
+            return
+        }
+        val targetUrl = try {
+            TargetWebsiteInspector.normalizeUrl(_uiState.value.form.homeUrl)
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(
+                    availableBranches = emptyList(),
+                    defaultRepositoryBranch = null,
+                    isLoadingBranches = false,
+                    branchLoadError = e.message ?: "Enter a valid website address before loading GitHub branches."
+                )
+            }
+            return
+        }
+
+        branchLoadJob = viewModelScope.launch {
+            _uiState.update { it.copy(isLoadingBranches = true, branchLoadError = null) }
+            try {
+                TargetWebsiteInspector.inspect(targetUrl)
+                val token = prefsStore.pat.first()?.trim()?.takeIf { it.isNotEmpty() }
+                    ?: throw Exception("Connect a GitHub token before loading branches.")
+                val client = GitHubClient(token)
+                val defaultBranch = client.getDefaultBranch(parts[0], parts[1])
+                val branches = client.listBranches(parts[0], parts[1]).sortedWith(
+                    compareBy<RepositoryBranch>(
+                        { if (it.name == defaultBranch) 0 else 1 },
+                        { it.name.lowercase(Locale.ROOT) }
+                    )
+                )
+                _uiState.update { current ->
+                    if (current.form.repo.trim() != repository) current
+                    else current.copy(
+                        availableBranches = branches,
+                        defaultRepositoryBranch = defaultBranch,
+                        branchLoadError = null
+                    )
+                }
+            } catch (e: CancellationException) {
+                throw e
+            } catch (e: Exception) {
+                _uiState.update { current ->
+                    if (current.form.repo.trim() != repository) current
+                    else current.copy(branchLoadError = e.message ?: "Could not load repository branches.")
+                }
+            } finally {
+                _uiState.update { current ->
+                    if (current.form.repo.trim() != repository) current
+                    else current.copy(isLoadingBranches = false)
+                }
+            }
         }
     }
 
     fun updateBranch(branch: String) {
+        confirmedBranchOverwriteFor = null
         _uiState.update {
-            it.copy(form = it.form.copy(branch = branch, branchEdited = true), canBuild = false, error = null)
+            it.copy(
+                form = it.form.copy(branch = branch, branchEdited = true),
+                branchOverwritePrompt = null,
+                canBuild = false,
+                error = null
+            )
         }
+    }
+
+    fun cancelBranchOverwrite() {
+        _uiState.update { it.copy(branchOverwritePrompt = null) }
+    }
+
+    fun confirmBranchOverwrite() {
+        val prompt = _uiState.value.branchOverwritePrompt ?: return
+        confirmedBranchOverwriteFor = prompt
+        _uiState.update { it.copy(branchOverwritePrompt = null) }
+        startBuild()
     }
 
     fun updateAppId(id: String) {
@@ -199,6 +314,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     fun resetToIdle() {
         buildJob?.cancel()
         monitorJob?.cancel()
+        branchLoadJob?.cancel()
+        confirmedBranchOverwriteFor = null
         _uiState.update { BuildUiState(form = FormState()) }
         viewModelScope.launch {
             val defaultRepo = prefsStore.defaultRepo.first()
@@ -207,6 +324,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     }
 
     fun editForm() {
+        confirmedBranchOverwriteFor = null
         _uiState.update {
             it.copy(
                 phase = BuildPhase.Idle,
@@ -288,12 +406,34 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     // ─── Diff Engine (for real file-change preview) ───────────────────────────
 
     private companion object {
+        private val INVALID_GIT_REF_CHARS = setOf('~', '^', ':', '?', '*', '[', '\\')
         // A full LCS matrix is quadratic in the number of lines. The target
         // project's MainActivity.kt is large enough that the matrix alone can
         // exceed a phone's entire app heap.
         private const val MAX_EXACT_DIFF_CELLS = 1_000_000L
         private const val LARGE_DIFF_LOOKAHEAD = 96
         private const val MAX_LARGE_DIFF_CHANGES = 600
+
+        private fun isValidOutputBranch(name: String): Boolean {
+            if (
+                name.isBlank() ||
+                name != name.trim() ||
+                name == "@" ||
+                name.startsWith("/") ||
+                name.endsWith("/") ||
+                name.endsWith(".") ||
+                name.contains("..") ||
+                name.contains("@{") ||
+                name.any { it.isWhitespace() || it.code < 32 || it.code == 127 || it in INVALID_GIT_REF_CHARS }
+            ) return false
+
+            return name.split('/').all { part ->
+                part.isNotEmpty() &&
+                    !part.startsWith(".") &&
+                    !part.endsWith(".") &&
+                    !part.endsWith(".lock", ignoreCase = true)
+            }
+        }
     }
 
     /**
@@ -504,6 +644,15 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
             }
             return
         }
+        if (!isValidOutputBranch(enteredForm.branch)) {
+            _uiState.update {
+                it.copy(
+                    error = "Enter a valid output branch name, such as build/my-app.",
+                    canBuild = false
+                )
+            }
+            return
+        }
 
         val form = enteredForm.copy(homeUrl = normalizedUrl)
         _uiState.update {
@@ -648,11 +797,23 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
             val normalizedUrl = try {
                 TargetWebsiteInspector.normalizeUrl(startingForm.homeUrl)
             } catch (e: Exception) {
+                confirmedBranchOverwriteFor = null
                 _uiState.update {
                     it.copy(
                         phase = BuildPhase.Preview,
                         canBuild = false,
                         error = "${e.message ?: "Enter a valid website address."} No GitHub requests or build were started."
+                    )
+                }
+                return@launch
+            }
+            if (!isValidOutputBranch(startingForm.branch)) {
+                confirmedBranchOverwriteFor = null
+                _uiState.update {
+                    it.copy(
+                        phase = BuildPhase.Preview,
+                        canBuild = false,
+                        error = "Enter a valid output branch name, such as build/my-app. No GitHub requests or build were started."
                     )
                 }
                 return@launch
@@ -664,6 +825,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 TargetWebsiteInspector.inspect(normalizedUrl)
             } catch (e: Exception) {
                 if (e is CancellationException) throw e
+                confirmedBranchOverwriteFor = null
                 _uiState.update {
                     it.copy(
                         phase = BuildPhase.Preview,
@@ -689,6 +851,33 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
                 val (owner, repo) = form.repo.split("/", limit = 2).let {
                     if (it.size != 2) throw Exception("Invalid repo format. Use owner/repo")
                     Pair(it[0].trim(), it[1].trim())
+                }
+                val prompt = BranchOverwritePrompt("$owner/$repo", form.branch)
+                val existingBranch = try {
+                    client.getBranch(owner, repo, form.branch)
+                } catch (e: CancellationException) {
+                    throw e
+                } catch (e: Exception) {
+                    confirmedBranchOverwriteFor = null
+                    _uiState.update {
+                        it.copy(
+                            phase = BuildPhase.Preview,
+                            error = "Could not verify output branch ${form.branch}: ${e.message ?: "GitHub request failed"}. No repository changes or build were started."
+                        )
+                    }
+                    return@launch
+                }
+                val overwriteConfirmed = confirmedBranchOverwriteFor == prompt
+                confirmedBranchOverwriteFor = null
+                if (existingBranch != null && !overwriteConfirmed) {
+                    _uiState.update {
+                        it.copy(
+                            phase = BuildPhase.Preview,
+                            branchOverwritePrompt = prompt,
+                            error = null
+                        )
+                    }
+                    return@launch
                 }
                 val domain = try { URL(form.homeUrl).host.removePrefix("www.") } catch (e: Exception) {
                     throw Exception("Invalid URL: ${form.homeUrl}")
@@ -834,6 +1023,7 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
+                confirmedBranchOverwriteFor = null
                 Log.e("BuildViewModel", "Build failed", e)
                 _uiState.update { it.copy(phase = BuildPhase.Failed(e.message ?: "Unknown error"), error = e.message) }
             }

@@ -20,3 +20,4 @@
 - [Bounded download error UI](download-error-dialog-bounds.md) — Redact and cap download diagnostics before TextView layout, and replace progress notifications when a transfer fails.
 - [AppForge website preflight](appforge-website-preflight.md) — Verify and normalize the target URL before GitHub access or build work; stop clearly when verification fails.
 - [AppForge icon transparency](appforge-icon-transparency.md) — Keep downloaded favicons and uploaded artwork on the same alpha-preserving, no-added-background path.
+- [AppForge output branch safety](appforge-output-branch-safety.md) — Label build targets as output branches and confirm before force-updating an existing GitHub ref.
