@@ -131,14 +131,23 @@ private fun FormSection(
         value = form.homeUrl,
         onValueChange = buildVm::updateUrl,
         label = { Text("Website URL") },
-        placeholder = { Text("https://example.com/", color = Subtle) },
+        placeholder = { Text("m.youtube.com or https://example.com/", color = Subtle) },
+        supportingText = {
+            Text(
+                if (loading) {
+                    "Checking the website before contacting GitHub…"
+                } else {
+                    "A domain without https:// is accepted. AppForge checks reachability before GitHub or build work."
+                }
+            )
+        },
         leadingIcon = { Icon(Icons.Outlined.Language, null, tint = OnSurfaceVariant) },
         trailingIcon = {
             TextButton(
                 onClick = {
                     clipboardManager.getText()?.text?.trim()?.takeIf { it.isNotEmpty() }?.let(buildVm::updateUrl)
                 },
-                enabled = !isPreview
+                enabled = !isPreview && !loading
             ) {
                 Text("Paste")
             }
@@ -146,7 +155,7 @@ private fun FormSection(
         singleLine = true,
         keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Uri, imeAction = ImeAction.Next),
         modifier = Modifier.fillMaxWidth(),
-        enabled = !isPreview,
+        enabled = !isPreview && !loading,
         colors = fieldColors()
     )
 
@@ -160,7 +169,7 @@ private fun FormSection(
         singleLine = true,
         keyboardOptions = KeyboardOptions(capitalization = KeyboardCapitalization.Words, imeAction = ImeAction.Next),
         modifier = Modifier.fillMaxWidth(),
-        enabled = !isPreview,
+        enabled = !isPreview && !loading,
         colors = fieldColors()
     )
 
@@ -175,7 +184,7 @@ private fun FormSection(
         singleLine = true,
         keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
         modifier = Modifier.fillMaxWidth(),
-        enabled = !isPreview,
+        enabled = !isPreview && !loading,
         colors = fieldColors()
     )
 
@@ -188,7 +197,7 @@ private fun FormSection(
             singleLine = true,
             modifier = Modifier.weight(1f),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Next),
-            enabled = !isPreview,
+            enabled = !isPreview && !loading,
             colors = fieldColors()
         )
         OutlinedTextField(
@@ -198,7 +207,7 @@ private fun FormSection(
             singleLine = true,
             modifier = Modifier.weight(1f),
             keyboardOptions = KeyboardOptions(imeAction = ImeAction.Done),
-            enabled = !isPreview,
+            enabled = !isPreview && !loading,
             colors = fieldColors()
         )
     }
@@ -256,6 +265,8 @@ private fun PreviewCard(
     val form   = uiState.form
     val bitmap = uiState.previewBitmap
     val diffs  = uiState.previewDiffs
+    val hasWebsiteIcon = uiState.faviconBitmap != null
+    val iconChoiceBitmap = uiState.faviconBitmap ?: uiState.generatedFallbackBitmap
 
     Surface(
         shape = RoundedCornerShape(16.dp),
@@ -306,16 +317,20 @@ private fun PreviewCard(
                 horizontalArrangement = Arrangement.spacedBy(10.dp)
             ) {
                 IconSourceChoice(
-                    title = "Loaded favicon",
-                    subtitle = if (uiState.faviconBitmap != null) {
-                        "Use the website icon"
+                    title = if (hasWebsiteIcon) "Website icon" else "Generated fallback",
+                    subtitle = if (hasWebsiteIcon) {
+                        uiState.faviconStatus ?: "Use the icon found for this website"
                     } else {
-                        "Generated fallback"
+                        "No usable website icon was found"
                     },
-                    bitmap = uiState.faviconBitmap,
-                    selected = uiState.iconSource == IconSource.FAVICON,
-                    enabled = uiState.faviconBitmap != null,
-                    onClick = buildVm::selectFaviconIcon,
+                    bitmap = iconChoiceBitmap,
+                    selected = uiState.iconSource == IconSource.FAVICON ||
+                        uiState.iconSource == IconSource.GENERATED,
+                    enabled = iconChoiceBitmap != null,
+                    onClick = {
+                        if (hasWebsiteIcon) buildVm.selectFaviconIcon()
+                        else buildVm.selectGeneratedIcon()
+                    },
                     modifier = Modifier.weight(1f)
                 )
                 IconSourceChoice(
@@ -337,6 +352,22 @@ private fun PreviewCard(
                     },
                     modifier = Modifier.weight(1f),
                     onAction = onPickUploadedIcon
+                )
+            }
+            uiState.faviconStatus?.let { status ->
+                Text(
+                    status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = if (hasWebsiteIcon) Color(0xFF65D6A3) else Color(0xFFFFC66D),
+                    modifier = Modifier.padding(top = 8.dp)
+                )
+            }
+            uiState.websiteStatus?.let { status ->
+                Text(
+                    status,
+                    style = MaterialTheme.typography.labelSmall,
+                    color = OnSurfaceVariant,
+                    modifier = Modifier.padding(top = 4.dp)
                 )
             }
             Text(
@@ -376,7 +407,7 @@ private fun PreviewCard(
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp)) {
                 OutlinedButton(
-                    onClick = buildVm::resetToIdle,
+                    onClick = buildVm::editForm,
                     modifier = Modifier.weight(1f).height(48.dp),
                     shape = RoundedCornerShape(12.dp)
                 ) { Text("Edit") }
@@ -384,6 +415,7 @@ private fun PreviewCard(
                     onClick = buildVm::startBuild,
                     modifier = Modifier.weight(2f).height(48.dp),
                     shape = RoundedCornerShape(12.dp),
+                    enabled = uiState.canBuild,
                     colors = ButtonDefaults.buttonColors(containerColor = Violet600)
                 ) {
                     Icon(Icons.Filled.RocketLaunch, null, modifier = Modifier.size(16.dp))

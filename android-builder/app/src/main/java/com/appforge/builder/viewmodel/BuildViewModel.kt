@@ -15,6 +15,7 @@ import com.appforge.builder.github.TreeEntry
 import com.appforge.builder.github.WorkflowJob
 import com.appforge.builder.util.IconUtils
 import com.appforge.builder.util.PatchUtils
+import com.appforge.builder.util.TargetWebsiteInspector
 import kotlinx.coroutines.CancellationException
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.Job
@@ -49,6 +50,7 @@ data class FormState(
 
 enum class IconSource {
     FAVICON,
+    GENERATED,
     UPLOADED
 }
 
@@ -113,8 +115,12 @@ data class BuildUiState(
     val form: FormState = FormState(),
     val previewBitmap: Bitmap? = null,
     val faviconBitmap: Bitmap? = null,
+    val generatedFallbackBitmap: Bitmap? = null,
     val uploadedBitmap: Bitmap? = null,
     val iconSource: IconSource = IconSource.FAVICON,
+    val faviconStatus: String? = null,
+    val websiteStatus: String? = null,
+    val canBuild: Boolean = false,
     val previewDiffs: List<PreviewFileDiff> = emptyList(),
     val monitorState: MonitorState? = null,
     val error: String? = null,
@@ -151,23 +157,43 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     fun updateUrl(url: String) {
         val form = _uiState.value.form.copy(homeUrl = url, urlEdited = true)
         val updated = autoFill(form)
-        _uiState.update { it.copy(form = updated, error = null) }
+        _uiState.update {
+            it.copy(
+                form = updated,
+                previewBitmap = null,
+                faviconBitmap = null,
+                generatedFallbackBitmap = null,
+                faviconStatus = null,
+                websiteStatus = null,
+                canBuild = false,
+                previewDiffs = emptyList(),
+                error = null
+            )
+        }
     }
 
     fun updateAppName(name: String) {
-        _uiState.update { it.copy(form = it.form.copy(appName = name)) }
+        _uiState.update {
+            it.copy(form = it.form.copy(appName = name), canBuild = false, error = null)
+        }
     }
 
     fun updateRepo(repo: String) {
-        _uiState.update { it.copy(form = it.form.copy(repo = repo)) }
+        _uiState.update {
+            it.copy(form = it.form.copy(repo = repo), canBuild = false, error = null)
+        }
     }
 
     fun updateBranch(branch: String) {
-        _uiState.update { it.copy(form = it.form.copy(branch = branch, branchEdited = true)) }
+        _uiState.update {
+            it.copy(form = it.form.copy(branch = branch, branchEdited = true), canBuild = false, error = null)
+        }
     }
 
     fun updateAppId(id: String) {
-        _uiState.update { it.copy(form = it.form.copy(appId = id, appIdEdited = true)) }
+        _uiState.update {
+            it.copy(form = it.form.copy(appId = id, appIdEdited = true), canBuild = false, error = null)
+        }
     }
 
     fun resetToIdle() {
@@ -180,9 +206,36 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
         }
     }
 
+    fun editForm() {
+        _uiState.update {
+            it.copy(
+                phase = BuildPhase.Idle,
+                previewBitmap = null,
+                faviconBitmap = null,
+                generatedFallbackBitmap = null,
+                uploadedBitmap = null,
+                iconSource = IconSource.FAVICON,
+                faviconStatus = null,
+                websiteStatus = null,
+                canBuild = false,
+                previewDiffs = emptyList(),
+                error = null
+            )
+        }
+    }
+
     fun selectFaviconIcon() {
         val favicon = _uiState.value.faviconBitmap ?: return
-        _uiState.update { it.copy(previewBitmap = favicon, iconSource = IconSource.FAVICON, error = null) }
+        _uiState.update {
+            it.copy(previewBitmap = favicon, iconSource = IconSource.FAVICON, error = null)
+        }
+    }
+
+    fun selectGeneratedIcon() {
+        val generated = _uiState.value.generatedFallbackBitmap ?: return
+        _uiState.update {
+            it.copy(previewBitmap = generated, iconSource = IconSource.GENERATED, error = null)
+        }
     }
 
     fun selectUploadedIcon() {
@@ -216,7 +269,8 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
     private fun autoFill(form: FormState): FormState {
         return try {
-            val host = URL(form.homeUrl).host ?: return form
+            val normalizedUrl = TargetWebsiteInspector.normalizeUrl(form.homeUrl)
+            val host = URL(normalizedUrl).host ?: return form
             val domain = host.removePrefix("www.")
             val parts = domain.split(".")
             val newBranch = if (!form.branchEdited) {
@@ -419,118 +473,154 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     // ─── Favicon Load ─────────────────────────────────────────────────────────
 
     fun loadFavicon() {
-        val form = _uiState.value.form
-        if (form.homeUrl.isBlank() || form.appName.isBlank() || form.repo.isBlank()) {
-            _uiState.update { it.copy(error = "Please fill in all required fields") }
+        val enteredForm = _uiState.value.form
+        if (enteredForm.homeUrl.isBlank() || enteredForm.appName.isBlank() || enteredForm.repo.isBlank()) {
+            _uiState.update { it.copy(error = "Please fill in the website URL, app name, and repository.") }
             return
         }
-        if (!form.repo.contains("/")) {
-            _uiState.update { it.copy(error = "Repo must be in owner/repo format") }
+
+        val normalizedUrl = try {
+            TargetWebsiteInspector.normalizeUrl(enteredForm.homeUrl)
+        } catch (e: Exception) {
+            _uiState.update {
+                it.copy(error = e.message ?: "Enter a valid website address.", canBuild = false)
+            }
             return
         }
-        _uiState.update { it.copy(phase = BuildPhase.LoadingFavicon, error = null) }
+
+        val repoParts = enteredForm.repo.trim().split("/")
+        if (repoParts.size != 2 || repoParts.any { it.isBlank() }) {
+            _uiState.update {
+                it.copy(error = "Repository must use owner/repo format, for example shakti-shakti/PW.", canBuild = false)
+            }
+            return
+        }
+        if (repoParts.any { !it.matches(Regex("^[A-Za-z0-9_.-]+$")) }) {
+            _uiState.update {
+                it.copy(error = "Repository owner and name may contain only letters, numbers, dots, hyphens, and underscores.", canBuild = false)
+            }
+            return
+        }
+
+        val form = enteredForm.copy(homeUrl = normalizedUrl)
+        _uiState.update {
+            it.copy(
+                form = form,
+                phase = BuildPhase.LoadingFavicon,
+                previewBitmap = null,
+                faviconBitmap = null,
+                generatedFallbackBitmap = null,
+                uploadedBitmap = null,
+                iconSource = IconSource.FAVICON,
+                faviconStatus = "Checking the website and looking for its declared icon…",
+                websiteStatus = null,
+                canBuild = false,
+                previewDiffs = emptyList(),
+                error = null
+            )
+        }
+
         viewModelScope.launch {
             try {
+                // This must finish before reading the PAT or making any GitHub
+                // requests. Invalid, missing, or unreachable targets stop here.
+                val website = TargetWebsiteInspector.inspect(normalizedUrl)
+                val domain = URL(normalizedUrl).host.removePrefix("www.")
                 val pat = prefsStore.pat.first() ?: throw Exception("No PAT configured")
-                val domain = try { URL(form.homeUrl).host.removePrefix("www.") } catch (e: Exception) {
-                    throw Exception("Invalid URL")
-                }
-                val (owner, repo) = form.repo.split("/", limit = 2).let {
-                    if (it.size != 2) throw Exception("Invalid repo format")
-                    Pair(it[0].trim(), it[1].trim())
-                }
+                val (owner, repo) = repoParts[0].trim() to repoParts[1].trim()
                 val client = GitHubClient(pat)
 
-                // Fetch favicon and source files in parallel for maximum speed
-                val (bitmap, files) = coroutineScope {
-                    val faviconJob = async {
-                        try {
-                            val bytes = client.fetchFaviconBytes(domain)
-                            bytes?.let { IconUtils.decodeBytes(it) }
-                                ?: IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
-                        } catch (e: Exception) {
-                            IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
-                        }
-                    }
+                // Only after the target responds do we start independent icon
+                // discovery and GitHub source inspection.
+                val (favicon, files) = coroutineScope {
+                    val faviconJob = async { TargetWebsiteInspector.findFavicon(website) }
                     val filesJob = async {
-                        try {
-                            listOf(
-                                client.getFile(owner, repo, PatchUtils.PATH_MAIN_ACTIVITY),
-                                client.getFile(owner, repo, PatchUtils.PATH_DOWNLOAD_SERVICE),
-                                client.getFile(owner, repo, PatchUtils.PATH_ANNOTATION),
-                                client.getFile(owner, repo, PatchUtils.PATH_ADBLOCK),
-                                client.getFile(owner, repo, PatchUtils.PATH_STRINGS),
-                                client.getFile(owner, repo, PatchUtils.PATH_WORKFLOW),
-                                client.getFile(owner, repo, PatchUtils.PATH_BUILD_GRADLE)
-                            )
-                        } catch (e: Exception) {
-                            Log.w("BuildViewModel", "Could not fetch files for preview diff", e)
-                            null
-                        }
+                        listOf(
+                            client.getFile(owner, repo, PatchUtils.PATH_MAIN_ACTIVITY),
+                            client.getFile(owner, repo, PatchUtils.PATH_DOWNLOAD_SERVICE),
+                            client.getFile(owner, repo, PatchUtils.PATH_ANNOTATION),
+                            client.getFile(owner, repo, PatchUtils.PATH_ADBLOCK),
+                            client.getFile(owner, repo, PatchUtils.PATH_STRINGS),
+                            client.getFile(owner, repo, PatchUtils.PATH_WORKFLOW),
+                            client.getFile(owner, repo, PatchUtils.PATH_BUILD_GRADLE)
+                        )
                     }
                     Pair(faviconJob.await(), filesJob.await())
                 }
+
+                val faviconBitmap = favicon?.let { IconUtils.decodeBytes(it.bytes) }
+                val fallbackBitmap = IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
+                val previewBitmap = faviconBitmap ?: fallbackBitmap
 
                 // Diffing the large Kotlin source must not run on the main
                 // thread. The large-file path is bounded, but it still does
                 // enough string work that Compose should remain responsive.
                 val diffs = withContext(Dispatchers.Default) {
-                    if (files != null && files.size == 7) {
-                        val maFile = files[0]
-                        val dsFile = files[1]
-                        val aoFile = files[2]
-                        val abFile = files[3]
-                        val sxFile = files[4]
-                        val wfFile = files[5]
-                        val bgFile = files[6]
-                        listOf(
-                            buildFileDiff("MainActivity.kt",    PatchUtils.PATH_MAIN_ACTIVITY,    "🔴",
-                                "Startup URL, whitelist & toast",
-                                maFile.content, PatchUtils.patchMainActivity(maFile.content, domain, form.appName)),
-                            buildFileDiff("DownloadService.kt", PatchUtils.PATH_DOWNLOAD_SERVICE,  "🔴",
-                                "HTTP Referer header",
-                                dsFile.content, PatchUtils.patchDownloadService(dsFile.content, domain)),
-                            buildFileDiff("AnnotationOverlayController.kt", PatchUtils.PATH_ANNOTATION, "🟡",
-                                "Screenshot storage branding",
-                                aoFile.content, PatchUtils.patchAnnotationOverlayController(aoFile.content, form.appName)),
-                            buildFileDiff("AdBlockEngine.kt", PatchUtils.PATH_ADBLOCK, "🟡",
-                                "Filter-list updater user agent",
-                                abFile.content, PatchUtils.patchAdBlockEngine(abFile.content, form.appName)),
-                            buildFileDiff("strings.xml",        PatchUtils.PATH_STRINGS,           "🟡",
-                                "App name",
-                                sxFile.content, PatchUtils.patchStrings(sxFile.content, form.appName)),
-                            buildFileDiff("build.yml",          PatchUtils.PATH_WORKFLOW,          "🟡",
-                                "CI icon URLs, APK name, release title",
-                                wfFile.content, PatchUtils.patchWorkflow(wfFile.content, form.branch, form.appName, domain)),
-                            buildFileDiff("build.gradle",       PatchUtils.PATH_BUILD_GRADLE,      "🔴",
-                                "Application ID (package name)",
-                                bgFile.content, PatchUtils.patchBuildGradle(bgFile.content, form.appId))
-                        )
-                    } else emptyList()
+                    val maFile = files[0]
+                    val dsFile = files[1]
+                    val aoFile = files[2]
+                    val abFile = files[3]
+                    val sxFile = files[4]
+                    val wfFile = files[5]
+                    val bgFile = files[6]
+                    listOf(
+                        buildFileDiff("MainActivity.kt",    PatchUtils.PATH_MAIN_ACTIVITY,    "🔴",
+                            "Startup URL, whitelist & toast",
+                            maFile.content, PatchUtils.patchMainActivity(maFile.content, domain, form.appName)),
+                        buildFileDiff("DownloadService.kt", PatchUtils.PATH_DOWNLOAD_SERVICE,  "🔴",
+                            "HTTP Referer header",
+                            dsFile.content, PatchUtils.patchDownloadService(dsFile.content, domain)),
+                        buildFileDiff("AnnotationOverlayController.kt", PatchUtils.PATH_ANNOTATION, "🟡",
+                            "Screenshot storage branding",
+                            aoFile.content, PatchUtils.patchAnnotationOverlayController(aoFile.content, form.appName)),
+                        buildFileDiff("AdBlockEngine.kt", PatchUtils.PATH_ADBLOCK, "🟡",
+                            "Filter-list updater user agent",
+                            abFile.content, PatchUtils.patchAdBlockEngine(abFile.content, form.appName)),
+                        buildFileDiff("strings.xml",        PatchUtils.PATH_STRINGS,           "🟡",
+                            "App name",
+                            sxFile.content, PatchUtils.patchStrings(sxFile.content, form.appName)),
+                        buildFileDiff("build.yml",          PatchUtils.PATH_WORKFLOW,          "🟡",
+                            "CI icon URLs, APK name, release title",
+                            wfFile.content, PatchUtils.patchWorkflow(wfFile.content, form.branch, form.appName, domain)),
+                        buildFileDiff("build.gradle",       PatchUtils.PATH_BUILD_GRADLE,      "🔴",
+                            "Application ID (package name)",
+                            bgFile.content, PatchUtils.patchBuildGradle(bgFile.content, form.appId))
+                    )
                 }
 
                 _uiState.update {
                     it.copy(
                         phase = BuildPhase.Preview,
-                        previewBitmap = bitmap,
-                        faviconBitmap = bitmap,
+                        previewBitmap = previewBitmap,
+                        faviconBitmap = faviconBitmap,
+                        generatedFallbackBitmap = fallbackBitmap,
                         uploadedBitmap = null,
-                        iconSource = IconSource.FAVICON,
+                        iconSource = if (faviconBitmap != null) IconSource.FAVICON else IconSource.GENERATED,
+                        faviconStatus = if (faviconBitmap != null) {
+                            "Loaded a usable icon from ${favicon?.source ?: "a verified icon source"}."
+                        } else {
+                            "No usable icon was found in the page or fallback sources. The generated app-name icon is selected."
+                        },
+                        websiteStatus = website.warning
+                            ?: "Target website responded successfully (HTTP ${website.statusCode}).",
+                        canBuild = diffs.isNotEmpty(),
                         previewDiffs = diffs
                     )
                 }
             } catch (e: CancellationException) { throw e }
             catch (e: Exception) {
                 Log.e("BuildViewModel", "loadFavicon failed", e)
-                val bitmap = IconUtils.generateLetterIcon(_uiState.value.form.appName.firstOrNull() ?: 'A')
                 _uiState.update {
                     it.copy(
-                        phase = BuildPhase.Preview,
-                        previewBitmap = bitmap,
-                        faviconBitmap = bitmap,
-                        uploadedBitmap = null,
-                        iconSource = IconSource.FAVICON,
-                        previewDiffs = emptyList()
+                        phase = BuildPhase.Idle,
+                        previewBitmap = null,
+                        faviconBitmap = null,
+                        generatedFallbackBitmap = null,
+                        faviconStatus = null,
+                        websiteStatus = null,
+                        canBuild = false,
+                        previewDiffs = emptyList(),
+                        error = e.message ?: "Could not verify the website or load the GitHub preview."
                     )
                 }
             }
@@ -540,10 +630,58 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
     // ─── Main Build Flow ──────────────────────────────────────────────────────
 
     fun startBuild() {
+        if (!_uiState.value.canBuild || _uiState.value.previewDiffs.isEmpty()) {
+            _uiState.update {
+                it.copy(error = "Load a verified website and GitHub preview before starting a build.")
+            }
+            return
+        }
+        if (buildJob?.isActive == true) return
+
         buildJob?.cancel()
         buildJob = viewModelScope.launch {
+            val startingForm = _uiState.value.form
+            step(1, "Verifying target website…", 0.02f)
+
+            val normalizedUrl = try {
+                TargetWebsiteInspector.normalizeUrl(startingForm.homeUrl)
+            } catch (e: Exception) {
+                _uiState.update {
+                    it.copy(
+                        phase = BuildPhase.Preview,
+                        canBuild = false,
+                        error = e.message ?: "Enter a valid website address."
+                    )
+                }
+                return@launch
+            }
+
+            // Re-check immediately before any PAT, database, or GitHub work.
+            // The preview check alone may be stale if the site went offline.
+            val website = try {
+                TargetWebsiteInspector.inspect(normalizedUrl)
+            } catch (e: Exception) {
+                if (e is CancellationException) throw e
+                _uiState.update {
+                    it.copy(
+                        phase = BuildPhase.Preview,
+                        canBuild = false,
+                        error = e.message ?: "The target website could not be reached. No build was started."
+                    )
+                }
+                return@launch
+            }
+            val form = startingForm.copy(homeUrl = normalizedUrl)
+            _uiState.update {
+                it.copy(
+                    form = form,
+                    websiteStatus = website.warning
+                        ?: "Target website responded successfully (HTTP ${website.statusCode}).",
+                    error = null
+                )
+            }
+
             try {
-                val form = _uiState.value.form
                 val pat = prefsStore.pat.first() ?: throw Exception("No GitHub PAT configured. Please set it in Settings.")
                 val client = GitHubClient(pat)
                 val (owner, repo) = form.repo.split("/", limit = 2).let {
