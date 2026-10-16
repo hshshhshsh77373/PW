@@ -1998,9 +1998,17 @@ class MainActivity : AppCompatActivity() {
         mimeType: String,
         referer: String
     ) {
-        val fileName = sanitizeDownloadFileName(
-            URLUtil.guessFileName(url, contentDisposition, mimeType)
-        )
+        val isDataUrl = url.startsWith("data:", ignoreCase = true)
+        val resolvedMimeType = if (isDataUrl) {
+            DownloadService.dataUrlMimeType(url)
+        } else {
+            mimeType.ifBlank { "application/octet-stream" }
+        }
+        val fileName = if (isDataUrl) {
+            ensureDownloadExtension("download", resolvedMimeType)
+        } else {
+            sanitizeDownloadFileName(URLUtil.guessFileName(url, contentDisposition, resolvedMimeType))
+        }
 
         val downloadId = DownloadService.nextId()
         DownloadService.enqueueDownload(
@@ -2008,9 +2016,10 @@ class MainActivity : AppCompatActivity() {
             id = downloadId,
             url = url,
             fileName = fileName,
-            mimeType = mimeType.ifBlank { "application/octet-stream" },
+            mimeType = resolvedMimeType,
             userAgent = userAgent,
-            referer = referer
+            referer = referer,
+            isData = isDataUrl
         )
     }
 
@@ -2086,8 +2095,13 @@ class MainActivity : AppCompatActivity() {
             appendLine("╔══════════ DOWNLOAD ERROR LOG ══════════╗")
             appendLine("  File    : $displayFileName")
             appendLine("  Time    : ${sdf.format(Date(report.timestampMs))}")
-            appendLine("  Type    : ${if (report.isBlob) "Blob URL (in-page resource)" else "HTTP URL"}")
-            if (!report.isBlob) appendLine("  URL     : $displayUrl")
+            val downloadType = when {
+                report.isBlob -> "Blob URL (in-page resource)"
+                report.isData -> "Data URL (embedded content)"
+                else -> "HTTP URL"
+            }
+            appendLine("  Type    : $downloadType")
+            if (!report.isBlob && !report.isData) appendLine("  URL     : $displayUrl")
             if (report.httpCode >= 400) appendLine("  HTTP    : ${report.httpCode}")
             appendLine("╠════════════════════════════════════════╣")
             appendLine("  Error   :")
@@ -9811,7 +9825,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
     }
 
-    private fun blobDownloadFileName(fileName: String, mimeType: String): String {
+    private fun blobDownloadFileName(fileName: String, mimeType: String): String =
+        ensureDownloadExtension(fileName, mimeType)
+
+    private fun ensureDownloadExtension(fileName: String, mimeType: String): String {
         val safeName = sanitizeDownloadFileName(fileName)
         if (safeName.contains('.')) return safeName
         val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)

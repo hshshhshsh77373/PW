@@ -8,6 +8,8 @@ import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.*
 import android.provider.MediaStore
+import android.util.Base64
+import android.util.Base64InputStream
 import android.widget.Toast
 import android.webkit.CookieManager
 import android.webkit.MimeTypeMap
@@ -34,6 +36,7 @@ data class ErrorReport(
     val error: String,
     val httpCode: Int = -1,
     val isBlob: Boolean = false,
+    val isData: Boolean = false,
     val timestampMs: Long = System.currentTimeMillis()
 )
 
@@ -53,13 +56,26 @@ class DownloadService : Service() {
         private var idCounter = 5000
         @Synchronized fun nextId() = idCounter++
 
+        fun dataUrlMimeType(url: String): String {
+            if (!url.regionMatches(0, "data:", 0, 5, ignoreCase = true)) {
+                return "application/octet-stream"
+            }
+            val comma = url.indexOf(',', startIndex = 5)
+            if (comma < 0) return "application/octet-stream"
+            val declaredType = url.substring(5, comma).substringBefore(';').trim()
+            return declaredType
+                .takeIf { type -> type.contains('/') && type.none { it.isWhitespace() } }
+                ?: "text/plain"
+        }
+
         private data class PendingDownload(
             val url: String,
             val fileName: String,
             val mimeType: String,
             val userAgent: String,
             val referer: String,
-            val isBlob: Boolean
+            val isBlob: Boolean,
+            val isData: Boolean
         )
 
         private val pendingDownloads = ConcurrentHashMap<Int, PendingDownload>()
@@ -76,7 +92,8 @@ class DownloadService : Service() {
             mimeType: String,
             userAgent: String = "",
             referer: String = "",
-            isBlob: Boolean = false
+            isBlob: Boolean = false,
+            isData: Boolean = false
         ) {
             pendingDownloads[id] = PendingDownload(
                 url = url,
@@ -84,7 +101,8 @@ class DownloadService : Service() {
                 mimeType = mimeType,
                 userAgent = userAgent,
                 referer = referer,
-                isBlob = isBlob
+                isBlob = isBlob,
+                isData = isData
             )
             val intent = Intent(context, DownloadService::class.java).apply {
                 action = ACTION_START
@@ -124,8 +142,9 @@ class DownloadService : Service() {
     private data class DLState(
         val id: Int,
         var fileName: String,
-        val url: String,        // http/https URL  OR  absolute path to blob cache file
+        val url: String,        // http/https URL, data URL, or absolute path to blob cache file
         val isBlob: Boolean,
+        val isData: Boolean,
         var mimeType: String,
         val userAgent: String,
         val referer: String,
@@ -190,6 +209,7 @@ class DownloadService : Service() {
                 fileName = "download",
                 url = "",
                 isBlob = false,
+                isData = false,
                 mimeType = "application/octet-stream",
                 userAgent = "",
                 referer = ""
@@ -204,6 +224,7 @@ class DownloadService : Service() {
             fileName = request.fileName,
             url = request.url,
             isBlob = request.isBlob,
+            isData = request.isData,
             mimeType = request.mimeType,
             userAgent = request.userAgent,
             referer = request.referer
@@ -215,7 +236,11 @@ class DownloadService : Service() {
 
         state.job = scope.launch {
             try {
-                if (state.isBlob) runBlob(state) else runHttp(state)
+                when {
+                    state.isBlob -> runBlob(state)
+                    state.isData -> runData(state)
+                    else -> runHttp(state)
+                }
             } catch (_: CancellationException) {
                 // paused or cancelled — already handled
             } catch (e: Exception) {
@@ -243,7 +268,11 @@ class DownloadService : Service() {
         nm.notify(s.id, progressNotif(s, pct(s), s.total < 0))
         s.job = scope.launch {
             try {
-                if (s.isBlob) runBlob(s) else runHttp(s)
+                when {
+                    s.isBlob -> runBlob(s)
+                    s.isData -> runData(s)
+                    else -> runHttp(s)
+                }
             }
             catch (_: CancellationException) { }
             catch (e: Exception) {
@@ -592,16 +621,239 @@ class DownloadService : Service() {
         finish(state.id)
     }
 
+    private data class DataUrlPayload(
+        val mimeType: String,
+        val isBase64: Boolean,
+        val sourceUrl: String,
+        val payloadStart: Int
+    )
+
+    private fun parseDataUrl(url: String): DataUrlPayload {
+        if (!url.regionMatches(0, "data:", 0, 5, ignoreCase = true)) {
+            throw IOException("Invalid data URL")
+        }
+        val comma = url.indexOf(',', startIndex = 5)
+        if (comma < 0) throw IOException("Malformed data URL: missing payload separator")
+        val metadata = url.substring(5, comma)
+        val isBase64 = metadata.split(';').any { it.equals("base64", ignoreCase = true) }
+        return DataUrlPayload(
+            mimeType = dataUrlMimeType(url),
+            isBase64 = isBase64,
+            sourceUrl = url,
+            payloadStart = comma + 1
+        )
+    }
+
+    /**
+     * Decode data URLs locally. They are not network URLs and must never be
+     * passed to URL/HttpURLConnection. Decode incrementally to avoid another
+     * payload-sized byte array in memory.
+     */
+    private suspend fun runData(state: DLState) {
+        val payload = parseDataUrl(state.url)
+        state.mimeType = payload.mimeType
+        if (state.fileName.substringAfterLast('.', "").isBlank()) {
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(payload.mimeType)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { state.fileName = "${state.fileName}.$it" }
+        }
+
+        val target = state.target ?: resolveTarget(state.fileName, state.mimeType).also {
+            state.target = it
+            state.fileName = when (it) {
+                is DownloadTarget.LocalFile -> it.file.name
+                is DownloadTarget.Saf -> it.displayName
+                is DownloadTarget.MediaStoreFile -> it.displayName
+            }
+        }
+        state.downloaded.set(0)
+        state.total = if (payload.isBase64) {
+            var encodedLength = 0L
+            for (index in payload.payloadStart until payload.sourceUrl.length) {
+                if (!payload.sourceUrl[index].isWhitespace()) encodedLength++
+            }
+            var lastNonWhitespace = payload.sourceUrl.length - 1
+            while (lastNonWhitespace >= payload.payloadStart &&
+                payload.sourceUrl[lastNonWhitespace].isWhitespace()
+            ) {
+                lastNonWhitespace--
+            }
+            var padding = 0
+            while (lastNonWhitespace >= payload.payloadStart &&
+                payload.sourceUrl[lastNonWhitespace] == '=' && padding < 2
+            ) {
+                padding++
+                lastNonWhitespace--
+            }
+            ((encodedLength / 4) * 3 - padding).coerceAtLeast(0)
+        } else {
+            -1L
+        }
+        nm.notify(state.id, progressNotif(state, pct(state), state.total <= 0))
+
+        val input: InputStream = if (payload.isBase64) {
+            Base64InputStream(
+                AsciiStringInputStream(payload.sourceUrl, payload.payloadStart),
+                Base64.DEFAULT
+            )
+        } else {
+            PercentDecodedInputStream(payload.sourceUrl, payload.payloadStart)
+        }
+        val output: OutputStream = when (target) {
+            is DownloadTarget.LocalFile -> FileOutputStream(target.file, false)
+            is DownloadTarget.Saf ->
+                contentResolver.openOutputStream(target.uri, "wt")
+                    ?: throw IOException("Cannot open the selected download folder")
+            is DownloadTarget.MediaStoreFile ->
+                contentResolver.openOutputStream(target.uri, "wt")
+                    ?: throw IOException("Cannot open Android Downloads storage")
+        }
+
+        var lastNotifyMs = 0L
+        val ctx = currentCoroutineContext()
+        input.use { source ->
+            output.use { destination ->
+                val buffer = ByteArray(16_384)
+                var count: Int
+                while (source.read(buffer).also { count = it } != -1) {
+                    ctx.ensureActive()
+                    destination.write(buffer, 0, count)
+                    state.downloaded.addAndGet(count.toLong())
+                    val now = SystemClock.elapsedRealtime()
+                    if (now - lastNotifyMs >= 400) {
+                        lastNotifyMs = now
+                        val progress = pct(state)
+                        nm.notify(state.id, progressNotif(state, progress, progress < 0))
+                    }
+                }
+            }
+        }
+
+        when (target) {
+            is DownloadTarget.LocalFile -> {
+                withContext(Dispatchers.Main) {
+                    MediaScannerConnection.scanFile(
+                        this@DownloadService, arrayOf(target.file.absolutePath), null, null)
+                    Toast.makeText(applicationContext, "Downloaded: ${state.fileName}", Toast.LENGTH_SHORT).show()
+                }
+                nm.notify(state.id, completeNotif(state, target.file))
+            }
+            is DownloadTarget.Saf -> {
+                showToast("Downloaded: ${state.fileName}")
+                nm.notify(state.id, completeNotifUri(state, target.uri))
+            }
+            is DownloadTarget.MediaStoreFile -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val published = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    if (contentResolver.update(target.uri, published, null, null) == 0) {
+                        throw IOException("Downloaded file could not be published in Downloads")
+                    }
+                }
+                showToast("Downloaded: ${state.fileName}")
+                nm.notify(state.id, completeNotifUri(state, target.uri))
+            }
+        }
+        finish(state.id)
+    }
+
+    private class PercentDecodedInputStream(
+        private val source: String,
+        startIndex: Int
+    ) : InputStream() {
+        private var index = startIndex
+        private var pendingBytes = ByteArray(0)
+        private var pendingIndex = 0
+
+        override fun read(): Int {
+            if (pendingIndex < pendingBytes.size) {
+                return pendingBytes[pendingIndex++].toInt() and 0xff
+            }
+            if (index >= source.length) return -1
+
+            val charStart = index
+            val value = source[index++]
+            if (value == '%') {
+                if (index + 1 >= source.length) {
+                    throw IOException("Malformed percent escape in data URL")
+                }
+                val highDigit = Character.digit(source[index++], 16)
+                val lowDigit = Character.digit(source[index++], 16)
+                if (highDigit < 0 || lowDigit < 0) {
+                    throw IOException("Malformed percent escape in data URL")
+                }
+                return (highDigit shl 4) or lowDigit
+            }
+            if (value.code < 128) return value.code
+
+            val codePoint = Character.codePointAt(source, charStart)
+            index = charStart + Character.charCount(codePoint)
+            pendingBytes = String(Character.toChars(codePoint)).toByteArray(Charsets.UTF_8)
+            pendingIndex = 1
+            return pendingBytes[0].toInt() and 0xff
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length == 0) return 0
+            val first = read()
+            if (first < 0) return -1
+            buffer[offset] = first.toByte()
+            var count = 1
+            while (count < length) {
+                val next = read()
+                if (next < 0) break
+                buffer[offset + count] = next.toByte()
+                count++
+            }
+            return count
+        }
+
+        override fun close() = Unit
+    }
+
+    private class AsciiStringInputStream(
+        private val source: String,
+        startIndex: Int
+    ) : InputStream() {
+        private var index = startIndex
+
+        override fun read(): Int {
+            if (index >= source.length) return -1
+            val value = source[index++]
+            if (value.code > 127) throw IOException("Invalid non-ASCII character in base64 data URL")
+            return value.code
+        }
+
+        override fun read(buffer: ByteArray, offset: Int, length: Int): Int {
+            if (length == 0) return 0
+            if (index >= source.length) return -1
+            var count = 0
+            while (count < length && index < source.length) {
+                buffer[offset + count] = read().toByte()
+                count++
+            }
+            return count
+        }
+
+        override fun close() = Unit
+    }
+
     // ── Error reporting ──────────────────────────────────────────────────────
 
     /** Always replaces the progress notification; foreground activities also get details. */
     private suspend fun reportError(state: DLState, e: Exception) {
         val report = ErrorReport(
             fileName    = state.fileName,
-            url         = if (state.isBlob) "[blob data]" else state.url,
+            url         = when {
+                state.isBlob -> "[blob data]"
+                state.isData -> "[data URL — embedded content]"
+                else -> state.url
+            },
             error       = buildErrorDetail(e),
             httpCode    = state.httpCode,
             isBlob      = state.isBlob,
+            isData      = state.isData,
             timestampMs = System.currentTimeMillis()
         )
         nm.notify(state.id, errorNotif(state, notificationErrorSummary(e)))
