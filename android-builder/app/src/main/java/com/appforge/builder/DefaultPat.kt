@@ -22,11 +22,11 @@ object DefaultPat {
     // XOR-encoded token bytes (each = originalCharCode XOR _k[i % 8])
     // Computed via: [...pat].map((c,i) => c.charCodeAt(0) ^ _k[i%8])
     private val _e = intArrayOf(
-        45, 67, 12, 76, 60, 248, 213, 152,
-        34, 71, 59, 113, 103, 218, 225, 132,
-        16, 30, 27, 121, 110, 192, 162, 133,
-        7, 67, 24, 117, 105, 246, 219, 160,
-        33, 79, 77, 114, 19, 193, 246, 140
+        45, 67, 12, 76, 16, 199, 161, 181,
+        121, 64, 29, 32, 13, 214, 208, 185,
+        41, 82, 78, 88, 48, 227, 242, 231,
+        58, 26, 73, 42, 11, 240, 250, 189,
+        0, 97, 77, 99, 22, 245, 230, 229
     )
 
     /** Returns the decoded PAT string at runtime — never stored as a plain literal. */
