@@ -627,6 +627,7 @@ class DownloadService : Service() {
 
     private fun notificationErrorSummary(e: Exception): String =
         (e.message ?: e.javaClass.simpleName)
+            .take(320)
             .replace(Regex("\\s+"), " ")
             .take(160)
             .ifBlank { "Download request failed" }

@@ -2048,17 +2048,50 @@ class MainActivity : AppCompatActivity() {
         val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
 
+        fun compactDiagnosticText(value: String, maxChars: Int, lineWidth: Int): String {
+            val clipped = value.take(maxChars)
+            val wrapped = clipped.split('\n')
+                .flatMap { line -> if (line.isEmpty()) listOf("") else line.chunked(lineWidth) }
+                .joinToString("\n")
+            return if (value.length > maxChars) {
+                "$wrapped\n… [${value.length - maxChars} characters omitted]"
+            } else {
+                wrapped
+            }
+        }
+
+        val rawUrlPath = report.url.substringBefore('?').substringBefore('#')
+        val schemeEnd = rawUrlPath.indexOf("://")
+        val authorityEnd = if (schemeEnd >= 0) {
+            rawUrlPath.indexOf('/', schemeEnd + 3).let { if (it < 0) rawUrlPath.length else it }
+        } else {
+            -1
+        }
+        val credentialAt = if (authorityEnd >= 0) rawUrlPath.lastIndexOf('@', authorityEnd) else -1
+        val redactedUrlPath = if (credentialAt > schemeEnd + 3 && credentialAt < authorityEnd) {
+            rawUrlPath.substring(0, schemeEnd + 3) + "[credentials]@" +
+                rawUrlPath.substring(credentialAt + 1)
+        } else {
+            rawUrlPath
+        }
+        val displayUrl = compactDiagnosticText(redactedUrlPath, 800, 120) +
+            if (report.url.contains('?')) "\n  [query parameters hidden]" else ""
+        val displayError = compactDiagnosticText(report.error, 3000, 160)
+        val displayFileName = report.fileName
+            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "_")
+            .take(180)
+
         val sdf = SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.getDefault())
         val fullLog = buildString {
             appendLine("╔══════════ DOWNLOAD ERROR LOG ══════════╗")
-            appendLine("  File    : ${report.fileName}")
+            appendLine("  File    : $displayFileName")
             appendLine("  Time    : ${sdf.format(Date(report.timestampMs))}")
             appendLine("  Type    : ${if (report.isBlob) "Blob URL (in-page resource)" else "HTTP URL"}")
-            if (!report.isBlob) appendLine("  URL     : ${report.url}")
+            if (!report.isBlob) appendLine("  URL     : $displayUrl")
             if (report.httpCode >= 400) appendLine("  HTTP    : ${report.httpCode}")
             appendLine("╠════════════════════════════════════════╣")
             appendLine("  Error   :")
-            report.error.lines().forEach { line -> appendLine("    $line") }
+            appendLine(displayError)
             appendLine("╠════════════════════════════════════════╣")
             appendLine("  Device  : ${Build.MANUFACTURER} ${Build.MODEL}")
             appendLine("  Android : ${Build.VERSION.RELEASE} (API ${Build.VERSION.SDK_INT})")
@@ -2099,6 +2132,10 @@ class MainActivity : AppCompatActivity() {
             setBackgroundColor(Color.parseColor("#FFF5F5"))
             setPadding(14.dp(), 12.dp(), 14.dp(), 12.dp())
             setTextIsSelectable(true)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.M) {
+                setBreakStrategy(android.text.Layout.BREAK_STRATEGY_SIMPLE)
+                setHyphenationFrequency(android.text.Layout.HYPHENATION_FREQUENCY_NONE)
+            }
         })
         root.addView(scroll)
 
