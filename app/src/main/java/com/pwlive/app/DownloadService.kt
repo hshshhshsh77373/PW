@@ -131,6 +131,7 @@ class DownloadService : Service() {
         val referer: String,
         val downloaded: AtomicLong = AtomicLong(0),
         @Volatile var total: Long = -1L,
+        @Volatile var httpCode: Int = -1,
         @Volatile var paused: Boolean = false,
         @Volatile var cancelled: Boolean = false,
         @Volatile var job: Job? = null,
@@ -343,6 +344,7 @@ class DownloadService : Service() {
         }
         var conn = openDownloadConnection(state, resumeFrom)
         var httpCode = conn.responseCode
+        state.httpCode = httpCode
         // Some servers ignore Range. Restart from byte zero rather than appending
         // a complete response to the partial file.
         if (resumeFrom > 0 && httpCode == HttpURLConnection.HTTP_OK) {
@@ -353,6 +355,7 @@ class DownloadService : Service() {
             resumeFrom = 0
             conn = openDownloadConnection(state, 0)
             httpCode = conn.responseCode
+            state.httpCode = httpCode
         }
         if (httpCode >= 400) {
             conn.disconnect()
@@ -591,30 +594,28 @@ class DownloadService : Service() {
 
     // ── Error reporting ──────────────────────────────────────────────────────
 
-    /**
-     * Routes the error to the activity's interactive dialog (if in foreground)
-     * or to a persistent notification (if in background).
-     * Always called from a coroutine — switches to Main only for the callback.
-     */
+    /** Always replaces the progress notification; foreground activities also get details. */
     private suspend fun reportError(state: DLState, e: Exception) {
         val report = ErrorReport(
             fileName    = state.fileName,
             url         = if (state.isBlob) "[blob data]" else state.url,
             error       = buildErrorDetail(e),
+            httpCode    = state.httpCode,
             isBlob      = state.isBlob,
             timestampMs = System.currentTimeMillis()
         )
+        nm.notify(state.id, errorNotif(state, notificationErrorSummary(e)))
         val cb = errorCallback
         if (cb != null) {
             withContext(Dispatchers.Main) { cb(report) }
-        } else {
-            nm.notify(state.id, errorNotif(state, e.message ?: "Unknown error"))
         }
     }
 
     private fun buildErrorDetail(e: Exception): String = buildString {
-        appendLine(e.javaClass.simpleName + ": " + (e.message ?: "no message"))
-        e.cause?.let { appendLine("Caused by: ${it.javaClass.simpleName}: ${it.message}") }
+        appendLine(e.javaClass.simpleName + ": " + (e.message ?: "no message").take(2000))
+        e.cause?.let {
+            appendLine("Caused by: ${it.javaClass.simpleName}: ${(it.message ?: "no message").take(1000)}")
+        }
         val relevant = e.stackTrace
             .filter { it.className.startsWith("com.pwlive") || it.className.startsWith("java.net") }
             .take(6)
@@ -623,6 +624,12 @@ class DownloadService : Service() {
             relevant.forEach { appendLine("  at ${it.className}.${it.methodName}:${it.lineNumber}") }
         }
     }
+
+    private fun notificationErrorSummary(e: Exception): String =
+        (e.message ?: e.javaClass.simpleName)
+            .replace(Regex("\\s+"), " ")
+            .take(160)
+            .ifBlank { "Download request failed" }
 
     // ── Foreground + cleanup ─────────────────────────────────────────────────
 
