@@ -1937,9 +1937,9 @@ class MainActivity : AppCompatActivity() {
             val browser = view as? WebView ?: return@setOnLongClickListener false
             val hit = browser.hitTestResult
             val targetUrl = when (hit.type) {
-                WebView.HitTestResult.SRC_ANCHOR,
-                WebView.HitTestResult.IMAGE_ANCHOR,
-                WebView.HitTestResult.SRC_IMAGE -> hit.extra.orEmpty()
+                WebView.HitTestResult.SRC_ANCHOR_TYPE,
+                WebView.HitTestResult.SRC_IMAGE_ANCHOR_TYPE,
+                WebView.HitTestResult.IMAGE_TYPE -> hit.extra.orEmpty()
                 else -> ""
             }
             if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
