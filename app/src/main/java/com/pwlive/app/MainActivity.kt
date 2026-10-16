@@ -107,6 +107,7 @@ class MainActivity : AppCompatActivity() {
     private var panelResizeHandle: View? = null
     private var miniPillView: View? = null
     private var isMinimized = false
+    private var studyToolsPanel: StudyToolsPanel? = null
 
     // Saved position/size across opens
     private var panelTransX      = Float.MIN_VALUE
@@ -1523,6 +1524,7 @@ class MainActivity : AppCompatActivity() {
                 videoIntrinsicHeight = 0
                 updatePipButtonPosition()
                 annotationOverlayController?.setVideoDetected(false)
+                studyToolsPanel?.onPageNavigationStarted()
                 injectBlobHooks(view)
                 injectConsoleHooks(view)
                 injectPlaybackRate(view)
@@ -2609,6 +2611,7 @@ class MainActivity : AppCompatActivity() {
 
         val minimizeBtn = headerBtn("⊟", C_ACCENT2) {
             hideTerminalTabConsole()
+            studyToolsPanel?.onPanelHidden()
             isMinimized = true
             panelScrollView?.visibility = View.GONE
             panelResizeHandle?.visibility = View.GONE
@@ -2619,6 +2622,7 @@ class MainActivity : AppCompatActivity() {
         }
         val closeBtn = headerBtn("✕", C_DANGER) {
             hideTerminalTabConsole()
+            studyToolsPanel?.onPanelHidden()
             floatingPanel?.let { rootView.removeView(it) }
             floatingPanel = null
             panelCard = null
@@ -3295,6 +3299,7 @@ class MainActivity : AppCompatActivity() {
                             val id = (chipRow.getChildAt(downChipIdx) as? TextView)
                                 ?.tag as? String
                             if (id != null) {
+                                if (id != "tools") studyToolsPanel?.onPanelHidden()
                                 activeFilterChip = id
                                 prefs.edit().putString(PREF_ACTIVE_CHIP, id).apply()
                                 refreshActiveStates()
@@ -3479,6 +3484,7 @@ class MainActivity : AppCompatActivity() {
     ) {
         container.removeAllViews()
         container.setPadding(0, 0, 0, 0)
+        if (activeFilterChip != "tools") studyToolsPanel?.onPanelHidden()
         if (activeFilterChip != "terminal") hideTerminalTabConsole()
         container.setBackgroundColor(if (activeFilterChip == "terminal") Color.TRANSPARENT else cBg)
         // Remove any sticky AI input that was pinned below the scroll on the previous build
@@ -4067,6 +4073,28 @@ class MainActivity : AppCompatActivity() {
         // ═══════════════════════════════════════════════════════════════════════
         if (showSec("tools")) {
             container.addView(sectionLabel("TOOLS"))
+
+            // These two learning tools are intentionally available only while
+            // the dedicated Tools chip is selected, never from the All chip.
+            if (activeFilterChip == "tools") {
+                val studyPanel = studyToolsPanel ?: StudyToolsPanel(
+                    context = this,
+                    webView = binding.webView,
+                    preferences = prefs,
+                    onRefreshPanel = { binding.root.post { refreshPanelContent() } },
+                    onOpenUrl = { url -> binding.webView.loadUrl(url) }
+                ).also { studyToolsPanel = it }
+                container.addView(studyPanel.buildView(
+                    rowColor = cRow,
+                    accentColor = cAccent,
+                    accent2Color = cAccent2,
+                    textColor = cText,
+                    subColor = cSub,
+                    dividerColor = cDiv,
+                    dangerColor = cDanger
+                ))
+                container.addView(div())
+            }
 
             // Floating calculator launcher
             container.addView(toggleRow(
@@ -9600,6 +9628,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         super.onPictureInPictureModeChanged(isInPictureInPictureMode, newConfig)
         this.inPictureInPictureMode = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
+            studyToolsPanel?.onPanelHidden()
             pipButton?.visibility = View.GONE
             floatingPanel?.visibility = View.GONE
             if (binding.fullscreenContainer.visibility != View.VISIBLE) {
@@ -9617,6 +9646,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     override fun onDestroy() {
+        studyToolsPanel?.dispose()
+        studyToolsPanel = null
         AppErrorDiagnostics.removeListener(errorLogChangeListener)
         pendingBlobTransfers.values.forEach { transfer ->
             synchronized(transfer) {
