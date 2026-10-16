@@ -1,6 +1,7 @@
 package com.pwlive.app
 
 import android.app.Application
+import android.app.ActivityManager
 import android.app.ApplicationExitInfo
 import android.os.Build
 import android.os.Handler
@@ -194,8 +195,9 @@ object AppErrorDiagnostics {
             android.content.Context.MODE_PRIVATE
         )
         val lastImportedTimestamp = preferences.getLong(LAST_EXIT_TIMESTAMP_KEY, 0L)
-        val exits = runCatching {
-            application.getHistoricalProcessExitReasons(application.packageName, 0, 32)
+        val activityManager = application.getSystemService(ActivityManager::class.java) ?: return
+        val exits: List<ApplicationExitInfo> = runCatching {
+            activityManager.getHistoricalProcessExitReasons(application.packageName, 0, 32)
         }.getOrDefault(emptyList())
 
         var latestTimestamp = lastImportedTimestamp
