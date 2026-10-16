@@ -213,6 +213,7 @@ class MainActivity : AppCompatActivity() {
     private var isConsoleMode        = false
     private var isConsoleInPanelTab  = false
     private var terminalBoundsSyncPosted = false
+    private var lastTerminalBoundsCommand: String? = null
     private var chipBarWrapper       : LinearLayout? = null
     private var aiStickyContainer    : LinearLayout? = null   // AI chat input pinned below scroll
     private var aiBrowserToolbar     : LinearLayout? = null   // Native controls below the active AI WebView
@@ -7716,9 +7717,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         binding.root.postOnAnimation {
             terminalBoundsSyncPosted = false
             if (!isConsoleInPanelTab) return@postOnAnimation
-            terminalPanelBoundsCommand()?.let { command ->
-                binding.webView.evaluateJavascript(command, null)
-            }
+            val command = terminalPanelBoundsCommand() ?: return@postOnAnimation
+            if (command == lastTerminalBoundsCommand) return@postOnAnimation
+            lastTerminalBoundsCommand = command
+            binding.webView.evaluateJavascript(command, null)
         }
     }
 
@@ -7730,6 +7732,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 return@post
             }
             val boundsCommand = terminalPanelBoundsCommand() ?: return@post
+            lastTerminalBoundsCommand = boundsCommand
             binding.webView.evaluateJavascript(
                 "$boundsCommand;window.__pwConsole&&window.__pwConsole.show()",
                 null
@@ -7744,6 +7747,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         // Reuse the live console instance, including its history and log entries.
         isConsoleMode = false
+        lastTerminalBoundsCommand = null
         isConsoleInPanelTab = true
         binding.webView.evaluateJavascript("!!window.__pwConsole") { hasConsole ->
             if (isConsoleInPanelTab && activeFilterChip == "terminal") {
@@ -7770,6 +7774,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     private fun hideTerminalTabConsole() {
         if (!isConsoleInPanelTab) return
         isConsoleInPanelTab = false
+        lastTerminalBoundsCommand = null
         setTerminalTabPanelSurface(transparent = false)
         binding.webView.evaluateJavascript(
             "window.__pwConsole&&window.__pwConsole.clearPanelBounds();" +
@@ -7783,6 +7788,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     private fun openConsoleMode() {
         if (isConsoleInPanelTab) {
             isConsoleInPanelTab = false
+            lastTerminalBoundsCommand = null
             setTerminalTabPanelSurface(transparent = false)
             binding.webView.evaluateJavascript(
                 "window.__pwConsole&&window.__pwConsole.clearPanelBounds()",
@@ -7798,16 +7804,24 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         isConsoleMode = true
 
-        // Always re-inject pw_console.js so the overlay is guaranteed present,
-        // even if the page was reloaded or the app was killed and restarted.
-        // pw_console.js has an internal guard: if already installed it calls
-        // show() immediately without reinitialising.
-        // WebView serialises evaluateJavascript calls so order is guaranteed.
-        val js = loadAsset("pw_console.js")
-        if (js != null) {
-            binding.webView.evaluateJavascript(js, null)
+        val webView = binding.webView
+        webView.evaluateJavascript("!!window.__pwConsole") { installed ->
+            if (!isConsoleMode || isFinishing) return@evaluateJavascript
+            if (installed == "true") {
+                webView.evaluateJavascript("window.__pwConsole.show()", null)
+                return@evaluateJavascript
+            }
+
+            val js = loadAsset("pw_console.js") ?: return@evaluateJavascript
+            webView.evaluateJavascript(js) {
+                if (isConsoleMode && !isFinishing) {
+                    webView.evaluateJavascript(
+                        "window.__pwConsole&&window.__pwConsole.show()",
+                        null
+                    )
+                }
+            }
         }
-        binding.webView.evaluateJavascript("window.__pwConsole&&window.__pwConsole.show()", null)
 
         // Collapse the Settings panel to the mini-pill so the WebView console
         // overlay is fully visible.  Panel content is NEVER modified — tapping
@@ -8234,6 +8248,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     private fun injectConsoleHooks(view: WebView) {
+        if (view === binding.webView) lastTerminalBoundsCommand = null
         val js = loadAsset("pw_console.js")
         if (js != null) {
             // Inject the full production console overlay

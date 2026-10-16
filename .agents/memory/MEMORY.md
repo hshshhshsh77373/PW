@@ -14,3 +14,4 @@
 - [Kotlin Android view initializers](kotlin-android-view-initializers.md) — In anonymous View property initializers, use the view receiver rather than referencing the enclosing property from callbacks.
 - [Android error capture limits](android-error-capture-limits.md) — Keep diagnostics app-scoped; Android does not expose global logs or every force-stop/process-kill cause.
 - [Error panel tab hierarchy](error-tab-hierarchy.md) — Keep one top-level Error chip; App errors and Web console are compact switches inside it.
+- [Terminal console performance](terminal-console-performance.md) — Keep the live console attached to the video WebView, but bound log rendering and skip redundant bounds updates.

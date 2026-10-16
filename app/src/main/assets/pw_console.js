@@ -12,7 +12,9 @@
   var TRIM_TO      = 9000;
   var MAX_HISTORY  = 500;
   var HISTORY_KEY  = '__pw_console_hist__';
-  var BATCH_MS     = 16;
+  var BATCH_MS     = 32;
+  var RENDER_BATCH_SIZE = 16;
+  var RENDER_WINDOW_SIZE = 160;
 
   // ─── STATE ─────────────────────────────────────────────────────────────────
   var entries      = [];
@@ -35,6 +37,16 @@
   var isVisible_   = false;
   var pendingRender_ = false;
   var pendingEntries_ = [];
+  var filteredEntrySet_ = new WeakSet();
+  var warningCount_ = 0;
+  var errorCount_ = 0;
+  var renderToken_ = 0;
+  var renderingAll_ = false;
+  var renderedEntryCount_ = 0;
+  var renderLimit_ = RENDER_WINDOW_SIZE;
+  var loadOlderBtn_ = null;
+  var lastNativeBadgeSync_ = 0;
+  var nativeBadgeSyncTimer_ = null;
 
   // Live object store (id → ref, kept alive as long as panel exists)
   var objStore_ = {};
@@ -610,7 +622,20 @@
     var id = ++entryId_;
     var e = { id:id, type:type, args:args||[], ts:Date.now(), depth:groupDepth_, extra:extra||{} };
     entries.push(e);
-    if (entries.length > MAX_ENTRIES) entries.splice(0, entries.length - TRIM_TO);
+    if (type === 'warn') warningCount_++;
+    if (type === 'error' || type === 'assert') errorCount_++;
+    if (entries.length > MAX_ENTRIES) {
+      var dropped = entries.splice(0, entries.length - TRIM_TO);
+      dropped.forEach(function(old) {
+        if (old.type === 'warn') warningCount_--;
+        if (old.type === 'error' || old.type === 'assert') errorCount_--;
+      });
+      var droppedSet = new Set(dropped);
+      filtered = filtered.filter(function(old) { return !droppedSet.has(old); });
+      pendingEntries_ = pendingEntries_.filter(function(old) { return !droppedSet.has(old); });
+      filteredEntrySet_ = new WeakSet();
+      filtered.forEach(function(old) { filteredEntrySet_.add(old); });
+    }
 
     refilter1(e);
     scheduleAppend(e);
@@ -628,7 +653,10 @@
   }
 
   function refilter1(e) {
-    if (matchesFilter(e)) filtered.push(e);
+    if (matchesFilter(e)) {
+      filtered.push(e);
+      filteredEntrySet_.add(e);
+    }
   }
 
   function matchesFilter(e) {
@@ -645,9 +673,12 @@
 
   function refilterAll() {
     filtered = entries.filter(matchesFilter);
+    filteredEntrySet_ = new WeakSet();
+    filtered.forEach(function(e) { filteredEntrySet_.add(e); });
   }
 
   function scheduleAppend(e) {
+    if (!isVisible_) return;
     pendingEntries_.push(e);
     if (!pendingRender_) {
       pendingRender_ = true;
@@ -657,15 +688,63 @@
 
   function flushPendingEntries() {
     pendingRender_ = false;
-    if (!logListEl_) return;
-    var toAdd = pendingEntries_.splice(0);
+    if (!logListEl_ || !isVisible_) {
+      pendingEntries_.length = 0;
+      return;
+    }
+    if (renderingAll_) {
+      if (pendingEntries_.length && !pendingRender_) {
+        pendingRender_ = true;
+        setTimeout(flushPendingEntries, BATCH_MS);
+      }
+      return;
+    }
+    var toAdd = pendingEntries_.splice(0, RENDER_BATCH_SIZE);
     var frag = document.createDocumentFragment();
     toAdd.forEach(function(e) {
-      if (filtered.indexOf(e) >= 0) frag.appendChild(buildEntryEl(e));
+      if (filteredEntrySet_.has(e)) {
+        frag.appendChild(buildEntryEl(e));
+        renderedEntryCount_++;
+      }
     });
     logListEl_.appendChild(frag);
+    while (renderedEntryCount_ > renderLimit_) {
+      var firstRendered = logListEl_.querySelector('.pw-e');
+      if (!firstRendered) break;
+      firstRendered.remove();
+      renderedEntryCount_--;
+    }
+    refreshLoadOlderButton();
     if (autoScroll_ && logAreaEl_) logAreaEl_.scrollTop = logAreaEl_.scrollHeight;
     else if (newMsgEl_) newMsgEl_.style.display = 'block';
+    if (pendingEntries_.length && !pendingRender_) {
+      pendingRender_ = true;
+      setTimeout(flushPendingEntries, BATCH_MS);
+    }
+  }
+
+  function clearEntries() {
+    entries.length = 0;
+    filtered.length = 0;
+    pendingEntries_.length = 0;
+    pendingRender_ = false;
+    warningCount_ = 0;
+    errorCount_ = 0;
+    filteredEntrySet_ = new WeakSet();
+    renderToken_++;
+    renderingAll_ = false;
+    renderedEntryCount_ = 0;
+    renderLimit_ = RENDER_WINDOW_SIZE;
+    loadOlderBtn_ = null;
+    if (logListEl_) logListEl_.innerHTML = '';
+    updateBadges();
+  }
+
+  function pauseRendering() {
+    renderToken_++;
+    renderingAll_ = false;
+    pendingEntries_.length = 0;
+    pendingRender_ = false;
   }
 
   // ─── CONSOLE HOOKS ───────────────────────────────────────────────────────────
@@ -690,9 +769,7 @@
       _orig.trace.apply(console,arguments);
     };
     console.clear = function() {
-      entries.length=0; filtered.length=0; pendingEntries_.length=0;
-      if(logListEl_) logListEl_.innerHTML='';
-      updateBadges();
+      clearEntries();
       createEntry('system',['Console was cleared']);
       _orig.clear.apply(console,arguments);
     };
@@ -1207,6 +1284,7 @@
     if (!panelEl_) return;
     panelEl_.classList.add('ph');
     isVisible_ = false;
+    pauseRendering();
     if (!bubbleEl_) buildBubble();
     bubbleEl_.style.display = 'flex';
     updateBubbleBadge();
@@ -1225,7 +1303,7 @@
 
   function updateBubbleBadge() {
     if (!bubbleBadgeEl_) return;
-    var ec = entries.filter(function(e) { return e.type === 'error' || e.type === 'assert'; }).length;
+    var ec = errorCount_;
     if (ec > 0) {
       bubbleBadgeEl_.textContent = ec > 99 ? '99+' : String(ec);
       bubbleBadgeEl_.style.display = 'flex';
@@ -1308,24 +1386,106 @@
     return row;
   }
 
-  function renderAll() {
+  function refreshLoadOlderButton() {
     if (!logListEl_) return;
+    var olderCount = Math.max(0, filtered.length - renderedEntryCount_);
+    if (olderCount <= 0) {
+      if (loadOlderBtn_) loadOlderBtn_.remove();
+      loadOlderBtn_ = null;
+      return;
+    }
+    if (!loadOlderBtn_) {
+      loadOlderBtn_ = document.createElement('button');
+      loadOlderBtn_.type = 'button';
+      loadOlderBtn_.className = 'pw-load-older';
+      loadOlderBtn_.style.cssText =
+        'display:block;width:100%;padding:9px;margin:4px 0 8px;border:1px solid #3c3c3c;' +
+        'border-radius:7px;background:#252526;color:#9da1a6;font-size:12px;' +
+        'font-family:inherit;text-align:center;';
+      loadOlderBtn_.addEventListener('click', function() {
+        autoScroll_ = false;
+        renderLimit_ = Math.min(filtered.length, renderLimit_ + RENDER_WINDOW_SIZE);
+        renderAll(false);
+      });
+      logListEl_.insertBefore(loadOlderBtn_, logListEl_.firstChild);
+    }
+    loadOlderBtn_.textContent = 'Load earlier messages · ' + olderCount;
+  }
+
+  function renderAll(resetWindow) {
+    if (!logListEl_) return;
+    if (resetWindow !== false) renderLimit_ = RENDER_WINDOW_SIZE;
+
+    var token = ++renderToken_;
+    var snapshot = filtered.slice();
+    var start = Math.max(0, snapshot.length - renderLimit_);
+    var visibleEntries = snapshot.slice(start);
+    var index = 0;
+    pendingEntries_.length = 0;
     logListEl_.innerHTML = '';
-    var frag = document.createDocumentFragment();
-    filtered.forEach(function(e){ frag.appendChild(buildEntryEl(e)); });
-    logListEl_.appendChild(frag);
-    if (autoScroll_ && logAreaEl_) logAreaEl_.scrollTop = logAreaEl_.scrollHeight;
+    loadOlderBtn_ = null;
+    renderedEntryCount_ = 0;
+    renderingAll_ = true;
+
+    function appendNextBatch() {
+      if (token !== renderToken_ || !logListEl_) return;
+      if (!isVisible_) {
+        renderingAll_ = false;
+        return;
+      }
+
+      var end = Math.min(index + RENDER_BATCH_SIZE, visibleEntries.length);
+      var fragment = document.createDocumentFragment();
+      for (; index < end; index++) {
+        fragment.appendChild(buildEntryEl(visibleEntries[index]));
+        renderedEntryCount_++;
+      }
+      logListEl_.appendChild(fragment);
+
+      if (index < visibleEntries.length) {
+        setTimeout(appendNextBatch, BATCH_MS);
+        return;
+      }
+
+      renderingAll_ = false;
+      refreshLoadOlderButton();
+      if (autoScroll_ && logAreaEl_) logAreaEl_.scrollTop = logAreaEl_.scrollHeight;
+      if (pendingEntries_.length && !pendingRender_) {
+        pendingRender_ = true;
+        setTimeout(flushPendingEntries, BATCH_MS);
+      }
+    }
+
+    appendNextBatch();
+  }
+
+  function syncNativeBadge() {
+    if (!g.AndroidConsole || !g.AndroidConsole.updateBadge) return;
+    var remaining = 1000 - (Date.now() - lastNativeBadgeSync_);
+    if (remaining > 0) {
+      if (nativeBadgeSyncTimer_ === null) {
+        nativeBadgeSyncTimer_ = setTimeout(function() {
+          nativeBadgeSyncTimer_ = null;
+          syncNativeBadge();
+        }, remaining);
+      }
+      return;
+    }
+
+    lastNativeBadgeSync_ = Date.now();
+    try {
+      g.AndroidConsole.updateBadge(entries.length, errorCount_, warningCount_);
+    } catch(_) {}
   }
 
   function updateBadges() {
-    var wc = entries.filter(function(e){return e.type==='warn';}).length;
-    var ec = entries.filter(function(e){return e.type==='error'||e.type==='assert';}).length;
+    var wc = warningCount_;
+    var ec = errorCount_;
     var bw = document.getElementById('pw-bdg-w');
     var be = document.getElementById('pw-bdg-e');
     if (bw) { bw.textContent=wc; bw.style.display=wc?'inline':'none'; }
     if (be) { be.textContent=ec; be.style.display=ec?'inline':'none'; }
-    // Sync to Android
-    try { if(g.AndroidConsole&&g.AndroidConsole.updateBadge) g.AndroidConsole.updateBadge(entries.length,ec,wc); } catch(_) {}
+    syncNativeBadge();
     // Sync bubble badge
     updateBubbleBadge();
   }
@@ -1372,9 +1532,7 @@
     clearAllBtn.title='Clear all log entries';
     clearAllBtn.innerHTML='<svg xmlns="http://www.w3.org/2000/svg" width="13" height="13" viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round" stroke-linejoin="round"><polyline points="3 6 5 6 21 6"/><path d="M19 6l-1 14H6L5 6"/><path d="M10 11v6"/><path d="M14 11v6"/><path d="M9 6V4h6v2"/></svg><span class="pw-ab-lbl">Clear</span>';
     clearAllBtn.addEventListener('click', function() {
-      entries.length=0; filtered.length=0; pendingEntries_.length=0;
-      if(logListEl_) logListEl_.innerHTML='';
-      updateBadges();
+      clearEntries();
       clearAllBtn.classList.add('flash');
       clearAllBtn.innerHTML='<span style="font-size:13px">✓</span><span class="pw-ab-lbl">Cleared!</span>';
       setTimeout(function() {
@@ -1425,7 +1583,7 @@
     tb.appendChild(srch);
 
     var clrBtn = document.createElement('button'); clrBtn.id='pw-btn-cl'; clrBtn.textContent='⊘ Clear';
-    clrBtn.onclick=function(){ entries.length=0;filtered.length=0;pendingEntries_.length=0; if(logListEl_)logListEl_.innerHTML=''; updateBadges(); };
+    clrBtn.onclick=function(){ clearEntries(); };
     tb.appendChild(clrBtn);
 
     var xBtn = document.createElement('button'); xBtn.id='pw-btn-x'; xBtn.textContent='✕';
@@ -1473,7 +1631,7 @@
       }
       if (ev.key==='ArrowUp'&&!ev.shiftKey) { ev.preventDefault(); navHist(1); return; }
       if (ev.key==='ArrowDown'&&!ev.shiftKey) { ev.preventDefault(); navHist(-1); return; }
-      if (ev.key==='l'&&ev.ctrlKey) { ev.preventDefault(); entries.length=0;filtered.length=0;pendingEntries_.length=0;if(logListEl_)logListEl_.innerHTML='';updateBadges(); return; }
+      if (ev.key==='l'&&ev.ctrlKey) { ev.preventDefault(); clearEntries(); return; }
       if (ev.key==='Tab') {
         ev.preventDefault();
         var sel=document.querySelector('.pw-aci.sel');
@@ -1643,6 +1801,7 @@
   function hide() {
     if(panelEl_) panelEl_.classList.add('ph');
     isVisible_=false;
+    pauseRendering();
     try{if(g.AndroidConsole&&g.AndroidConsole.onHide)g.AndroidConsole.onHide();}catch(_){}
   }
 
