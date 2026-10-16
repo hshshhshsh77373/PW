@@ -1996,7 +1996,8 @@ class MainActivity : AppCompatActivity() {
         userAgent: String,
         contentDisposition: String?,
         mimeType: String,
-        referer: String
+        referer: String,
+        preferredFileName: String? = null
     ) {
         val isDataUrl = url.startsWith("data:", ignoreCase = true)
         val resolvedMimeType = if (isDataUrl) {
@@ -2005,7 +2006,12 @@ class MainActivity : AppCompatActivity() {
             mimeType.ifBlank { "application/octet-stream" }
         }
         val fileName = if (isDataUrl) {
-            ensureDownloadExtension("download", resolvedMimeType)
+            val requestedName = preferredFileName
+                ?.trim()
+                ?.takeIf { it.isNotBlank() }
+                ?.let(::sanitizeDownloadFileName)
+                ?: "download"
+            ensureDownloadExtension(requestedName, resolvedMimeType)
         } else {
             sanitizeDownloadFileName(URLUtil.guessFileName(url, contentDisposition, resolvedMimeType))
         }
@@ -9244,6 +9250,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     while(a && a.nodeName !== 'A') a = a.parentElement;
                     if(!a) return;
                     var href = a.getAttribute('href') || '';
+                    if(href.slice(0,5).toLowerCase() === 'data:'){
+                        if(!a.hasAttribute('download')) return;
+                        e.preventDefault();
+                        e.stopImmediatePropagation();
+                        var dataName = (a.getAttribute('download') || '').trim() || 'download';
+                        AndroidDownload.receiveDataUrl(href, dataName, a.type || '');
+                        return;
+                    }
                     if(!href.startsWith('blob:')) return;
                     if(!a.hasAttribute('download') && a.target !== '_blank') return;
 
@@ -9712,6 +9726,30 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     inner class BlobDownloadInterface {
         @android.webkit.JavascriptInterface
         fun newBlobDownloadId(): Int = DownloadService.nextId()
+
+        @android.webkit.JavascriptInterface
+        fun receiveDataUrl(dataUrl: String, fileName: String, mimeType: String) {
+            if (!dataUrl.startsWith("data:", ignoreCase = true)) return
+            val safeName = sanitizeDownloadFileName(fileName).ifBlank { "download" }
+            try {
+                startHttpDownload(
+                    url = dataUrl,
+                    userAgent = "",
+                    contentDisposition = null,
+                    mimeType = mimeType,
+                    referer = "",
+                    preferredFileName = safeName
+                )
+            } catch (error: Exception) {
+                val report = ErrorReport(
+                    fileName = safeName.take(180),
+                    url = "[data URL — embedded content]",
+                    error = "Could not start the embedded-file download (${error.javaClass.simpleName})",
+                    isData = true
+                )
+                runOnUiThread { showDownloadErrorDialog(report) }
+            }
+        }
 
         @android.webkit.JavascriptInterface
         fun beginBlobDownload(downloadId: Int, fileName: String, mimeType: String): Boolean {
