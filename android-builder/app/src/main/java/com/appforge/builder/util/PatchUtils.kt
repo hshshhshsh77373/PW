@@ -67,6 +67,20 @@ object PatchUtils {
             result = result.replace(currentDomain, newDomain)
         }
 
+        // These bundled scripts are PW Live-specific. Keep their domain filters
+        // unchanged even though the general rebrand replaces other pw.live URLs.
+        for (scriptId in listOf(
+            "CS_ID_PW_NEXT_LECTURE_V24",
+            "CS_ID_PW_SUBJECT_NAV_V52"
+        )) {
+            val scriptDomainFilter = Regex(
+                """(id\s*=\s*$scriptId,[\s\S]*?domains\s*=\s*")[^"]*(")"""
+            )
+            result = scriptDomainFilter.replace(result) { match ->
+                "${match.groupValues[1]}www.pw.live${match.groupValues[2]}"
+            }
+        }
+
         // Replace the two URL-routing blocks with the safe host-based check.
         result = result.replace(
             Regex("""url\.startsWith\("https://www\.$newDomain"\)\s*\|\|\s*\n(?:\s*url\.startsWith\("[^"]*"\)\s*\|\|\s*\n)*\s*url\.startsWith\("[^"]*"\)\s*->\s*false"""),
