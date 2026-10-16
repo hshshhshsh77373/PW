@@ -1001,7 +1001,7 @@ class MainActivity : AppCompatActivity() {
         runCatching {
             adBlockDocumentStartScriptHandler = WebViewCompat.addDocumentStartJavaScript(
                 view,
-                adBlockEarlyCosmeticScript,
+                adBlockEarlyCosmeticScript + "\n" + youtubeAdBlockerScript,
                 setOf("*")
             )
         }.onFailure { error ->

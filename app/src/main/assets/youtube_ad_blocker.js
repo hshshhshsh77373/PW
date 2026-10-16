@@ -40,6 +40,7 @@
   ];
   var adStartedAt = 0;
   var lastSeekAttemptAt = 0;
+  var lastNativeSkipAttemptAt = 0;
   var scanTimer = 0;
 
   function installStyle() {
@@ -92,6 +93,23 @@
       } catch (_) {}
     }
 
+    // The player may expose its own skip method before the button is painted.
+    if (typeof player.skipAd === 'function' && now - lastNativeSkipAttemptAt >= 500) {
+      lastNativeSkipAttemptAt = now;
+      try {
+        player.skipAd();
+        var stillMarkedAsAd =
+          player.classList.contains('ad-showing') ||
+          player.classList.contains('ad-interrupting') ||
+          !!(video && (video.classList.contains('ad-showing') ||
+            video.classList.contains('ad-interrupting')));
+        if (!stillMarkedAsAd) {
+          adStartedAt = 0;
+          return;
+        }
+      } catch (_) {}
+    }
+
     // YouTube marks the active player with ad-showing while the ad is playing.
     // Only seek the current ad video, never a normal video or googlevideo request.
     if (!video || now - adStartedAt < 700 || now - lastSeekAttemptAt < 900) return;
@@ -99,7 +117,9 @@
     if (!isFinite(duration) || duration <= 0 || duration > 300) return;
     if (video.currentTime < duration - 0.2) {
       try {
-        video.currentTime = Math.max(0, duration - 0.1);
+        var targetTime = Math.max(0, duration - 0.1);
+        if (typeof player.seekTo === 'function') player.seekTo(targetTime, true);
+        video.currentTime = targetTime;
         lastSeekAttemptAt = now;
       } catch (_) {}
     }
