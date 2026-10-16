@@ -66,10 +66,19 @@ import java.util.ArrayDeque
 import java.util.Date
 import java.util.Locale
 import java.util.concurrent.atomic.AtomicBoolean
+import java.util.concurrent.ConcurrentHashMap
 
 class MainActivity : AppCompatActivity() {
 
+    private data class PendingBlobTransfer(
+        val file: File,
+        val output: FileOutputStream,
+        val fileName: String,
+        val mimeType: String
+    )
+
     private lateinit var binding: ActivityMainBinding
+    private val pendingBlobTransfers = ConcurrentHashMap<Int, PendingBlobTransfer>()
     private var mainWebViewStateToken = MainWebViewStateStore.newToken()
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
@@ -303,6 +312,15 @@ class MainActivity : AppCompatActivity() {
         }
 
         private const val HOME_URL          = "https://www.pw.live/"
+        private val DOWNLOAD_FILE_EXTENSIONS = setOf(
+            "7z", "aac", "apk", "avi", "bin", "bmp", "bz2", "c", "csv", "doc", "docx",
+            "dmg", "epub", "exe", "flac", "gif", "gz", "heic", "ico", "iso",
+            "java", "jpeg", "jpg", "js", "json", "m4a", "m4v", "md", "mkv", "mov",
+            "mp3", "mp4", "mpeg", "mpg", "odf", "odg", "odp", "ods", "odt", "ogg",
+            "otf", "pdf", "png", "ppt", "pptx", "psd", "py", "rar", "rtf",
+            "sh", "svg", "tar", "tif", "tiff", "ts", "txt", "wav", "webm", "webp",
+            "woff", "woff2", "xls", "xlsx", "xml", "xz", "yaml", "yml", "zip"
+        )
         const val PREFS_NAME                = "pw_settings"
         const val PREF_PTR                  = "pull_to_refresh_enabled"
         const val PREF_DOWNLOAD_URI         = "download_folder_uri"
@@ -1277,12 +1295,36 @@ class MainActivity : AppCompatActivity() {
         updateAdBlockDocumentStartScript(webView)
 
         webView.webViewClient = object : WebViewClient() {
-            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean =
-                shouldHandleUrl(view, request.url.toString())
+            override fun shouldOverrideUrlLoading(view: WebView, request: WebResourceRequest): Boolean {
+                val url = request.url.toString()
+                val hasUserGesture = Build.VERSION.SDK_INT < Build.VERSION_CODES.N || request.hasGesture()
+                if (request.isForMainFrame && hasUserGesture && isDirectDownloadUrl(url)) {
+                    startHttpDownload(
+                        url = url,
+                        userAgent = view.settings.userAgentString,
+                        contentDisposition = null,
+                        mimeType = mimeTypeForUrl(url),
+                        referer = view.url.orEmpty()
+                    )
+                    return true
+                }
+                return shouldHandleUrl(view, url)
+            }
 
             @Suppress("DEPRECATION")
-            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean =
-                shouldHandleUrl(view, url)
+            override fun shouldOverrideUrlLoading(view: WebView, url: String): Boolean {
+                if (isDirectDownloadUrl(url)) {
+                    startHttpDownload(
+                        url = url,
+                        userAgent = view.settings.userAgentString,
+                        contentDisposition = null,
+                        mimeType = mimeTypeForUrl(url),
+                        referer = view.url.orEmpty()
+                    )
+                    return true
+                }
+                return shouldHandleUrl(view, url)
+            }
 
             private fun shouldHandleUrl(view: WebView, url: String): Boolean {
                 return when {
@@ -1817,12 +1859,16 @@ class MainActivity : AppCompatActivity() {
         webView.addJavascriptInterface(ErrorReporterInterface("Main page"), "AndroidErrorReporter")
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
-            val fileName   = URLUtil.guessFileName(url, contentDisposition, mimetype)
-            val downloadId = DownloadService.nextId()
+            val downloadMimeType = mimetype.orEmpty().ifBlank { mimeTypeForUrl(url) }
+            val downloadUserAgent = userAgent.orEmpty()
+            val fileName   = sanitizeDownloadFileName(
+                URLUtil.guessFileName(url, contentDisposition, downloadMimeType)
+            )
 
             if (url.startsWith("blob:")) {
+                val downloadId = DownloadService.nextId()
                 val safeFile = fileName.replace("'", "\\'")
-                val safeMime = mimetype.replace("'", "\\'")
+                val safeMime = downloadMimeType.replace("'", "\\'")
                 val js = """
                     (function(){
                         var dlId    = $downloadId;
@@ -1834,14 +1880,11 @@ class MainActivity : AppCompatActivity() {
 
                         function processBlob(blob){
                             try {
-                                var reader = new FileReader();
-                                reader.onloadend = function(){
-                                    var b64 = reader.result ? reader.result.split(',')[1] : '';
-                                    if(!b64){ err('FileReader produced empty result'); return; }
-                                    AndroidDownload.receiveBlob(b64, blob.type||mhint, fname, dlId);
-                                };
-                                reader.onerror = function(){ err('FileReader error'); };
-                                reader.readAsDataURL(blob);
+                                if(window.__pwTransferBlob){
+                                    window.__pwTransferBlob(blob, fname, blob.type||mhint, dlId);
+                                } else {
+                                    err('Blob transfer support is unavailable on this page');
+                                }
                             } catch(e){ err('FileReader exception: '+e.message); }
                         }
 
@@ -1867,9 +1910,9 @@ class MainActivity : AppCompatActivity() {
                         var tries = 0;
                         function poll(){
                             var entry = window.__blobStore && window.__blobStore[blobUrl];
-                            if(entry && entry.ready){
-                                var b64 = entry.data ? entry.data.split(',')[1] : '';
-                                if(b64){ AndroidDownload.receiveBlob(b64, entry.type||mhint, fname, dlId); return; }
+                            if(entry && entry.blob){
+                                processBlob(entry.blob);
+                                return;
                             }
                             if(++tries < 40){ setTimeout(poll, 50); }
                             else { tryFetchXhr(); }
@@ -1881,17 +1924,42 @@ class MainActivity : AppCompatActivity() {
                 return@setDownloadListener
             }
 
-            ContextCompat.startForegroundService(this,
-                Intent(this, DownloadService::class.java).apply {
-                    action = DownloadService.ACTION_START
-                    putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
-                    putExtra(DownloadService.EXTRA_URL,         url)
-                    putExtra(DownloadService.EXTRA_FILE_NAME,   fileName)
-                    putExtra(DownloadService.EXTRA_MIME_TYPE,   mimetype)
-                    putExtra(DownloadService.EXTRA_COOKIES,     CookieManager.getInstance().getCookie(url) ?: "")
-                    putExtra(DownloadService.EXTRA_USER_AGENT,  userAgent)
-                    putExtra(DownloadService.EXTRA_IS_BLOB,     false)
-                })
+            startHttpDownload(
+                url,
+                downloadUserAgent,
+                contentDisposition,
+                downloadMimeType,
+                webView.url.orEmpty()
+            )
+        }
+
+        webView.setOnLongClickListener { view ->
+            val browser = view as? WebView ?: return@setOnLongClickListener false
+            val hit = browser.hitTestResult
+            val targetUrl = when (hit.type) {
+                WebView.HitTestResult.SRC_ANCHOR,
+                WebView.HitTestResult.IMAGE_ANCHOR,
+                WebView.HitTestResult.SRC_IMAGE -> hit.extra.orEmpty()
+                else -> ""
+            }
+            if (targetUrl.startsWith("http://") || targetUrl.startsWith("https://")) {
+                AlertDialog.Builder(this)
+                    .setTitle("Download this file?")
+                    .setItems(arrayOf("Download link")) { dialog, _ ->
+                        startHttpDownload(
+                            url = targetUrl,
+                            userAgent = browser.settings.userAgentString,
+                            contentDisposition = null,
+                            mimeType = mimeTypeForUrl(targetUrl),
+                            referer = browser.url.orEmpty()
+                        )
+                        dialog.dismiss()
+                    }
+                    .show()
+                true
+            } else {
+                false
+            }
         }
 
         configureWebViewCookies(webView)
@@ -1903,6 +1971,62 @@ class MainActivity : AppCompatActivity() {
             setAcceptThirdPartyCookies(webView, true)
         }
     }
+
+    private fun isDirectDownloadUrl(url: String): Boolean {
+        val uri = runCatching { Uri.parse(url) }.getOrNull() ?: return false
+        if (uri.scheme != "http" && uri.scheme != "https") return false
+        val extension = uri.lastPathSegment
+            ?.substringAfterLast('.', "")
+            ?.lowercase(Locale.ROOT)
+            .orEmpty()
+        return extension in DOWNLOAD_FILE_EXTENSIONS
+    }
+
+    private fun mimeTypeForUrl(url: String): String {
+        val extension = runCatching { Uri.parse(url).lastPathSegment?.substringAfterLast('.', "") }
+            .getOrNull()
+            ?.lowercase(Locale.ROOT)
+            .orEmpty()
+        return MimeTypeMap.getSingleton().getMimeTypeFromExtension(extension)
+            ?: "application/octet-stream"
+    }
+
+    private fun startHttpDownload(
+        url: String,
+        userAgent: String,
+        contentDisposition: String?,
+        mimeType: String,
+        referer: String
+    ) {
+        val fileName = sanitizeDownloadFileName(
+            URLUtil.guessFileName(url, contentDisposition, mimeType)
+        )
+
+        val downloadId = DownloadService.nextId()
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, DownloadService::class.java).apply {
+                action = DownloadService.ACTION_START
+                putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
+                putExtra(DownloadService.EXTRA_URL, url)
+                putExtra(DownloadService.EXTRA_FILE_NAME, fileName)
+                putExtra(DownloadService.EXTRA_MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+                putExtra(DownloadService.EXTRA_COOKIES, CookieManager.getInstance().getCookie(url).orEmpty())
+                putExtra(DownloadService.EXTRA_USER_AGENT, userAgent)
+                putExtra(DownloadService.EXTRA_REFERER, referer)
+                putExtra(DownloadService.EXTRA_IS_BLOB, false)
+            }
+        )
+    }
+
+    private fun sanitizeDownloadFileName(name: String): String =
+        name
+            .substringAfterLast('/')
+            .substringAfterLast('\\')
+            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "_")
+            .trim()
+            .take(240)
+            .let { if (it.isBlank() || it == "." || it == "..") "download" else it }
 
     private fun setupSwipeRefresh() {
         val enabled = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
@@ -9007,6 +9131,51 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 if(window.__pwBlobHookInstalled) return;
                 window.__pwBlobHookInstalled = true;
 
+                function transferError(id, name, message){
+                    try { AndroidDownload.failBlobDownload(id, name, String(message||'Blob transfer failed')); }
+                    catch(_) {}
+                }
+
+                window.__pwTransferBlob = function(blob, name, type, id){
+                    try {
+                        if(!AndroidDownload.beginBlobDownload(id, name, type||'')){
+                            transferError(id, name, 'Could not create a temporary download file');
+                            return;
+                        }
+                        var offset = 0;
+                        var chunkSize = 262144;
+                        function next(){
+                            if(offset >= blob.size){
+                                if(!AndroidDownload.finishBlobDownload(id))
+                                    transferError(id, name, 'Could not finish writing the blob file');
+                                return;
+                            }
+                            var part = blob.slice(offset, Math.min(offset + chunkSize, blob.size));
+                            var reader = new FileReader();
+                            reader.onload = function(){
+                                var encoded = reader.result ? reader.result.split(',')[1] : '';
+                                if(!encoded){
+                                    transferError(id, name, 'Could not read a blob file segment');
+                                    return;
+                                }
+                                if(!AndroidDownload.appendBlobChunk(id, encoded)){
+                                    transferError(id, name, 'Could not save a blob file segment');
+                                    return;
+                                }
+                                offset += part.size;
+                                next();
+                            };
+                            reader.onerror = function(){
+                                transferError(id, name, 'FileReader error while reading a blob segment');
+                            };
+                            reader.readAsDataURL(part);
+                        }
+                        next();
+                    } catch(error) {
+                        transferError(id, name, error && error.message || error);
+                    }
+                };
+
                 var _create = URL.createObjectURL.bind(URL);
                 var store   = {};
                 window.__blobStore = store;
@@ -9014,17 +9183,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 URL.createObjectURL = function(obj){
                     var url = _create(obj);
                     if(obj instanceof Blob){
-                        store[url] = { data: null, type: obj.type, ready: false };
-                        try {
-                            var r = new FileReader();
-                            r.onloadend = function(){
-                                var e = store[url];
-                                if(e){ e.data = r.result; e.ready = true; }
-                            };
-                            r.readAsDataURL(obj);
-                        } catch(ex){}
+                        store[url] = { blob: obj, type: obj.type, ready: true };
                     }
                     return url;
+                };
+                var _revoke = URL.revokeObjectURL.bind(URL);
+                URL.revokeObjectURL = function(url){
+                    delete store[url];
+                    return _revoke(url);
                 };
 
                 document.addEventListener('click', function(e){
@@ -9040,38 +9206,32 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
                     var fname = (a.getAttribute('download') || '').trim() || href.split('/').pop() || 'download';
                     var mhint = a.type || '';
-                    var dlId  = (Date.now() % 2000000) + Math.floor(Math.random()*1000);
+                    var dlId  = AndroidDownload.newBlobDownloadId();
 
-                    function send(b64, type){
-                        AndroidDownload.receiveBlob(b64, type||mhint, fname, dlId);
+                    function send(blob, type){
+                        window.__pwTransferBlob(blob, fname, type||mhint, dlId);
                     }
                     function sendErr(msg){
-                        AndroidDownload.receiveBlob('','','ERR:'+msg, dlId);
-                    }
-                    function readBlob(blob){
-                        var fr = new FileReader();
-                        fr.onloadend = function(){
-                            var b64 = fr.result ? fr.result.split(',')[1] : '';
-                            if(b64) send(b64, blob.type); else sendErr('FileReader empty');
-                        };
-                        fr.onerror = function(){ sendErr('FileReader error'); };
-                        fr.readAsDataURL(blob);
+                        transferError(dlId, fname, msg);
                     }
 
                     var entry = store[href];
-                    if(entry && entry.ready && entry.data){
-                        var b64 = entry.data.split(',')[1];
-                        if(b64){ send(b64, entry.type); return; }
+                    if(entry && entry.blob){
+                        send(entry.blob, entry.type);
+                        return;
                     }
 
                     fetch(href)
-                        .then(function(r){ return r.blob(); })
-                        .then(readBlob)
+                        .then(function(r){
+                            if(!r.ok) throw new Error('HTTP '+r.status);
+                            return r.blob();
+                        })
+                        .then(function(blob){ send(blob, blob.type); })
                         .catch(function(){
                             entry = store[href];
-                            if(entry && entry.ready && entry.data){
-                                var b64 = entry.data.split(',')[1];
-                                if(b64){ send(b64, entry.type); return; }
+                            if(entry && entry.blob){
+                                send(entry.blob, entry.type);
+                                return;
                             }
                             sendErr('fetch failed and blob store empty');
                         });
@@ -9289,6 +9449,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     override fun onDestroy() {
         AppErrorDiagnostics.removeListener(errorLogChangeListener)
+        pendingBlobTransfers.values.forEach { transfer ->
+            synchronized(transfer) {
+                runCatching { transfer.output.close() }
+                transfer.file.delete()
+            }
+        }
+        pendingBlobTransfers.clear()
         pipResumeRunnable?.let { binding.webView.removeCallbacks(it) }
         pipResumeRunnable = null
         aiPopupDialogs.values.toList().forEach { it.dismiss() }
@@ -9498,6 +9665,88 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     inner class BlobDownloadInterface {
         @android.webkit.JavascriptInterface
+        fun newBlobDownloadId(): Int = DownloadService.nextId()
+
+        @android.webkit.JavascriptInterface
+        fun beginBlobDownload(downloadId: Int, fileName: String, mimeType: String): Boolean {
+            return try {
+                val safeName = blobDownloadFileName(fileName, mimeType)
+                val cacheFile = File(cacheDir, "blob_$downloadId")
+                pendingBlobTransfers.remove(downloadId)?.let { previous ->
+                    synchronized(previous) {
+                        runCatching { previous.output.close() }
+                        previous.file.delete()
+                    }
+                }
+                cacheFile.parentFile?.mkdirs()
+                val transfer = PendingBlobTransfer(
+                    file = cacheFile,
+                    output = FileOutputStream(cacheFile, false),
+                    fileName = safeName,
+                    mimeType = mimeType.ifBlank { "application/octet-stream" }
+                )
+                pendingBlobTransfers.put(downloadId, transfer)?.let { previous ->
+                    synchronized(previous) {
+                        runCatching { previous.output.close() }
+                        previous.file.delete()
+                    }
+                }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun appendBlobChunk(downloadId: Int, base64Data: String): Boolean {
+            val transfer = pendingBlobTransfers[downloadId] ?: return false
+            return try {
+                val bytes = Base64.decode(base64Data, Base64.DEFAULT)
+                synchronized(transfer) { transfer.output.write(bytes) }
+                true
+            } catch (_: Exception) {
+                false
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun finishBlobDownload(downloadId: Int): Boolean {
+            val transfer = pendingBlobTransfers.remove(downloadId) ?: return false
+            return try {
+                synchronized(transfer) {
+                    transfer.output.flush()
+                    transfer.output.close()
+                }
+                enqueueBlobFile(
+                    transfer.file,
+                    transfer.fileName,
+                    transfer.mimeType,
+                    downloadId
+                )
+                true
+            } catch (_: Exception) {
+                runCatching { transfer.output.close() }
+                transfer.file.delete()
+                false
+            }
+        }
+
+        @android.webkit.JavascriptInterface
+        fun failBlobDownload(downloadId: Int, fileName: String, error: String) {
+            val transfer = pendingBlobTransfers.remove(downloadId)
+            transfer?.let {
+                synchronized(it) {
+                    runCatching { it.output.close() }
+                    it.file.delete()
+                }
+            }
+            reportBlobTransferError(
+                transfer?.fileName ?: blobDownloadFileName(fileName, ""),
+                error.ifBlank { "Blob transfer failed" }
+            )
+        }
+
+        @android.webkit.JavascriptInterface
         fun receiveBlob(base64Data: String, mimeType: String, fileName: String, downloadId: Int) {
             if (base64Data.isEmpty()) {
                 val rawMsg = if (fileName.startsWith("ERR:")) fileName.removePrefix("ERR:") else "No data received from blob URL"
@@ -9519,20 +9768,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     val cacheFile = File(cacheDir, "blob_$downloadId")
                     FileOutputStream(cacheFile).use { it.write(bytes) }
 
-                    val safeName = if (fileName.contains('.')) fileName else {
-                        val ext = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType) ?: "bin"
-                        "$fileName.$ext"
-                    }
-
-                    ContextCompat.startForegroundService(this@MainActivity,
-                        Intent(this@MainActivity, DownloadService::class.java).apply {
-                            action = DownloadService.ACTION_START
-                            putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
-                            putExtra(DownloadService.EXTRA_URL,         cacheFile.absolutePath)
-                            putExtra(DownloadService.EXTRA_FILE_NAME,   safeName)
-                            putExtra(DownloadService.EXTRA_MIME_TYPE,   mimeType)
-                            putExtra(DownloadService.EXTRA_IS_BLOB,     true)
-                        })
+                    enqueueBlobFile(cacheFile, blobDownloadFileName(fileName, mimeType), mimeType, downloadId)
                 } catch (e: Exception) {
                     withContext(Dispatchers.Main) {
                         Toast.makeText(this@MainActivity,
@@ -9541,6 +9777,37 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 }
             }
         }
+    }
+
+    private fun blobDownloadFileName(fileName: String, mimeType: String): String {
+        val safeName = sanitizeDownloadFileName(fileName)
+        if (safeName.contains('.')) return safeName
+        val extension = MimeTypeMap.getSingleton().getExtensionFromMimeType(mimeType)
+        return if (extension.isNullOrBlank()) safeName else "$safeName.$extension"
+    }
+
+    private fun enqueueBlobFile(file: File, fileName: String, mimeType: String, downloadId: Int) {
+        ContextCompat.startForegroundService(
+            this,
+            Intent(this, DownloadService::class.java).apply {
+                action = DownloadService.ACTION_START
+                putExtra(DownloadService.EXTRA_DOWNLOAD_ID, downloadId)
+                putExtra(DownloadService.EXTRA_URL, file.absolutePath)
+                putExtra(DownloadService.EXTRA_FILE_NAME, sanitizeDownloadFileName(fileName))
+                putExtra(DownloadService.EXTRA_MIME_TYPE, mimeType.ifBlank { "application/octet-stream" })
+                putExtra(DownloadService.EXTRA_IS_BLOB, true)
+            }
+        )
+    }
+
+    private fun reportBlobTransferError(fileName: String, message: String) {
+        val report = ErrorReport(
+            fileName = sanitizeDownloadFileName(fileName),
+            url = "[blob URL — in-page resource]",
+            error = "Blob download failed:\n$message",
+            isBlob = true
+        )
+        runOnUiThread { showDownloadErrorDialog(report) }
     }
 
     // ═══════════════════════════════════════════════════════════════════════════

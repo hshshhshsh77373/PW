@@ -15,3 +15,4 @@
 - [Android error capture limits](android-error-capture-limits.md) — Keep diagnostics app-scoped; Android does not expose global logs or every force-stop/process-kill cause.
 - [Error panel tab hierarchy](error-tab-hierarchy.md) — Keep one top-level Error chip; App errors and Web console are compact switches inside it.
 - [Terminal console performance](terminal-console-performance.md) — Keep the live console attached to the video WebView, but bound log rendering and skip redundant bounds updates.
+- [Browser download scope](browser-download-scope.md) — Support files across websites, including direct/inline links and browser-generated blobs, while respecting site access controls.

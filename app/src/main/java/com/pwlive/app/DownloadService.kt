@@ -1,12 +1,17 @@
 package com.pwlive.app
 
 import android.app.*
+import android.content.ContentValues
 import android.content.Context
 import android.content.Intent
 import android.media.MediaScannerConnection
 import android.net.Uri
 import android.os.*
+import android.provider.MediaStore
 import android.widget.Toast
+import android.webkit.CookieManager
+import android.webkit.MimeTypeMap
+import android.webkit.URLUtil
 import androidx.core.app.NotificationCompat
 import androidx.core.content.FileProvider
 import androidx.documentfile.provider.DocumentFile
@@ -48,6 +53,7 @@ class DownloadService : Service() {
         const val EXTRA_MIME_TYPE   = "dl_mime_type"
         const val EXTRA_COOKIES     = "dl_cookies"
         const val EXTRA_USER_AGENT  = "dl_user_agent"
+        const val EXTRA_REFERER     = "dl_referer"
         const val EXTRA_IS_BLOB     = "dl_is_blob"
 
         private var idCounter = 5000
@@ -78,17 +84,19 @@ class DownloadService : Service() {
 
     private data class DLState(
         val id: Int,
-        val fileName: String,
+        var fileName: String,
         val url: String,        // http/https URL  OR  absolute path to blob cache file
         val isBlob: Boolean,
-        val mimeType: String,
+        var mimeType: String,
         val cookies: String,
         val userAgent: String,
+        val referer: String,
         val downloaded: AtomicLong = AtomicLong(0),
         @Volatile var total: Long = -1L,
         @Volatile var paused: Boolean = false,
         @Volatile var cancelled: Boolean = false,
-        @Volatile var job: Job? = null
+        @Volatile var job: Job? = null,
+        @Volatile var target: DownloadTarget? = null
     )
 
     private val scope  = CoroutineScope(SupervisorJob() + Dispatchers.IO)
@@ -142,7 +150,8 @@ class DownloadService : Service() {
             isBlob     = intent.getBooleanExtra(EXTRA_IS_BLOB, false),
             mimeType   = intent.getStringExtra(EXTRA_MIME_TYPE)  ?: "application/octet-stream",
             cookies    = intent.getStringExtra(EXTRA_COOKIES)    ?: "",
-            userAgent  = intent.getStringExtra(EXTRA_USER_AGENT) ?: ""
+            userAgent  = intent.getStringExtra(EXTRA_USER_AGENT) ?: "",
+            referer    = intent.getStringExtra(EXTRA_REFERER) ?: ""
         )
         active[id] = state
         showToast("Downloading: ${state.fileName}")
@@ -155,6 +164,7 @@ class DownloadService : Service() {
             } catch (_: CancellationException) {
                 // paused or cancelled — already handled
             } catch (e: Exception) {
+                cleanupTarget(state)
                 reportError(state, e)
                 finish(id)
             }
@@ -177,9 +187,12 @@ class DownloadService : Service() {
         ensureForeground(s)
         nm.notify(s.id, progressNotif(s, pct(s), s.total < 0))
         s.job = scope.launch {
-            try { runHttp(s) }
+            try {
+                if (s.isBlob) runBlob(s) else runHttp(s)
+            }
             catch (_: CancellationException) { }
             catch (e: Exception) {
+                cleanupTarget(s)
                 reportError(s, e)
                 finish(s.id)
             }
@@ -190,9 +203,7 @@ class DownloadService : Service() {
         val s = active[id] ?: return
         s.cancelled = true
         s.job?.cancel()
-        // Delete any partial download
-        File(Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS),
-            s.fileName).delete()
+        cleanupTarget(s)
         if (s.isBlob) File(s.url).delete() // blob cache file
         nm.cancel(id)
         showToast("Download cancelled")
@@ -204,9 +215,12 @@ class DownloadService : Service() {
     private sealed class DownloadTarget {
         data class LocalFile(val file: File) : DownloadTarget()
         data class Saf(val uri: Uri, val displayName: String) : DownloadTarget()
+        data class MediaStoreFile(val uri: Uri, val displayName: String) : DownloadTarget()
     }
 
     private fun resolveTarget(fileName: String, mimeType: String): DownloadTarget {
+        val safeFileName = sanitizeFileName(fileName)
+        val safeMimeType = mimeType.ifBlank { "application/octet-stream" }
         val uriStr = getSharedPreferences(MainActivity.PREFS_NAME, MODE_PRIVATE)
             .getString(MainActivity.PREF_DOWNLOAD_URI, null)
         if (uriStr != null) {
@@ -214,41 +228,98 @@ class DownloadService : Service() {
                 val treeUri = Uri.parse(uriStr)
                 val dir = DocumentFile.fromTreeUri(this, treeUri)
                 if (dir != null && dir.canWrite()) {
-                    dir.findFile(fileName)?.delete()        // overwrite if exists
-                    val doc = dir.createFile(
-                        mimeType.ifEmpty { "application/octet-stream" }, fileName)
-                    if (doc != null) return DownloadTarget.Saf(doc.uri, fileName)
+                    val uniqueName = uniqueFileName(safeFileName) { dir.findFile(it) != null }
+                    val doc = dir.createFile(safeMimeType, uniqueName)
+                    if (doc != null) return DownloadTarget.Saf(doc.uri, uniqueName)
                 }
             } catch (_: Exception) { /* fall through to default */ }
         }
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+            val values = ContentValues().apply {
+                put(MediaStore.MediaColumns.DISPLAY_NAME, safeFileName)
+                put(MediaStore.MediaColumns.MIME_TYPE, safeMimeType)
+                put(MediaStore.MediaColumns.RELATIVE_PATH, Environment.DIRECTORY_DOWNLOADS)
+                put(MediaStore.MediaColumns.IS_PENDING, 1)
+            }
+            val uri = contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values)
+                ?: throw IOException("Android could not create the file in Downloads")
+            return DownloadTarget.MediaStoreFile(uri, safeFileName)
+        }
         val dir = Environment.getExternalStoragePublicDirectory(Environment.DIRECTORY_DOWNLOADS)
         dir.mkdirs()
-        return DownloadTarget.LocalFile(File(dir, fileName))
+        val uniqueName = uniqueFileName(safeFileName) { File(dir, it).exists() }
+        return DownloadTarget.LocalFile(File(dir, uniqueName))
+    }
+
+    private fun uniqueFileName(fileName: String, exists: (String) -> Boolean): String {
+        if (!exists(fileName)) return fileName
+        val dot = fileName.lastIndexOf('.').takeIf { it > 0 } ?: fileName.length
+        val stem = fileName.substring(0, dot)
+        val extension = fileName.substring(dot)
+        var suffix = 1
+        var candidate: String
+        do {
+            candidate = "$stem ($suffix)$extension"
+            suffix++
+        } while (exists(candidate))
+        return candidate
+    }
+
+    private fun cleanupTarget(state: DLState) {
+        when (val target = state.target) {
+            is DownloadTarget.LocalFile -> target.file.delete()
+            is DownloadTarget.Saf ->
+                runCatching { contentResolver.delete(target.uri, null, null) }
+            is DownloadTarget.MediaStoreFile ->
+                runCatching { contentResolver.delete(target.uri, null, null) }
+            null -> Unit
+        }
+        state.target = null
     }
 
     // ── Download runners ─────────────────────────────────────────────────────
 
     private suspend fun runHttp(state: DLState) {
-        val target     = resolveTarget(state.fileName, state.mimeType)
-        // Resume is only supported for local-file targets
-        val resumeFrom = if (target is DownloadTarget.LocalFile) state.downloaded.get() else 0L
-
-        val conn = (URL(state.url).openConnection() as HttpURLConnection).apply {
-            setRequestProperty("User-Agent",  state.userAgent)
-            setRequestProperty("Cookie",      state.cookies)
-            setRequestProperty("Referer",     "https://www.pw.live/")
-            setRequestProperty("Accept",      "*/*")
-            if (resumeFrom > 0) setRequestProperty("Range", "bytes=$resumeFrom-")
-            connectTimeout = 15_000
-            readTimeout    = 30_000
-            connect()
+        var target = state.target
+        var resumeFrom = if (target is DownloadTarget.LocalFile) state.downloaded.get() else 0L
+        if (resumeFrom == 0L && state.downloaded.get() > 0L) {
+            // SAF and MediaStore streams restart from byte zero after a pause.
+            state.downloaded.set(0)
+            state.total = -1L
         }
-
-        val httpCode = conn.responseCode
+        var conn = openDownloadConnection(state, resumeFrom)
+        var httpCode = conn.responseCode
+        // Some servers ignore Range. Restart from byte zero rather than appending
+        // a complete response to the partial file.
+        if (resumeFrom > 0 && httpCode == HttpURLConnection.HTTP_OK) {
+            conn.disconnect()
+            (target as? DownloadTarget.LocalFile)?.file?.outputStream()?.use { }
+            state.downloaded.set(0)
+            state.total = -1L
+            resumeFrom = 0
+            conn = openDownloadConnection(state, 0)
+            httpCode = conn.responseCode
+        }
         if (httpCode >= 400) {
             conn.disconnect()
             throw java.io.IOException("Server returned HTTP $httpCode: ${conn.responseMessage.orEmpty()}")
         }
+        if (resumeFrom > 0 && httpCode != HttpURLConnection.HTTP_PARTIAL) {
+            conn.disconnect()
+            throw IOException("Server did not accept the download resume request (HTTP $httpCode)")
+        }
+        if (target == null) {
+            adoptResponseMetadata(state, conn)
+            target = resolveTarget(state.fileName, state.mimeType).also {
+                state.target = it
+                state.fileName = when (it) {
+                    is DownloadTarget.LocalFile -> it.file.name
+                    is DownloadTarget.Saf -> it.displayName
+                    is DownloadTarget.MediaStoreFile -> it.displayName
+                }
+            }
+        }
+        val downloadTarget = target ?: throw IOException("Could not create a download destination")
 
         val reported = if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.N)
             conn.contentLengthLong else conn.contentLength.toLong()
@@ -257,65 +328,195 @@ class DownloadService : Service() {
         var lastNotifyMs = 0L
         val ctx = currentCoroutineContext()
 
-        conn.inputStream.use { input ->
-            val output: OutputStream = when (target) {
-                is DownloadTarget.LocalFile ->
-                    if (resumeFrom > 0) FileOutputStream(target.file, true)
-                    else FileOutputStream(target.file)
-                is DownloadTarget.Saf ->
-                    contentResolver.openOutputStream(target.uri)
-                        ?: throw IOException("Cannot open SAF output stream")
-            }
-            output.use { out ->
-                val buf = ByteArray(16_384)
-                var n: Int
-                while (input.read(buf).also { n = it } != -1) {
-                    ctx.ensureActive()
-                    out.write(buf, 0, n)
-                    state.downloaded.addAndGet(n.toLong())
-                    val now = SystemClock.elapsedRealtime()
-                    if (now - lastNotifyMs >= 400) {
-                        lastNotifyMs = now
-                        val p = pct(state)
-                        nm.notify(state.id, progressNotif(state, p, p < 0))
+        try {
+            conn.inputStream.use { input ->
+                val output: OutputStream = when (downloadTarget) {
+                    is DownloadTarget.LocalFile ->
+                        if (resumeFrom > 0) FileOutputStream(downloadTarget.file, true)
+                        else FileOutputStream(downloadTarget.file)
+                    is DownloadTarget.Saf ->
+                        contentResolver.openOutputStream(downloadTarget.uri, "wt")
+                            ?: throw IOException("Cannot open the selected download folder")
+                    is DownloadTarget.MediaStoreFile ->
+                        contentResolver.openOutputStream(
+                            downloadTarget.uri,
+                            if (resumeFrom > 0) "wa" else "wt"
+                        ) ?: throw IOException("Cannot open Android Downloads storage")
+                }
+                output.use { out ->
+                    val buf = ByteArray(16_384)
+                    var n: Int
+                    while (input.read(buf).also { n = it } != -1) {
+                        ctx.ensureActive()
+                        out.write(buf, 0, n)
+                        state.downloaded.addAndGet(n.toLong())
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastNotifyMs >= 400) {
+                            lastNotifyMs = now
+                            val p = pct(state)
+                            nm.notify(state.id, progressNotif(state, p, p < 0))
+                        }
                     }
                 }
             }
+        } finally {
+            conn.disconnect()
         }
-        conn.disconnect()
 
-        when (target) {
+        when (downloadTarget) {
             is DownloadTarget.LocalFile -> {
                 withContext(Dispatchers.Main) {
                     MediaScannerConnection.scanFile(
-                        this@DownloadService, arrayOf(target.file.absolutePath), null, null)
+                        this@DownloadService, arrayOf(downloadTarget.file.absolutePath), null, null)
                     Toast.makeText(applicationContext, "Downloaded: ${state.fileName}", Toast.LENGTH_SHORT).show()
                 }
-                nm.notify(state.id, completeNotif(state, target.file))
+                nm.notify(state.id, completeNotif(state, downloadTarget.file))
             }
             is DownloadTarget.Saf -> {
                 showToast("Downloaded: ${state.fileName}")
-                nm.notify(state.id, completeNotifUri(state, target.uri))
+                nm.notify(state.id, completeNotifUri(state, downloadTarget.uri))
+            }
+            is DownloadTarget.MediaStoreFile -> {
+                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                    val published = ContentValues().apply {
+                        put(MediaStore.MediaColumns.IS_PENDING, 0)
+                    }
+                    if (contentResolver.update(downloadTarget.uri, published, null, null) == 0) {
+                        throw IOException("Downloaded file could not be published in Downloads")
+                    }
+                }
+                showToast("Downloaded: ${state.fileName}")
+                nm.notify(state.id, completeNotifUri(state, downloadTarget.uri))
             }
         }
         finish(state.id)
     }
 
+    private fun adoptResponseMetadata(state: DLState, conn: HttpURLConnection) {
+        val responseMime = conn.contentType
+            ?.substringBefore(';')
+            ?.trim()
+            ?.takeIf { it.contains('/') }
+        if (!responseMime.isNullOrBlank() &&
+            (state.mimeType.isBlank() || state.mimeType == "application/octet-stream")
+        ) {
+            state.mimeType = responseMime
+        }
+
+        val disposition = conn.getHeaderField("Content-Disposition")
+        val needsBetterName = disposition.isNullOrBlank().not() ||
+            state.fileName == "download" ||
+            state.fileName.substringAfterLast('.', "").isBlank()
+        if (needsBetterName) {
+            state.fileName = sanitizeFileName(
+                URLUtil.guessFileName(conn.url.toString(), disposition, responseMime ?: state.mimeType)
+            )
+        }
+        if (state.fileName.substringAfterLast('.', "").isBlank()) {
+            MimeTypeMap.getSingleton().getExtensionFromMimeType(state.mimeType)
+                ?.takeIf { it.isNotBlank() }
+                ?.let { state.fileName = "${state.fileName}.$it" }
+        }
+    }
+
+    private fun sanitizeFileName(name: String): String =
+        name.substringAfterLast('/').substringAfterLast('\\')
+            .replace(Regex("[\\u0000-\\u001F\\u007F]"), "_")
+            .trim()
+            .trim('.')
+            .take(240)
+            .ifBlank { "download" }
+
+    private fun openDownloadConnection(state: DLState, resumeFrom: Long): HttpURLConnection {
+        val sourceHost = runCatching { URL(state.url).host }.getOrNull()
+        var currentUrl = state.url
+        repeat(11) { redirectCount ->
+            val conn = (URL(currentUrl).openConnection() as HttpURLConnection).apply {
+                instanceFollowRedirects = false
+                connectTimeout = 20_000
+                readTimeout = 60_000
+                setRequestProperty("User-Agent", state.userAgent.ifBlank { "Mozilla/5.0" })
+                setRequestProperty("Accept", "*/*")
+                val currentHost = runCatching { URL(currentUrl).host }.getOrNull()
+                val currentCookies = runCatching {
+                    CookieManager.getInstance().getCookie(currentUrl)
+                }.getOrNull()
+                when {
+                    !currentCookies.isNullOrBlank() ->
+                        setRequestProperty("Cookie", currentCookies)
+                    currentHost.equals(sourceHost, ignoreCase = true) && state.cookies.isNotBlank() ->
+                        setRequestProperty("Cookie", state.cookies)
+                }
+                if (state.referer.isNotBlank()) setRequestProperty("Referer", state.referer)
+                if (resumeFrom > 0) setRequestProperty("Range", "bytes=$resumeFrom-")
+            }
+            val code = conn.responseCode
+            if (code in 300..399 && code != HttpURLConnection.HTTP_NOT_MODIFIED) {
+                val location = conn.getHeaderField("Location")
+                if (location.isNullOrBlank()) {
+                    conn.disconnect()
+                    throw IOException("The server returned HTTP $code without a redirect location")
+                }
+                if (redirectCount == 10) {
+                    conn.disconnect()
+                    throw IOException("The download exceeded the redirect limit")
+                }
+                currentUrl = URL(URL(currentUrl), location).toString()
+                conn.disconnect()
+            } else {
+                return conn
+            }
+        }
+        throw IOException("Could not resolve the download URL")
+    }
+
     private suspend fun runBlob(state: DLState) {
         nm.notify(state.id, progressNotif(state, -1, true))
-        val target = resolveTarget(state.fileName, state.mimeType)
+        val target = state.target ?: resolveTarget(state.fileName, state.mimeType).also {
+            state.target = it
+            state.fileName = when (it) {
+                is DownloadTarget.LocalFile -> it.file.name
+                is DownloadTarget.Saf -> it.displayName
+                is DownloadTarget.MediaStoreFile -> it.displayName
+            }
+        }
+        val src = File(state.url)
+        state.downloaded.set(0)
+        state.total = src.length()
+        var lastNotifyMs = 0L
         withContext(Dispatchers.IO) {
-            val src = File(state.url)
-            when (target) {
-                is DownloadTarget.LocalFile -> {
-                    src.copyTo(target.file, overwrite = true)
-                }
-                is DownloadTarget.Saf -> {
-                    src.inputStream().use { input ->
-                        (contentResolver.openOutputStream(target.uri)
-                            ?: throw IOException("Cannot open SAF output stream"))
-                            .use { output -> input.copyTo(output) }
+            val output: OutputStream = when (target) {
+                is DownloadTarget.LocalFile -> FileOutputStream(target.file, false)
+                is DownloadTarget.Saf ->
+                    contentResolver.openOutputStream(target.uri, "wt")
+                        ?: throw IOException("Cannot open the selected download folder")
+                is DownloadTarget.MediaStoreFile ->
+                    contentResolver.openOutputStream(target.uri, "wt")
+                        ?: throw IOException("Cannot open Android Downloads storage")
+            }
+            val ctx = currentCoroutineContext()
+            src.inputStream().use { input ->
+                output.use { out ->
+                    val buffer = ByteArray(16_384)
+                    var count: Int
+                    while (input.read(buffer).also { count = it } != -1) {
+                        ctx.ensureActive()
+                        out.write(buffer, 0, count)
+                        state.downloaded.addAndGet(count.toLong())
+                        val now = SystemClock.elapsedRealtime()
+                        if (now - lastNotifyMs >= 400) {
+                            lastNotifyMs = now
+                            nm.notify(state.id, progressNotif(state, pct(state), false))
+                        }
                     }
+                }
+            }
+            if (target is DownloadTarget.MediaStoreFile && Build.VERSION.SDK_INT >= Build.VERSION_CODES.Q) {
+                val published = ContentValues().apply {
+                    put(MediaStore.MediaColumns.IS_PENDING, 0)
+                }
+                if (contentResolver.update(target.uri, published, null, null) == 0) {
+                    throw IOException("Downloaded file could not be published in Downloads")
                 }
             }
             src.delete()
@@ -330,6 +531,10 @@ class DownloadService : Service() {
                 nm.notify(state.id, completeNotif(state, target.file))
             }
             is DownloadTarget.Saf -> {
+                showToast("Downloaded: ${state.fileName}")
+                nm.notify(state.id, completeNotifUri(state, target.uri))
+            }
+            is DownloadTarget.MediaStoreFile -> {
                 showToast("Downloaded: ${state.fileName}")
                 nm.notify(state.id, completeNotifUri(state, target.uri))
             }
