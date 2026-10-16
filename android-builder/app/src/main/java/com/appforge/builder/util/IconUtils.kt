@@ -68,10 +68,10 @@ object IconUtils {
     /**
      * Resize bitmap to [size]×[size].
      *
-     * Favicon mode retains the builder's original white/rounded launcher
-     * treatment. Uploaded transparent artwork uses preserveTransparency=true,
-     * which leaves the canvas transparent and does not add a square or circle
-     * boundary. Android's launcher can apply its own adaptive mask later.
+     * Website favicons and uploaded artwork use preserveTransparency=true,
+     * which leaves the canvas transparent and retains the source alpha instead
+     * of adding a white background or square/circle boundary. Android's launcher
+     * can apply its own adaptive mask later.
      */
     fun resizeToBase64(
         source: Bitmap,
@@ -83,7 +83,7 @@ object IconUtils {
         val canvas = Canvas(result)
 
         if (!preserveTransparency) {
-            // Keep the established favicon behavior.
+            // Keep the opaque treatment for generated fallback icons.
             val bgPaint = Paint().apply { color = 0xFFFFFFFF.toInt() }
             canvas.drawRect(0f, 0f, size.toFloat(), size.toFloat(), bgPaint)
         }

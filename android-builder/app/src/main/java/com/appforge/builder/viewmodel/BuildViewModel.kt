@@ -728,10 +728,11 @@ class BuildViewModel(application: Application) : AndroidViewModel(application) {
 
                 // STEP 2: Generate icons
                 step(2, "Generating icons…", 0.2f)
+                val iconSource = _uiState.value.iconSource
                 val iconBitmap = previewBitmap ?: IconUtils.generateLetterIcon(form.appName.firstOrNull() ?: 'A')
                 val iconMap = IconUtils.generateAllIcons(
                     iconBitmap,
-                    preserveTransparency = _uiState.value.iconSource == IconSource.UPLOADED
+                    preserveTransparency = iconSource != IconSource.GENERATED
                 )
 
                 // STEP 3: Create commit
