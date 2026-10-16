@@ -9253,16 +9253,69 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 var store   = {};
                 window.__blobStore = store;
 
+                function rememberBlob(url, blob, type){
+                    if(!url || !blob) return;
+                    var entry = { blob: blob, type: type||blob.type||'', ready: true };
+                    store[url] = entry;
+                    entry.cleanupTimer = setTimeout(function(){
+                        if(store[url] === entry) delete store[url];
+                    }, 120000);
+                    var urls = Object.keys(store);
+                    while(urls.length > 32){
+                        var oldest = urls.shift();
+                        if(oldest !== url) delete store[oldest];
+                    }
+                }
+
+                function deferBlobRelease(url){
+                    var entry = store[url];
+                    if(!entry) return;
+                    clearTimeout(entry.cleanupTimer);
+                    entry.cleanupTimer = setTimeout(function(){
+                        if(store[url] === entry) delete store[url];
+                    }, 120000);
+                }
+
+                function relayBlobMessage(message){
+                    try {
+                        if(window.top && window.top !== window)
+                            window.top.postMessage(message, '*');
+                    } catch(_) {}
+                }
+
+                window.addEventListener('message', function(event){
+                    var message = event.data;
+                    if(!message || message.__pwDownloadBlob !== true ||
+                       typeof message.url !== 'string' || !message.url.startsWith('blob:')) return;
+                    if(message.action === 'created' && message.blob instanceof Blob){
+                        rememberBlob(message.url, message.blob, message.type||'');
+                    } else if(message.action === 'revoked'){
+                        deferBlobRelease(message.url);
+                    }
+                }, false);
+
                 URL.createObjectURL = function(obj){
                     var url = _create(obj);
                     if(obj instanceof Blob){
-                        store[url] = { blob: obj, type: obj.type, ready: true };
+                        rememberBlob(url, obj, obj.type);
+                        relayBlobMessage({
+                            __pwDownloadBlob: true,
+                            action: 'created',
+                            url: url,
+                            blob: obj,
+                            type: obj.type||''
+                        });
                     }
                     return url;
                 };
                 var _revoke = URL.revokeObjectURL.bind(URL);
                 URL.revokeObjectURL = function(url){
-                    delete store[url];
+                    deferBlobRelease(url);
+                    relayBlobMessage({
+                        __pwDownloadBlob: true,
+                        action: 'revoked',
+                        url: url
+                    });
                     return _revoke(url);
                 };
 
