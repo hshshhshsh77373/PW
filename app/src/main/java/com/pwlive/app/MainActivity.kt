@@ -111,7 +111,7 @@ class MainActivity : AppCompatActivity() {
 
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "all"
-    private var chipOrder = mutableListOf("all", "controls", "terminal", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
+    private var chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -270,6 +270,13 @@ class MainActivity : AppCompatActivity() {
     private var pendingGlobalCalculatorStart = false
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
     private var refreshChipStates: (() -> Unit)? = null
+    private val errorLogChangeListener: () -> Unit = {
+        runOnUiThread {
+            if (!isFinishing && floatingPanel != null && activeFilterChip == "errors") {
+                refreshPanelContent()
+            }
+        }
+    }
 
     companion object {
         private const val ACTION_PIP_TOGGLE = "com.pwlive.app.action.PIP_TOGGLE"
@@ -440,6 +447,7 @@ class MainActivity : AppCompatActivity() {
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         activePipActivity = WeakReference(this)
+        AppErrorDiagnostics.addListener(errorLogChangeListener)
 
         val prefs = getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
         volumeLocked         = prefs.getBoolean(PREF_VOL_LOCK, false)
@@ -467,7 +475,7 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "terminal", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            val defaults = listOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { id ->
@@ -481,9 +489,10 @@ class MainActivity : AppCompatActivity() {
             chipOrder = ordered
         } else {
             // First launch — Terminal follows Controls; Scripts remains included.
-            chipOrder = mutableListOf("all", "controls", "terminal", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
         }
-        activeFilterChip = prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all"
+        activeFilterChip = (prefs.getString(PREF_ACTIVE_CHIP, "all") ?: "all")
+            .takeIf { it in chipOrder } ?: "all"
 
         // Load saved visual effects
         prefs.getString(PREF_VISUAL_EFFECTS, "")
@@ -1467,6 +1476,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                injectWebErrorHooks(view)
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
                 pendingAddressSearch?.let { pending ->
@@ -1558,6 +1568,18 @@ class MainActivity : AppCompatActivity() {
 
             override fun onReceivedError(view: WebView, request: WebResourceRequest, error: WebResourceError) {
                 if (request.isForMainFrame) {
+                    runCatching {
+                        AppErrorDiagnostics.record(
+                            context = applicationContext,
+                            category = "WEB_NAVIGATION_ERROR",
+                            title = "Web page failed to load",
+                            message = error.description?.toString() ?: "WebView error ${error.errorCode}",
+                            details = "WebView error code: ${error.errorCode}",
+                            source = request.url.toString()
+                        )
+                    }
+                }
+                if (request.isForMainFrame) {
                     if (fallbackFailedAddressToSearch(view, request.url.toString())) return
                     binding.progressBar.visibility = View.GONE
                     binding.swipeRefresh.isRefreshing = false
@@ -1571,12 +1593,62 @@ class MainActivity : AppCompatActivity() {
                 errorResponse: WebResourceResponse
             ) {
                 if (request.isForMainFrame && errorResponse.statusCode >= 400) {
+                    runCatching {
+                        AppErrorDiagnostics.record(
+                            context = applicationContext,
+                            category = "WEB_HTTP_ERROR",
+                            title = "Web page returned an HTTP error",
+                            message = "HTTP ${errorResponse.statusCode} ${errorResponse.reasonPhrase.orEmpty()}".trim(),
+                            details = errorResponse.responseHeaders
+                                ?.entries
+                                ?.take(20)
+                                ?.joinToString("\n") { "${it.key}: ${it.value}" }
+                                .orEmpty(),
+                            source = request.url.toString()
+                        )
+                    }
                     fallbackFailedAddressToSearch(view, request.url.toString())
                 }
+            }
+
+            override fun onRenderProcessGone(
+                view: WebView,
+                detail: RenderProcessGoneDetail
+            ): Boolean {
+                runCatching {
+                    AppErrorDiagnostics.record(
+                        context = applicationContext,
+                        category = "WEBVIEW_RENDERER_CRASH",
+                        title = if (detail.didCrash()) "WebView renderer crashed" else "WebView renderer was stopped",
+                        message = "The page rendering process ended unexpectedly.",
+                        details = "Renderer priority at exit: ${detail.rendererPriorityAtExit()}",
+                        source = view.url.orEmpty()
+                    )
+                }
+                // Delegate renderer termination to WebView's default policy after
+                // recording the event. Android's process-exit history can add its
+                // system trace on the next launch where the platform supports it.
+                return false
             }
         }
 
         webView.webChromeClient = object : WebChromeClient() {
+
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    runCatching {
+                        AppErrorDiagnostics.record(
+                            context = applicationContext,
+                            category = "WEB_CONSOLE_ERROR",
+                            title = "JavaScript console error",
+                            message = consoleMessage.message(),
+                            details = "Line: ${consoleMessage.lineNumber()}",
+                            source = consoleMessage.sourceId()
+                        )
+                    }
+                }
+                return false
+            }
 
             override fun onShowFileChooser(
                 webView: WebView,
@@ -1731,6 +1803,7 @@ class MainActivity : AppCompatActivity() {
 
         webView.addJavascriptInterface(BlobDownloadInterface(), "AndroidDownload")
         webView.addJavascriptInterface(JsConsoleInterface(), "AndroidConsole")
+        webView.addJavascriptInterface(ErrorReporterInterface("Main page"), "AndroidErrorReporter")
 
         webView.setDownloadListener { url, userAgent, contentDisposition, mimetype, _ ->
             val fileName   = URLUtil.guessFileName(url, contentDisposition, mimetype)
@@ -2173,7 +2246,8 @@ class MainActivity : AppCompatActivity() {
                         if (preferredChip == null &&
                             res?.trim() == "true" &&
                             activeFilterChip != "videoplayer" &&
-                            activeFilterChip != "terminal") {
+                            activeFilterChip != "terminal" &&
+                            activeFilterChip != "errors") {
                             activeFilterChip = "videoplayer"
                             getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
                                 .edit().putString(PREF_ACTIVE_CHIP, "videoplayer").apply()
@@ -2787,6 +2861,7 @@ class MainActivity : AppCompatActivity() {
             "all"           to "All",
             "controls"      to "Controls",
             "terminal"      to "Terminal",
+            "errors"        to "Error",
             "display"       to "Display",
             "downloads"     to "Downloads",
             "tools"         to "Tools",
@@ -3188,6 +3263,7 @@ class MainActivity : AppCompatActivity() {
         cText: Int, cSub: Int, cDiv: Int, cDanger: Int, cSuccess: Int, cWarn: Int
     ) {
         container.removeAllViews()
+        container.setPadding(0, 0, 0, 0)
         if (activeFilterChip != "terminal") hideTerminalTabConsole()
         container.setBackgroundColor(if (activeFilterChip == "terminal") Color.TRANSPARENT else cBg)
         // Remove any sticky AI input that was pinned below the scroll on the previous build
@@ -3351,6 +3427,11 @@ class MainActivity : AppCompatActivity() {
         if (activeFilterChip == "terminal") {
             panelScrollView?.setBackgroundColor(Color.TRANSPARENT)
             showTerminalTabConsole()
+            return
+        }
+        if (activeFilterChip == "errors") {
+            panelScrollView?.setBackgroundColor(cBg)
+            buildErrorTabContent(container, cBg, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger)
             return
         }
 
@@ -5864,8 +5945,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         configureWebViewCookies(wv)
         wv.addJavascriptInterface(PwBridge("chatgpt"), "PwBridge")
+        wv.addJavascriptInterface(ErrorReporterInterface("AI page"), "AndroidErrorReporter")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                injectWebErrorHooks(view)
                 view.evaluateJavascript(PW_CHATGPT_JS, null)
                 // Persist the current URL so we always return here on next open
                 if (url.isNotBlank() && url != "about:blank") {
@@ -5909,8 +5992,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         configureWebViewCookies(wv)
         wv.addJavascriptInterface(PwBridge("deepseek"), "PwBridge")
+        wv.addJavascriptInterface(ErrorReporterInterface("AI page"), "AndroidErrorReporter")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                injectWebErrorHooks(view)
                 view.evaluateJavascript(PW_DEEPSEEK_JS, null)
                 if (url.isNotBlank() && url != "about:blank") {
                     saveDeepSeekUrl(url)
@@ -5952,8 +6037,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         configureWebViewCookies(wv)
         wv.addJavascriptInterface(PwBridge(provider.id), "PwBridge")
+        wv.addJavascriptInterface(ErrorReporterInterface("AI page"), "AndroidErrorReporter")
         wv.webViewClient = object : android.webkit.WebViewClient() {
             override fun onPageFinished(view: android.webkit.WebView, url: String) {
+                injectWebErrorHooks(view)
                 loadAsset("pw_ai_code_detector.js")?.let {
                     view.evaluateJavascript(it, null)
                 }
@@ -7071,6 +7158,341 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             C_TEXT, C_SUB, C_DIV, C_DANGER, C_SUCCESS, C_WARN)
     }
 
+    private fun buildErrorTabContent(
+        container: LinearLayout,
+        cBg: Int,
+        cRow: Int,
+        cAccent: Int,
+        cAccent2: Int,
+        cText: Int,
+        cSub: Int,
+        cDiv: Int,
+        cDanger: Int
+    ) {
+        val dp = resources.displayMetrics.density
+        fun Int.dp() = (this * dp + 0.5f).toInt()
+        val records = AppErrorDiagnostics.load(applicationContext)
+        val anrCount = records.count { it.category == "ANR" }
+        val crashCount = records.count {
+            it.category.contains("CRASH") || it.category == "NATIVE_CRASH"
+        }
+
+        container.setPadding(12.dp(), 12.dp(), 12.dp(), 16.dp())
+
+        val hero = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(16.dp(), 15.dp(), 16.dp(), 15.dp())
+            background = GradientDrawable(
+                GradientDrawable.Orientation.TL_BR,
+                intArrayOf(Color.parseColor("#292452"), Color.parseColor("#1D1A3C"))
+            ).apply {
+                cornerRadius = 18.dp().toFloat()
+                setStroke(1.dp(), Color.parseColor("#514995"))
+            }
+        }
+        val heroTop = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        heroTop.addView(TextView(this).apply {
+            text = "⚠"
+            textSize = 24f
+            gravity = Gravity.CENTER
+            setTextColor(Color.parseColor("#FFB86B"))
+            background = GradientDrawable().apply {
+                shape = GradientDrawable.OVAL
+                setColor(Color.argb(40, 255, 184, 107))
+            }
+            layoutParams = LinearLayout.LayoutParams(46.dp(), 46.dp()).apply {
+                rightMargin = 12.dp()
+            }
+        })
+        heroTop.addView(LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            addView(TextView(this@MainActivity).apply {
+                text = "Error history"
+                textSize = 17f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = "${records.size} saved ${if (records.size == 1) "event" else "events"} · stored on this device"
+                textSize = 11f
+                setTextColor(cSub)
+                setPadding(0, 3.dp(), 0, 0)
+            })
+        })
+        hero.addView(heroTop)
+
+        val metrics = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            setPadding(0, 14.dp(), 0, 0)
+        }
+        fun metric(label: String, value: Int, color: Int) = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            gravity = Gravity.CENTER
+            background = GradientDrawable().apply {
+                setColor(Color.argb(38, Color.red(color), Color.green(color), Color.blue(color)))
+                cornerRadius = 12.dp().toFloat()
+            }
+            setPadding(8.dp(), 8.dp(), 8.dp(), 8.dp())
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f).apply {
+                rightMargin = 6.dp()
+            }
+            addView(TextView(this@MainActivity).apply {
+                text = value.toString()
+                textSize = 16f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(color)
+                gravity = Gravity.CENTER
+            })
+            addView(TextView(this@MainActivity).apply {
+                text = label
+                textSize = 9f
+                setTextColor(cSub)
+                gravity = Gravity.CENTER
+            })
+        }
+        metrics.addView(metric("TOTAL", records.size, cAccent2))
+        metrics.addView(metric("ANR", anrCount, Color.parseColor("#FFB86B")))
+        metrics.addView(metric("CRASHES", crashCount, cDanger))
+        hero.addView(metrics)
+        hero.addView(TextView(this).apply {
+            text = "Captures Main PW crashes, WebView errors and unresponsive-main-thread snapshots. Android may restrict details for force-stops, low-memory kills, and other apps."
+            textSize = 10f
+            setTextColor(cSub)
+            setLineSpacing(1.dp().toFloat(), 1f)
+            setPadding(0, 12.dp(), 0, 0)
+        })
+        container.addView(hero, LinearLayout.LayoutParams(
+            LinearLayout.LayoutParams.MATCH_PARENT,
+            LinearLayout.LayoutParams.WRAP_CONTENT
+        ).apply { bottomMargin = 12.dp() })
+
+        if (records.isEmpty()) {
+            val empty = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                gravity = Gravity.CENTER
+                setPadding(20.dp(), 26.dp(), 20.dp(), 26.dp())
+                background = GradientDrawable().apply {
+                    setColor(cRow)
+                    cornerRadius = 16.dp().toFloat()
+                    setStroke(1.dp(), cDiv)
+                }
+            }
+            empty.addView(TextView(this).apply {
+                text = "✓"
+                textSize = 30f
+                setTextColor(Color.parseColor("#4ADE80"))
+                gravity = Gravity.CENTER
+            })
+            empty.addView(TextView(this).apply {
+                text = "No errors recorded"
+                textSize = 14f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+                gravity = Gravity.CENTER
+                setPadding(0, 8.dp(), 0, 0)
+            })
+            empty.addView(TextView(this).apply {
+                text = "Detected crashes, page errors, and ANR snapshots will be saved here."
+                textSize = 11f
+                setTextColor(cSub)
+                gravity = Gravity.CENTER
+                setPadding(8.dp(), 5.dp(), 8.dp(), 0)
+            })
+            container.addView(empty)
+            return
+        }
+
+        val clearAll = TextView(this).apply {
+            text = "Clear all"
+            textSize = 11f
+            typeface = Typeface.DEFAULT_BOLD
+            gravity = Gravity.CENTER
+            setTextColor(cDanger)
+            setPadding(12.dp(), 8.dp(), 12.dp(), 8.dp())
+            background = GradientDrawable().apply {
+                setColor(Color.argb(35, Color.red(cDanger), Color.green(cDanger), Color.blue(cDanger)))
+                cornerRadius = 14.dp().toFloat()
+                setStroke(1.dp(), Color.argb(90, Color.red(cDanger), Color.green(cDanger), Color.blue(cDanger)))
+            }
+            contentDescription = "Delete all saved errors"
+            setOnClickListener {
+                AlertDialog.Builder(this@MainActivity)
+                    .setTitle("Clear error history?")
+                    .setMessage("This permanently deletes all saved error cards from this device.")
+                    .setNegativeButton("Cancel", null)
+                    .setPositiveButton("Clear all") { _, _ ->
+                        if (!AppErrorDiagnostics.clear(applicationContext)) {
+                            Toast.makeText(this@MainActivity, "Could not clear error history", Toast.LENGTH_SHORT).show()
+                        }
+                    }
+                    .show()
+            }
+        }
+        val listHeader = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(2.dp(), 2.dp(), 2.dp(), 8.dp())
+            addView(TextView(this@MainActivity).apply {
+                text = "SAVED ERRORS"
+                textSize = 10f
+                letterSpacing = 0.08f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cSub)
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            addView(clearAll)
+        }
+        container.addView(listHeader)
+
+        records.forEach { record ->
+            val severityColor = when {
+                record.category == "ANR" -> Color.parseColor("#FFB86B")
+                record.category.contains("CRASH") || record.category.contains("FATAL") ->
+                    cDanger
+                record.category.contains("ERROR") -> Color.parseColor("#FF8A80")
+                else -> cAccent2
+            }
+            val card = LinearLayout(this).apply {
+                orientation = LinearLayout.VERTICAL
+                setPadding(13.dp(), 12.dp(), 13.dp(), 12.dp())
+                background = GradientDrawable().apply {
+                    setColor(cRow)
+                    cornerRadius = 16.dp().toFloat()
+                    setStroke(1.dp(), Color.argb(
+                        90,
+                        Color.red(severityColor),
+                        Color.green(severityColor),
+                        Color.blue(severityColor)
+                    ))
+                }
+            }
+
+            val top = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.CENTER_VERTICAL
+            }
+            top.addView(TextView(this).apply {
+                text = record.category.replace('_', ' ')
+                textSize = 9f
+                typeface = Typeface.DEFAULT_BOLD
+                letterSpacing = 0.05f
+                setTextColor(severityColor)
+                setPadding(8.dp(), 5.dp(), 8.dp(), 5.dp())
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(
+                        35,
+                        Color.red(severityColor),
+                        Color.green(severityColor),
+                        Color.blue(severityColor)
+                    ))
+                    cornerRadius = 10.dp().toFloat()
+                }
+            })
+            top.addView(TextView(this).apply {
+                text = java.text.SimpleDateFormat("MMM d · HH:mm:ss", Locale.getDefault())
+                    .format(Date(record.timestampMs))
+                textSize = 9f
+                setTextColor(cSub)
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+            })
+            card.addView(top)
+
+            card.addView(TextView(this).apply {
+                text = record.title
+                textSize = 13f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(cText)
+                setPadding(0, 9.dp(), 0, 4.dp())
+            })
+
+            if (record.message.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = record.message
+                    textSize = 11f
+                    setTextColor(Color.parseColor("#D8D4ED"))
+                    setTextIsSelectable(true)
+                    setPadding(0, 0, 0, 7.dp())
+                })
+            }
+
+            if (record.source.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = "Source  ${record.source}"
+                    textSize = 9.5f
+                    setTextColor(cSub)
+                    setTextIsSelectable(true)
+                    setPadding(0, 0, 0, 8.dp())
+                })
+            }
+
+            if (record.details.isNotBlank()) {
+                card.addView(TextView(this).apply {
+                    text = record.details
+                    textSize = 9.5f
+                    typeface = Typeface.MONOSPACE
+                    setTextColor(Color.parseColor("#C9C5E0"))
+                    setTextIsSelectable(true)
+                    setPadding(10.dp(), 9.dp(), 10.dp(), 9.dp())
+                    background = GradientDrawable().apply {
+                        setColor(Color.parseColor("#17152E"))
+                        cornerRadius = 10.dp().toFloat()
+                    }
+                })
+            }
+
+            val actions = LinearLayout(this).apply {
+                orientation = LinearLayout.HORIZONTAL
+                gravity = Gravity.END or Gravity.CENTER_VERTICAL
+                setPadding(0, 9.dp(), 0, 0)
+            }
+            fun cardAction(label: String, color: Int, action: () -> Unit) = TextView(this).apply {
+                text = label
+                textSize = 10f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(color)
+                setPadding(13.dp(), 7.dp(), 13.dp(), 7.dp())
+                background = GradientDrawable().apply {
+                    setColor(Color.argb(34, Color.red(color), Color.green(color), Color.blue(color)))
+                    cornerRadius = 13.dp().toFloat()
+                    setStroke(1.dp(), Color.argb(85, Color.red(color), Color.green(color), Color.blue(color)))
+                }
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                )
+                setOnClickListener { action() }
+            }
+            actions.addView(cardAction("Copy", cAccent2) {
+                val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
+                clipboard.setPrimaryClip(ClipData.newPlainText("PW error", record.copyText()))
+                Toast.makeText(this@MainActivity, "Error details copied", Toast.LENGTH_SHORT).show()
+            })
+            actions.addView(cardAction("Delete", cDanger) {
+                if (!AppErrorDiagnostics.delete(applicationContext, record.id)) {
+                    Toast.makeText(this@MainActivity, "Could not delete this error", Toast.LENGTH_SHORT).show()
+                }
+            }.apply {
+                contentDescription = "Delete ${record.title}"
+                layoutParams = LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT,
+                    LinearLayout.LayoutParams.WRAP_CONTENT
+                ).apply { leftMargin = 8.dp() }
+            })
+            card.addView(actions)
+
+            container.addView(card, LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.MATCH_PARENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { bottomMargin = 10.dp() })
+        }
+    }
+
     // Badge refresh is throttled — at most once per second — to avoid
     // hammering the UI thread on high-frequency log bursts.
     private var lastBadgeRefreshMs = 0L
@@ -7408,7 +7830,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             displayZoomControls = false
         }
         configureWebViewCookies(popup)
+        popup.addJavascriptInterface(ErrorReporterInterface("AI sign-in page"), "AndroidErrorReporter")
         popup.webViewClient = object : WebViewClient() {
+            override fun onPageFinished(view: WebView, url: String) {
+                injectWebErrorHooks(view)
+            }
+
             override fun shouldOverrideUrlLoading(
                 view: WebView,
                 request: WebResourceRequest
@@ -7459,6 +7886,22 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     private fun createAiWebChromeClient(): WebChromeClient =
         object : WebChromeClient() {
+            override fun onConsoleMessage(consoleMessage: ConsoleMessage): Boolean {
+                if (consoleMessage.messageLevel() == ConsoleMessage.MessageLevel.ERROR) {
+                    runCatching {
+                        AppErrorDiagnostics.record(
+                            context = applicationContext,
+                            category = "WEB_CONSOLE_ERROR",
+                            title = "AI WebView JavaScript console error",
+                            message = consoleMessage.message(),
+                            details = "Line: ${consoleMessage.lineNumber()}",
+                            source = consoleMessage.sourceId()
+                        )
+                    }
+                }
+                return false
+            }
+
             override fun onCreateWindow(
                 view: WebView,
                 isDialog: Boolean,
@@ -7613,6 +8056,73 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     } catch (e: Exception) {
         android.util.Log.e("MainActivity", "loadAsset($name) failed: ${e.message}")
         null
+    }
+
+    private fun injectWebErrorHooks(view: WebView) {
+        view.evaluateJavascript(
+            """
+            (function(){
+              if(window.__pwErrorHooksV1 || !window.AndroidErrorReporter) return;
+              window.__pwErrorHooksV1 = true;
+              function report(kind, message, details, source) {
+                try {
+                  window.AndroidErrorReporter.report(
+                    String(kind || 'Web page error'),
+                    String(message || 'Unspecified page error'),
+                    String(details || ''),
+                    String(source || location.href || '')
+                  );
+                } catch (_) {}
+              }
+              window.addEventListener('error', function(event) {
+                var target = event && event.target;
+                if(target && target !== window) {
+                  var resource = target.src || target.href;
+                  if(resource) report(
+                    'Web resource failure',
+                    'Failed to load ' + (target.tagName || 'resource'),
+                    '',
+                    resource
+                  );
+                  return;
+                }
+                var error = event && event.error;
+                var message = event && event.message || (error && error.toString()) || 'JavaScript exception';
+                var source = event && event.filename || location.href;
+                if(event && event.lineno) source += ':' + event.lineno;
+                report('JavaScript exception', message, error && error.stack || '', source);
+              }, true);
+              window.addEventListener('unhandledrejection', function(event) {
+                var reason = event && event.reason;
+                var message = reason && reason.message ? reason.message : String(reason || 'Unhandled promise rejection');
+                report('Unhandled promise rejection', message, reason && reason.stack || '', location.href);
+              });
+            })();
+            """.trimIndent(),
+            null
+        )
+    }
+
+    inner class ErrorReporterInterface(private val surface: String) {
+        @JavascriptInterface
+        fun report(kind: String, message: String, details: String, source: String) {
+            runCatching {
+                val title = "$surface · ${kind.take(100)}"
+                val category = when {
+                    kind.contains("resource", ignoreCase = true) -> "WEB_RESOURCE_ERROR"
+                    kind.contains("rejection", ignoreCase = true) -> "WEB_PROMISE_REJECTION"
+                    else -> "WEB_JS_ERROR"
+                }
+                AppErrorDiagnostics.record(
+                    context = applicationContext,
+                    category = category,
+                    title = title,
+                    message = message,
+                    details = details,
+                    source = source
+                )
+            }
+        }
     }
 
     private fun injectConsoleHooks(view: WebView) {
@@ -8638,6 +9148,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     override fun onDestroy() {
+        AppErrorDiagnostics.removeListener(errorLogChangeListener)
         pipResumeRunnable?.let { binding.webView.removeCallbacks(it) }
         pipResumeRunnable = null
         aiPopupDialogs.values.toList().forEach { it.dismiss() }

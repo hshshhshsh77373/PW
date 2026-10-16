@@ -12,3 +12,4 @@
 - [Android build authorization](android-build-authorization.md) — Do not run a local Android build unless the user explicitly authorizes it.
 - [Main PW versus AppForge scope](main-pw-appforge-scope.md) — AppForge only rebrands Main PW with a new URL; investigate app behavior in Main PW unless asked otherwise.
 - [Kotlin Android view initializers](kotlin-android-view-initializers.md) — In anonymous View property initializers, use the view receiver rather than referencing the enclosing property from callbacks.
+- [Android error capture limits](android-error-capture-limits.md) — Keep diagnostics app-scoped; Android does not expose global logs or every force-stop/process-kill cause.
