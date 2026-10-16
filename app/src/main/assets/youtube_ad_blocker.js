@@ -16,18 +16,27 @@
     'ytd-ad-slot-renderer',
     'ytd-display-ad-renderer',
     'ytd-promoted-sparkles-web-renderer',
+    'ytd-promoted-sparkles-text-search-renderer',
     'ytd-in-feed-ad-layout-renderer',
     'ytd-promoted-video-renderer',
     'ytd-banner-promo-renderer',
+    'ytd-action-companion-ad-renderer',
+    'ytd-companion-slot-renderer',
     'ytm-promoted-sparkles-web-renderer',
+    '.video-ads.ytp-ad-module',
     '.ytp-ad-overlay-container',
+    '.ytp-ad-overlay-slot',
+    '.ytp-ad-player-overlay',
     '.ytp-ad-image-overlay',
     '.ytp-ad-text-overlay'
   ];
   var skipSelectors = [
-    '.ytp-ad-skip-button:not([disabled])',
-    '.ytp-skip-ad-button:not([disabled])',
-    '.ytp-ad-skip-button-modern:not([disabled])'
+    '.ytp-ad-skip-button-slot button:not([disabled])',
+    'button.ytp-ad-skip-button:not([disabled])',
+    'button.ytp-skip-ad-button:not([disabled])',
+    'button.ytp-ad-skip-button-modern:not([disabled])',
+    'button[aria-label^="Skip ad"]:not([disabled])',
+    'button[aria-label^="Skip Ads"]:not([disabled])'
   ];
   var adStartedAt = 0;
   var lastSeekAttemptAt = 0;
@@ -39,23 +48,6 @@
     style.id = stateKey + '-style';
     style.textContent = adSelectors.join(',') + '{display:none!important;visibility:hidden!important}';
     (document.head || document.documentElement).appendChild(style);
-  }
-
-  function hideAdElements(root) {
-    if (!root || !root.querySelectorAll) return;
-    for (var i = 0; i < adSelectors.length; i++) {
-      var nodes;
-      try {
-        nodes = root.querySelectorAll(adSelectors[i]);
-      } catch (_) {
-        continue;
-      }
-      Array.prototype.forEach.call(nodes, function (node) {
-        if (node.style.getPropertyValue('display') !== 'none') {
-          node.style.setProperty('display', 'none', 'important');
-        }
-      });
-    }
   }
 
   function findSkipButton(player) {
@@ -115,7 +107,6 @@
 
   function scan() {
     installStyle();
-    hideAdElements(document);
     handlePlayerAd();
   }
 
@@ -129,16 +120,6 @@
 
   window[stateKey] = { scan: scan };
   scan();
-
-  if (document.documentElement && window.MutationObserver) {
-    var observer = new MutationObserver(scheduleScan);
-    observer.observe(document.documentElement, {
-      childList: true,
-      subtree: true,
-      attributes: true,
-      attributeFilter: ['class']
-    });
-  }
 
   document.addEventListener('yt-navigate-finish', scheduleScan, true);
   window.addEventListener('popstate', scheduleScan, true);

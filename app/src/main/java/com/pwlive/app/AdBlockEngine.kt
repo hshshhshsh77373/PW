@@ -41,6 +41,7 @@ internal class AdBlockEngine(
         val needle: String?,
         val signature: String,
         val badFilter: Boolean,
+        val matchCase: Boolean,
         val includedTypes: Set<ResourceType>,
         val excludedTypes: Set<ResourceType>,
         val domainOptions: DomainOptions?,
@@ -58,7 +59,8 @@ internal class AdBlockEngine(
         val hostRules: Map<String, List<FilterRule>> = emptyMap(),
         val genericRulesByTrigram: Map<String, List<FilterRule>> = emptyMap(),
         val shortGenericRules: List<FilterRule> = emptyList(),
-        val cosmeticRules: List<CosmeticRule> = emptyList(),
+        val genericCosmeticRules: List<CosmeticRule> = emptyList(),
+        val cosmeticRulesByDomain: Map<String, List<CosmeticRule>> = emptyMap(),
         val ruleCount: Int = 0
     )
 
@@ -71,7 +73,12 @@ internal class AdBlockEngine(
     private val listDirectory = File(appContext.filesDir, "adblock-filters")
     private val lists = listOf(
         FilterList("easylist.txt", "https://easylist.to/easylist/easylist.txt"),
-        FilterList("easyprivacy.txt", "https://easylist.to/easylist/easyprivacy.txt")
+        FilterList("easyprivacy.txt", "https://easylist.to/easylist/easyprivacy.txt"),
+        FilterList("adguard-base.txt", "https://filters.adtidy.org/extension/firefox/filters/2.txt"),
+        FilterList(
+            "peter-lowe-adservers.txt",
+            "https://pgl.yoyo.org/as/serverlist.php?hostformat=adblockplus"
+        )
     )
 
     @Volatile
@@ -130,7 +137,7 @@ internal class AdBlockEngine(
         var allowed = false
 
         for (rule in candidates) {
-            if (!matches(rule, normalizedUrl, normalizedHost, firstPartyHost, resourceType)) continue
+            if (!matches(rule, url, normalizedHost, firstPartyHost, resourceType)) continue
             if (rule.exception) {
                 allowed = true
             } else if (rule.important) {
@@ -156,8 +163,19 @@ internal class AdBlockEngine(
         }
         if (host.isEmpty()) return emptyList()
 
+        val rules = snapshot
+        val matchingCandidates = LinkedHashSet<CosmeticRule>()
+        matchingCandidates.addAll(rules.genericCosmeticRules)
+        var domain = host
+        while (domain.isNotEmpty()) {
+            rules.cosmeticRulesByDomain[domain]?.let(matchingCandidates::addAll)
+            val dot = domain.indexOf('.')
+            if (dot < 0) break
+            domain = domain.substring(dot + 1)
+        }
+
         val matching = ArrayList<CosmeticRule>()
-        for (rule in snapshot.cosmeticRules) {
+        for (rule in matchingCandidates) {
             val applies = rule.includedDomains.isEmpty() ||
                 rule.includedDomains.any { domainMatches(host, it) }
             val excluded = rule.excludedDomains.any { domainMatches(host, it) }
@@ -181,23 +199,26 @@ internal class AdBlockEngine(
         if (!updating.compareAndSet(false, true)) return
         worker.execute {
             try {
-                val lastUpdate = preferences.getLong(KEY_LAST_UPDATE, 0L)
-                if (System.currentTimeMillis() - lastUpdate < REFRESH_INTERVAL_MS) return@execute
-
                 listDirectory.mkdirs()
+                val now = System.currentTimeMillis()
                 var downloadedAny = false
                 for (list in lists) {
+                    val target = File(listDirectory, list.filename)
+                    val updateKey = "$KEY_LIST_LAST_UPDATE_PREFIX${list.filename}"
+                    val priorUpdate = preferences.getLong(updateKey, 0L)
+                    if (target.isFile && now - priorUpdate < REFRESH_INTERVAL_MS) continue
+
                     try {
                         val content = downloadList(list.url)
                         if (content.length < MIN_FILTER_LIST_CHARS) continue
-                        writeAtomically(File(listDirectory, list.filename), content)
+                        writeAtomically(target, content)
+                        preferences.edit().putLong(updateKey, now).apply()
                         downloadedAny = true
                     } catch (_: Exception) {
                         // Keep the last successfully downloaded copy of this list.
                     }
                 }
                 if (downloadedAny) {
-                    preferences.edit().putLong(KEY_LAST_UPDATE, System.currentTimeMillis()).apply()
                     loadCachedLists()
                 }
             } finally {
@@ -310,11 +331,27 @@ internal class AdBlockEngine(
             }
         }
 
+        val genericCosmeticRules = ArrayList<CosmeticRule>()
+        val cosmeticsByDomain = HashMap<String, MutableList<CosmeticRule>>()
+        for (rule in cosmeticRules) {
+            if (rule.includedDomains.isEmpty()) {
+                genericCosmeticRules.add(rule)
+            } else {
+                rule.includedDomains.forEach { includedDomain ->
+                    val normalizedDomain = normalizeHost(includedDomain)
+                    if (normalizedDomain.isNotEmpty()) {
+                        cosmeticsByDomain.getOrPut(normalizedDomain) { ArrayList() }.add(rule)
+                    }
+                }
+            }
+        }
+
         return Snapshot(
             hostRules = hostRules.mapValues { it.value.toList() },
             genericRulesByTrigram = genericByTrigram.mapValues { it.value.distinct() },
             shortGenericRules = shortGenericRules.toList(),
-            cosmeticRules = cosmeticRules.toList(),
+            genericCosmeticRules = genericCosmeticRules.toList(),
+            cosmeticRulesByDomain = cosmeticsByDomain.mapValues { it.value.distinct() },
             ruleCount = count
         )
     }
@@ -345,12 +382,15 @@ internal class AdBlockEngine(
         var thirdParty: Boolean? = null
         var important = false
         var badFilter = false
+        var matchCase = false
+        var unsupportedOption = false
 
         for (rawOption in optionParts) {
             val option = rawOption.trim().lowercase(Locale.ROOT)
             when {
                 option == "important" -> important = true
                 option == "badfilter" -> badFilter = true
+                option == "match-case" -> matchCase = true
                 option == "third-party" || option == "3p" || option == "~1p" -> thirdParty = true
                 option == "~third-party" || option == "~3p" || option == "1p" -> thirdParty = false
                 option.startsWith("domain=") -> {
@@ -369,8 +409,14 @@ internal class AdBlockEngine(
                     hasPositiveType = true
                     includedTypes.add(resourceType(option)!!)
                 }
+                option.isEmpty() || option == "all" || option == "collapse" || option == "empty" -> Unit
+                else -> unsupportedOption = true
             }
         }
+        // Do not misapply modifiers this engine cannot implement (for example
+        // redirect, removeparam, popup, or cosmetic-only exceptions) as simple
+        // request blocks. Skipping is safer than breaking a site's own assets.
+        if (unsupportedOption) return null
 
         val hostAnchor = extractHostAnchor(pattern)
         val tail = if (hostAnchor != null) {
@@ -380,12 +426,17 @@ internal class AdBlockEngine(
             ""
         }
         val hostTail = if (hostAnchor != null && tail.isNotEmpty()) {
-            compileAbpPattern(tail, anchorAtStart = true, anchorAtEnd = false)
+            compileAbpPattern(tail, anchorAtStart = true, anchorAtEnd = false, matchCase = matchCase)
         } else {
             null
         }
         val matcher = if (hostAnchor == null) {
-            compileAbpPattern(pattern, anchorAtStart = pattern.startsWith("|"), anchorAtEnd = pattern.endsWith("|"))
+            compileAbpPattern(
+                pattern,
+                anchorAtStart = pattern.startsWith("|"),
+                anchorAtEnd = pattern.endsWith("|"),
+                matchCase = matchCase
+            )
         } else {
             null
         }
@@ -413,6 +464,7 @@ internal class AdBlockEngine(
             needle = needle,
             signature = signature,
             badFilter = badFilter,
+            matchCase = matchCase,
             includedTypes = if (hasPositiveType) includedTypes else emptySet(),
             excludedTypes = excludedTypes,
             domainOptions = domainOptions,
@@ -485,10 +537,11 @@ internal class AdBlockEngine(
                 return false
             }
             val pathAndQuery = buildString {
-                append(uri.encodedPath.orEmpty().lowercase(Locale.ROOT))
+                val path = uri.encodedPath.orEmpty()
+                append(if (rule.matchCase) path else path.lowercase(Locale.ROOT))
                 uri.encodedQuery?.let {
                     append('?')
-                    append(it.lowercase(Locale.ROOT))
+                    append(if (rule.matchCase) it else it.lowercase(Locale.ROOT))
                 }
             }
             return rule.hostTail.containsMatchIn(pathAndQuery)
@@ -509,11 +562,15 @@ internal class AdBlockEngine(
     private fun compileAbpPattern(
         source: String,
         anchorAtStart: Boolean,
-        anchorAtEnd: Boolean
+        anchorAtEnd: Boolean,
+        matchCase: Boolean = false
     ): Regex? {
         if (source.length >= 2 && source.startsWith("/") && source.endsWith("/")) {
             return try {
-                Pattern.compile(source.substring(1, source.length - 1), Pattern.CASE_INSENSITIVE).toRegex()
+                Pattern.compile(
+                    source.substring(1, source.length - 1),
+                    if (matchCase) 0 else Pattern.CASE_INSENSITIVE
+                ).toRegex()
             } catch (_: Exception) {
                 null
             }
@@ -538,7 +595,10 @@ internal class AdBlockEngine(
         }
         if (anchorAtEnd) regex.append('$')
         return try {
-            Pattern.compile(regex.toString(), Pattern.CASE_INSENSITIVE).toRegex()
+            Pattern.compile(
+                regex.toString(),
+                if (matchCase) 0 else Pattern.CASE_INSENSITIVE
+            ).toRegex()
         } catch (_: Exception) {
             null
         }
@@ -634,7 +694,7 @@ internal class AdBlockEngine(
 
     private companion object {
         private const val PREFS = "pw_adblock_filters"
-        private const val KEY_LAST_UPDATE = "last_successful_update"
+        private const val KEY_LIST_LAST_UPDATE_PREFIX = "last_successful_update_"
         private const val REFRESH_INTERVAL_MS = 24L * 60L * 60L * 1000L
         private const val CONNECT_TIMEOUT_MS = 12_000
         private const val READ_TIMEOUT_MS = 20_000

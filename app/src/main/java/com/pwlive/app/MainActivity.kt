@@ -49,6 +49,9 @@ import androidx.core.view.WindowCompat
 import androidx.core.view.WindowInsetsCompat
 import androidx.core.view.WindowInsetsControllerCompat
 import androidx.lifecycle.lifecycleScope
+import androidx.webkit.ServiceWorkerClientCompat
+import androidx.webkit.ServiceWorkerControllerCompat
+import androidx.webkit.WebViewFeature
 import com.pwlive.app.databinding.ActivityMainBinding
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.launch
@@ -142,6 +145,7 @@ class MainActivity : AppCompatActivity() {
                 if (!isFinishing && ::binding.isInitialized && adBlockEnabled) {
                     val currentUrl = binding.webView.url
                     if (!currentUrl.isNullOrBlank()) injectAdBlockCosmetics(binding.webView, currentUrl)
+                    if (floatingPanel?.isShown == true) refreshPanelContent()
                 }
             }
         }
@@ -330,6 +334,22 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_AI_STARTUP_DEFAULT_PENDING = "ai_startup_default_pending"
         private const val MAX_SAVED_WEBVIEW_URL_LENGTH = 8 * 1024
         private const val MAX_CONSOLE_LOGS_PER_DRAIN = 256
+        private const val AD_BLOCK_FILTER_LIST_COUNT = 4
+        private val FALLBACK_AD_DOMAINS = setOf(
+            "doubleclick.net", "googlesyndication.com", "googleadservices.com",
+            "adservice.google.com", "adservice.google.co.in",
+            "pagead2.googlesyndication.com", "tpc.googlesyndication.com",
+            "partner.googleadservices.com", "ads.google.com",
+            "amazon-adsystem.com", "adnxs.com", "appnexus.com",
+            "taboola.com", "outbrain.com", "criteo.com", "criteo.net",
+            "pubmatic.com", "rubiconproject.com", "openx.net", "openx.com",
+            "smartadserver.com", "adsafeprotected.com", "casalemedia.com",
+            "adform.net", "sharethrough.com", "indexexchange.com", "3lift.com",
+            "triplelift.com", "inmobi.com", "smaato.com", "smaato.net",
+            "exoclick.com", "trafficfactory.biz", "adcash.com", "popads.net",
+            "propellerads.com", "adsterra.com", "clickadu.com", "hilltopads.net",
+            "mgid.com", "revcontent.com", "advertising.com"
+        )
 
         // ── Custom Scripts Manager ─────────────────────────────────────────────
         const val PREF_CUSTOM_SCRIPTS         = "custom_scripts_list"      // JSON array
@@ -535,6 +555,7 @@ class MainActivity : AppCompatActivity() {
 
         makeFullScreen()
         requestAllPermissions()
+        setupAdBlockServiceWorkerInterception()
         setupWebView()
         if (adBlockEnabled) adBlockEngine.refreshListsIfStale()
         setupSwipeRefresh()
@@ -954,6 +975,135 @@ class MainActivity : AppCompatActivity() {
         }
     }
 
+    private fun setupAdBlockServiceWorkerInterception() {
+        if (!WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_BASIC_USAGE) ||
+            !WebViewFeature.isFeatureSupported(WebViewFeature.SERVICE_WORKER_SHOULD_INTERCEPT_REQUEST)
+        ) return
+
+        val activityRef = WeakReference(this)
+        runCatching {
+            ServiceWorkerControllerCompat.getInstance().setServiceWorkerClient(
+                object : ServiceWorkerClientCompat() {
+                    override fun shouldInterceptRequest(
+                        request: WebResourceRequest
+                    ): WebResourceResponse? = activityRef.get()?.adBlockResponseFor(request)
+                }
+            )
+        }.onFailure { error ->
+            android.util.Log.w("PWAdBlocker", "Could not enable service worker filtering", error)
+        }
+    }
+
+    /**
+     * Applies the same network rules to normal WebView loads and service-worker
+     * fetches. Main-frame navigation is included so ad redirects are covered too.
+     */
+    private fun adBlockResponseFor(request: WebResourceRequest): WebResourceResponse? {
+        if (!adBlockEnabled) return null
+
+        val requestUri = request.url
+        val host = requestUri.host.orEmpty()
+        val referer = request.requestHeaders.entries
+            .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
+            ?.value
+            ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
+        val firstPartyUrl = referer ?: if (request.isForMainFrame) {
+            requestUri.toString()
+        } else {
+            adBlockPageUrl
+        }
+        val resourceType = if (request.isForMainFrame) {
+            AdBlockEngine.ResourceType.DOCUMENT
+        } else {
+            resourceTypeForAdBlockRequest(request)
+        }
+        val communityDecision = adBlockEngine.evaluate(
+            requestUri.toString(),
+            host,
+            firstPartyUrl,
+            resourceType
+        )
+        val shouldBlock = communityDecision ?: isFallbackAdRequest(requestUri, host)
+        if (!shouldBlock) return null
+
+        return WebResourceResponse(
+            "text/plain",
+            "utf-8",
+            204,
+            "No Content",
+            mapOf("Cache-Control" to "no-store"),
+            java.io.ByteArrayInputStream(ByteArray(0))
+        )
+    }
+
+    private fun resourceTypeForAdBlockRequest(request: WebResourceRequest): AdBlockEngine.ResourceType {
+        val headers = request.requestHeaders
+        val destination = headers.entries
+            .firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
+            ?.value
+            ?.lowercase(Locale.ROOT)
+            .orEmpty()
+        when (destination) {
+            "document" -> return AdBlockEngine.ResourceType.DOCUMENT
+            "iframe", "frame", "embed", "object" -> return AdBlockEngine.ResourceType.SUBDOCUMENT
+            "script" -> return AdBlockEngine.ResourceType.SCRIPT
+            "style" -> return AdBlockEngine.ResourceType.STYLESHEET
+            "image" -> return AdBlockEngine.ResourceType.IMAGE
+            "font" -> return AdBlockEngine.ResourceType.FONT
+            "audio", "video" -> return AdBlockEngine.ResourceType.MEDIA
+        }
+
+        val accept = headers.entries
+            .firstOrNull { it.key.equals("Accept", ignoreCase = true) }
+            ?.value
+            ?.lowercase(Locale.ROOT)
+            .orEmpty()
+        if ("text/html" in accept) return AdBlockEngine.ResourceType.SUBDOCUMENT
+        if ("text/css" in accept) return AdBlockEngine.ResourceType.STYLESHEET
+        if ("image/" in accept) return AdBlockEngine.ResourceType.IMAGE
+        if ("font/" in accept || "application/font" in accept) return AdBlockEngine.ResourceType.FONT
+        if ("audio/" in accept || "video/" in accept) return AdBlockEngine.ResourceType.MEDIA
+
+        val extension = request.url.encodedPath.orEmpty()
+            .substringAfterLast('/')
+            .substringAfterLast('.', "")
+            .lowercase(Locale.ROOT)
+        return when (extension) {
+            "js", "mjs" -> AdBlockEngine.ResourceType.SCRIPT
+            "css" -> AdBlockEngine.ResourceType.STYLESHEET
+            "png", "jpg", "jpeg", "gif", "webp", "avif", "svg", "ico" ->
+                AdBlockEngine.ResourceType.IMAGE
+            "woff", "woff2", "ttf", "otf", "eot" -> AdBlockEngine.ResourceType.FONT
+            "mp4", "m3u8", "mpd", "webm", "mp3", "m4a", "aac", "ogg" ->
+                AdBlockEngine.ResourceType.MEDIA
+            "html", "htm" -> AdBlockEngine.ResourceType.SUBDOCUMENT
+            else -> AdBlockEngine.ResourceType.XMLHTTPREQUEST
+        }
+    }
+
+    private fun isFallbackAdRequest(uri: Uri, host: String): Boolean {
+        val normalizedHost = host.lowercase(Locale.ROOT).trimEnd('.')
+        if (normalizedHost == "youtube.com" || normalizedHost.endsWith(".youtube.com")) {
+            // YouTube ads may share googlevideo.com with ordinary playback.
+            // Only block its dedicated ad endpoints; never block googlevideo.
+            val path = uri.encodedPath.orEmpty().lowercase(Locale.ROOT)
+            if (path == "/pagead" ||
+                path.startsWith("/pagead/") ||
+                path == "/api/stats/ads" ||
+                path.startsWith("/api/stats/ads/")
+            ) return true
+        }
+
+        var candidate = normalizedHost
+        while (candidate.isNotEmpty()) {
+            if (candidate in FALLBACK_AD_DOMAINS) return true
+            val dot = candidate.indexOf('.')
+            if (dot < 0) break
+            candidate = candidate.substring(dot + 1)
+        }
+        return false
+    }
+
     private fun navigateFromAddressInput(rawInput: String) {
         val input = rawInput.trim()
         if (input.isEmpty()) {
@@ -1128,183 +1278,7 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun shouldInterceptRequest(view: WebView, request: WebResourceRequest): WebResourceResponse? {
-                val requestUrl = request.url
-                if (adBlockEnabled && !request.isForMainFrame) {
-                    val resourceUrl = requestUrl.toString()
-                    val firstPartyUrl = request.requestHeaders.entries
-                        .firstOrNull { it.key.equals("Referer", ignoreCase = true) }
-                        ?.value
-                        ?.takeIf { it.startsWith("http://") || it.startsWith("https://") }
-                        ?: adBlockPageUrl
-                    val communityDecision = adBlockEngine.evaluate(
-                        resourceUrl,
-                        requestUrl.host ?: "",
-                        firstPartyUrl,
-                        resourceTypeFor(request)
-                    )
-                    val shouldBlock = communityDecision ?: isAdRequest(resourceUrl, requestUrl.host ?: "")
-                    if (shouldBlock) {
-                        return WebResourceResponse(
-                            "text/plain",
-                            "utf-8",
-                            204,
-                            "No Content",
-                            mapOf("Cache-Control" to "no-store"),
-                            java.io.ByteArrayInputStream(ByteArray(0))
-                        )
-                    }
-                }
-                return super.shouldInterceptRequest(view, request)
-            }
-
-            private fun resourceTypeFor(request: WebResourceRequest): AdBlockEngine.ResourceType {
-                val headers = request.requestHeaders
-                val destination = headers.entries
-                    .firstOrNull { it.key.equals("Sec-Fetch-Dest", ignoreCase = true) }
-                    ?.value
-                    ?.lowercase(Locale.ROOT)
-                    .orEmpty()
-                when (destination) {
-                    "document" -> return AdBlockEngine.ResourceType.DOCUMENT
-                    "iframe", "frame", "embed", "object" -> return AdBlockEngine.ResourceType.SUBDOCUMENT
-                    "script" -> return AdBlockEngine.ResourceType.SCRIPT
-                    "style" -> return AdBlockEngine.ResourceType.STYLESHEET
-                    "image" -> return AdBlockEngine.ResourceType.IMAGE
-                    "font" -> return AdBlockEngine.ResourceType.FONT
-                    "audio", "video" -> return AdBlockEngine.ResourceType.MEDIA
-                }
-
-                val accept = headers.entries
-                    .firstOrNull { it.key.equals("Accept", ignoreCase = true) }
-                    ?.value
-                    ?.lowercase(Locale.ROOT)
-                    .orEmpty()
-                if ("text/html" in accept) return AdBlockEngine.ResourceType.SUBDOCUMENT
-                if ("text/css" in accept) return AdBlockEngine.ResourceType.STYLESHEET
-                if ("image/" in accept) return AdBlockEngine.ResourceType.IMAGE
-                if ("font/" in accept || "application/font" in accept) return AdBlockEngine.ResourceType.FONT
-                if ("audio/" in accept || "video/" in accept) return AdBlockEngine.ResourceType.MEDIA
-
-                val path = request.url.encodedPath.orEmpty().lowercase(Locale.ROOT)
-                return when {
-                    path.endsWith(".js") || path.endsWith(".mjs") -> AdBlockEngine.ResourceType.SCRIPT
-                    path.endsWith(".css") -> AdBlockEngine.ResourceType.STYLESHEET
-                    path.matches(Regex(".*\\.(png|jpe?g|gif|webp|avif|svg|ico)(\\?.*)?$")) ->
-                        AdBlockEngine.ResourceType.IMAGE
-                    path.matches(Regex(".*\\.(woff2?|ttf|otf|eot)(\\?.*)?$")) ->
-                        AdBlockEngine.ResourceType.FONT
-                    path.matches(Regex(".*\\.(mp4|m3u8|mpd|webm|mp3|m4a|aac|ogg)(\\?.*)?$")) ->
-                        AdBlockEngine.ResourceType.MEDIA
-                    path.endsWith(".html") || path.endsWith(".htm") ->
-                        AdBlockEngine.ResourceType.SUBDOCUMENT
-                    else -> AdBlockEngine.ResourceType.XMLHTTPREQUEST
-                }
-            }
-
-            private fun isAdRequest(url: String, host: String): Boolean {
-                val normalizedHost = host.lowercase(Locale.ROOT).trimEnd('.')
-                if (normalizedHost == "youtube.com" || normalizedHost.endsWith(".youtube.com")) {
-                    // YouTube's ad and video media can share googlevideo.com.
-                    // Only block endpoints dedicated to first-party ad delivery.
-                    val path = Uri.parse(url).encodedPath.orEmpty().lowercase(Locale.ROOT)
-                    if (path == "/pagead" ||
-                        path.startsWith("/pagead/") ||
-                        path == "/api/stats/ads" ||
-                        path.startsWith("/api/stats/ads/")
-                    ) {
-                        return true
-                    }
-                }
-
-                // Block known advertising and tracking domains.
-                val adDomains = setOf(
-                    "doubleclick.net", "googlesyndication.com", "googleadservices.com",
-                    "adservice.google.com", "adservice.google.co.in",
-                    "pagead2.googlesyndication.com", "tpc.googlesyndication.com",
-                    "partner.googleadservices.com", "ads.google.com",
-                    "googletagmanager.com", "googletagservices.com",
-                    "analytics.google.com", "google-analytics.com", "ssl.google-analytics.com",
-                    "stats.g.doubleclick.net", "cm.g.doubleclick.net",
-                    "adclick.g.doubleclick.net", "ad.doubleclick.net",
-                    // Facebook / Meta ads
-                    "graph.facebook.com", "an.facebook.com", "connect.facebook.net",
-                    "facebook.com/tr", "fbcdn.net",
-                    // Amazon ads
-                    "aax.amazon-adsystem.com", "amazon-adsystem.com", "assoc-amazon.com",
-                    // AppNexus / Xandr
-                    "appnexus.com", "adnxs.com",
-                    // Outbrain / Taboola
-                    "outbrain.com", "taboola.com", "trc.taboola.com",
-                    // Media.net
-                    "media.net", "adservetx.media.net",
-                    // Criteo
-                    "criteo.com", "criteo.net",
-                    // Chartbeat / comScore
-                    "chartbeat.com", "chartbeat.net", "scorecardresearch.com",
-                    // AdColony / Verizon
-                    "adcolony.com", "oath.com",
-                    // Miscellaneous ad networks
-                    "pubmatic.com", "rubiconproject.com", "openx.net", "openx.com",
-                    "adsymptotic.com", "bidswitch.net", "adtech.de",
-                    "ads.yahoo.com", "gemini.yahoo.com", "yimg.com",
-                    "moatads.com", "moat.com", "adsafeprotected.com",
-                    "casalemedia.com", "smartadserver.com", "sovrn.com", "lijit.com",
-                    "tribal-fusion.com", "turn.com", "mathtag.com",
-                    "iponweb.net", "eyereturn.com", "adform.net",
-                    "33across.com", "3lift.com", "triplelift.com",
-                    "sharethrough.com", "indexexchange.com", "inmobi.com",
-                    "mopub.com", "smaato.net", "smaato.com",
-                    "flurry.com", "ad.flurry.com",
-                    "applovin.com", "ironsrc.com",
-                    "vungle.com", "unity3d.com",
-                    "mxpnl.com", "mixpanel.com",
-                    "branch.io", "adjust.com", "appsflyer.com",
-                    "amplitude.com", "segment.io", "segment.com",
-                    "hotjar.com", "mouseflow.com", "fullstory.com",
-                    "crazyegg.com", "kissmetrics.com",
-                    "newrelic.com", "nr-data.net",
-                    "optimizely.com", "omtrdc.net", "demdex.net",
-                    "bluekai.com", "crwdcntrl.net", "everesttech.net",
-                    "advertising.com",
-                    // Popup / interstitial networks
-                    "exoclick.com", "trafficfactory.biz", "adcash.com",
-                    "popads.net", "popcash.net", "propellerads.com",
-                    "adsterra.com", "clickadu.com", "hilltopads.net",
-                    "mgid.com", "revcontent.com",
-                    // Ad-related subdomains catch-all patterns handled below
-                )
-
-                // Exact host match or subdomain match
-                for (domain in adDomains) {
-                    if (normalizedHost == domain || normalizedHost.endsWith(".$domain")) return true
-                }
-
-                // Block by URL path patterns (common across any domain)
-                val lurl = url.lowercase()
-                val adPatterns = listOf(
-                    "/ads/", "/ad/", "/adserver/", "/adserve/", "/advert/",
-                    "/banner/", "/banners/", "/adframe/", "/adview/",
-                    "/googlead", "/adsense", "/pagead/",
-                    "?ad=", "&ad=", "?adunit=", "?adtype=",
-                    "/track/", "/tracking/", "/tracker/", "/pixel/",
-                    "/beacon/", "/beacon.", "/log/impression", "/impression?",
-                    "/click?", "/clicktrack", "/adclick",
-                    "/popunder", "/popup", "/interstitial",
-                    "adsbygoogle", "googletag.js", "gpt.js",
-                )
-                for (pattern in adPatterns) {
-                    if (lurl.contains(pattern)) return true
-                }
-
-                // Block subdomains that look like ad servers
-                val adSubdomains = listOf("ads.", "ad.", "adserv.", "banner.", "banners.",
-                    "tracker.", "track.", "pixel.", "beacon.", "stat.", "stats.",
-                    "analytics.", "telemetry.", "metrics.", "counter.")
-                for (sub in adSubdomains) {
-                    if (normalizedHost.startsWith(sub)) return true
-                }
-
-                return false
+                return adBlockResponseFor(request) ?: super.shouldInterceptRequest(view, request)
             }
 
             private fun showOpenChoiceDialog(view: WebView, url: String) {
@@ -3940,7 +3914,14 @@ class MainActivity : AppCompatActivity() {
             // Ad Blocker
             container.addView(toggleRow(
                 icon = "🛡", title = "Ad Blocker",
-                sub  = if (adBlockEnabled) "EasyList + EasyPrivacy filters · page ads hidden · YouTube handled when possible"
+                sub  = if (adBlockEnabled) {
+                    val count = adBlockEngine.ruleCount
+                    if (count > 0) {
+                        "Community filters · $count rules loaded · YouTube best effort"
+                    } else {
+                        "Loading community filters from $AD_BLOCK_FILTER_LIST_COUNT lists · YouTube best effort"
+                    }
+                }
                        else "Ads & trackers allowed (toggle to block)",
                 iconColor = if (adBlockEnabled) cSuccess else cAccent2,
                 checked = adBlockEnabled
