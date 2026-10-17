@@ -52,7 +52,9 @@ internal class StudyToolsPanel(
         val id: String,
         val label: String,
         val scrollHeight: Int,
-        val visibleHeight: Int
+        val visibleHeight: Int,
+        val scrollWidth: Int,
+        val visibleWidth: Int
     )
 
     private data class Palette(
@@ -151,7 +153,7 @@ internal class StudyToolsPanel(
         root.addView(featureCard(
             icon = "▤",
             title = "Advanced Print",
-            subtitle = "Find scrollable sections and print them",
+            subtitle = "Scan page scroll areas and print by section",
             actionText = if (advancedPrintOpen) "Close" else "Open",
             accent = palette.accent,
             palette = palette
@@ -470,7 +472,7 @@ internal class StudyToolsPanel(
         addPanelHeading(
             card,
             "Print a page or scroll area",
-            "The scan checks this page for nested scroll sections. Some embedded pages restrict detection.",
+            "Scans vertical and horizontal areas in this page. Embedded frames and shadow-root content are not scanned.",
             palette
         )
 
@@ -559,9 +561,10 @@ internal class StudyToolsPanel(
         })
         labels.addView(TextView(context).apply {
             text = if (target.id == PAGE_PRINT_TARGET_ID) {
-                "Entire page · ${target.scrollHeight} px document"
+                "Entire page · ${target.scrollWidth} × ${target.scrollHeight} px"
             } else {
-                "${target.scrollHeight} px content · ${target.visibleHeight} px visible"
+                "${target.scrollWidth} × ${target.scrollHeight} px content · " +
+                    "${target.visibleWidth} × ${target.visibleHeight} px visible"
             }
             textSize = 9.5f
             setTextColor(palette.sub)
@@ -611,7 +614,9 @@ internal class StudyToolsPanel(
                                 label = item.optString("label", "Scrollable section")
                                     .take(MAX_PRINT_LABEL_LENGTH),
                                 scrollHeight = item.optInt("scrollHeight").coerceAtLeast(0),
-                                visibleHeight = item.optInt("visibleHeight").coerceAtLeast(0)
+                                visibleHeight = item.optInt("visibleHeight").coerceAtLeast(0),
+                                scrollWidth = item.optInt("scrollWidth").coerceAtLeast(0),
+                                visibleWidth = item.optInt("visibleWidth").coerceAtLeast(0)
                             ))
                         }
                     }
@@ -742,7 +747,8 @@ internal class StudyToolsPanel(
                 element.setAttribute(name, '1');
               }
               function canExpand(element) {
-                return element.scrollHeight > element.clientHeight + 8;
+                return element.scrollHeight > element.clientHeight ||
+                  element.scrollWidth > element.clientWidth;
               }
               var selector = 'data-pw-advanced-print-target';
               var expandSelector = 'data-pw-advanced-print-expand';
@@ -1256,12 +1262,19 @@ internal class StudyToolsPanel(
                 doc.documentElement ? doc.documentElement.scrollHeight : 0,
                 body.scrollHeight || 0
               );
+              var pageWidth = Math.max(
+                doc.documentElement ? doc.documentElement.scrollWidth : 0,
+                body.scrollWidth || 0
+              );
               var pageVisible = doc.documentElement ? doc.documentElement.clientHeight : window.innerHeight;
+              var pageVisibleWidth = doc.documentElement ? doc.documentElement.clientWidth : window.innerWidth;
               var results = [{
                 id: 'page',
                 label: 'Entire page',
                 scrollHeight: pageHeight,
-                visibleHeight: pageVisible || 0
+                visibleHeight: pageVisible || 0,
+                scrollWidth: pageWidth,
+                visibleWidth: pageVisibleWidth || 0
               }];
               var candidates = [];
               var nodes = body.querySelectorAll('*');
@@ -1271,10 +1284,14 @@ internal class StudyToolsPanel(
               Array.prototype.forEach.call(nodes, function(element) {
                 if (!element || element === page || element === body) return;
                 var rect = element.getBoundingClientRect();
-                if (rect.width < 48 || rect.height < 40) return;
+                if (rect.width <= 0 || rect.height <= 0) return;
                 var style = window.getComputedStyle(element);
-                if (!style || !/^(auto|scroll|overlay|hidden)$/.test(style.overflowY)) return;
-                if (element.scrollHeight <= element.clientHeight + 40) return;
+                if (!style) return;
+                var vertical = /^(auto|scroll|overlay|hidden)$/.test(style.overflowY) &&
+                  element.scrollHeight > element.clientHeight;
+                var horizontal = /^(auto|scroll|overlay|hidden)$/.test(style.overflowX) &&
+                  element.scrollWidth > element.clientWidth;
+                if (!vertical && !horizontal) return;
                 var heading = element.querySelector('h1,h2,h3,h4,[role="heading"]');
                 var classes = typeof element.className === 'string'
                   ? element.className.split(/\s+/).filter(Boolean).slice(0, 2).join(' ')
@@ -1290,20 +1307,25 @@ internal class StudyToolsPanel(
                   element: element,
                   label: label,
                   scrollHeight: element.scrollHeight,
-                  visibleHeight: element.clientHeight
+                  visibleHeight: element.clientHeight,
+                  scrollWidth: element.scrollWidth,
+                  visibleWidth: element.clientWidth
                 });
               });
-              candidates.sort(function(a, b) { return b.scrollHeight - a.scrollHeight; });
-              var limited = candidates.slice(0, 50);
-              window.__pwAdvancedPrintTargets = limited.map(function(item) {
+              candidates.sort(function(a, b) {
+                return Math.max(b.scrollHeight, b.scrollWidth) - Math.max(a.scrollHeight, a.scrollWidth);
+              });
+              window.__pwAdvancedPrintTargets = candidates.map(function(item) {
                 return item.element;
               });
-              limited.forEach(function(candidate, index) {
+              candidates.forEach(function(candidate, index) {
                 results.push({
                   id: String(index),
                   label: candidate.label,
                   scrollHeight: candidate.scrollHeight,
-                  visibleHeight: candidate.visibleHeight
+                  visibleHeight: candidate.visibleHeight,
+                  scrollWidth: candidate.scrollWidth,
+                  visibleWidth: candidate.visibleWidth
                 });
               });
               return results;
