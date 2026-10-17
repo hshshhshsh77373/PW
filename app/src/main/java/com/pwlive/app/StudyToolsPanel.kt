@@ -572,6 +572,21 @@ internal class StudyToolsPanel(
             maxLines = 2
         })
         row.addView(labels)
+        row.addView(pill(
+            "Flash",
+            palette.row,
+            palette.accent2,
+            palette
+        ) {
+            flashPrintTarget(target)
+        }.apply {
+            contentDescription = "Flash ${target.label} on the page"
+            setPadding(8.dp(), 7.dp(), 8.dp(), 7.dp())
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = 5.dp() }
+        })
         val currentJob = activePrintJob
         val canStart = currentJob == null || isPrintJobFinished(currentJob)
         row.addView(pill(
@@ -584,12 +599,113 @@ internal class StudyToolsPanel(
         }.apply {
             isEnabled = canStart
             alpha = if (canStart) 1f else 0.65f
+            setPadding(8.dp(), 7.dp(), 8.dp(), 7.dp())
             layoutParams = LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.WRAP_CONTENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT
-            ).apply { leftMargin = 8.dp() }
+            ).apply { leftMargin = 5.dp() }
         })
         return row
+    }
+
+    private fun flashPrintTarget(target: PrintTarget) {
+        try {
+            webView.evaluateJavascript(flashPrintTargetScript(target.id)) { result ->
+                if (result?.trim() != "true") {
+                    Toast.makeText(
+                        context,
+                        "That area is no longer on the page. Scan again.",
+                        Toast.LENGTH_SHORT
+                    ).show()
+                }
+            }
+        } catch (error: RuntimeException) {
+            Log.w(TAG, "Could not highlight a scrollable print area", error)
+            Toast.makeText(context, "Could not highlight that area.", Toast.LENGTH_SHORT).show()
+        }
+    }
+
+    private fun flashPrintTargetScript(targetId: String): String {
+        val quotedTargetId = JSONObject.quote(targetId)
+        return """
+            (function() {
+              var doc = document;
+              var targetId = $quotedTargetId;
+              var isPage = targetId === '$PAGE_PRINT_TARGET_ID';
+              var target = isPage
+                ? (doc.body || doc.documentElement)
+                : ((window.__pwAdvancedPrintTargets || [])[Number(targetId)] || null);
+              if (!target || !target.isConnected || !doc.documentElement) return false;
+
+              var previous = window.__pwAdvancedPrintFlash;
+              if (previous) {
+                if (previous.frame) cancelAnimationFrame(previous.frame);
+                if (previous.overlay && previous.overlay.parentNode) {
+                  previous.overlay.parentNode.removeChild(previous.overlay);
+                }
+                delete window.__pwAdvancedPrintFlash;
+              }
+
+              try {
+                if (isPage) {
+                  window.scrollTo({ top: 0, left: 0, behavior: 'smooth' });
+                } else {
+                  target.scrollIntoView({ behavior: 'smooth', block: 'center', inline: 'center' });
+                }
+              } catch (_) {}
+
+              var overlay = doc.createElement('div');
+              overlay.setAttribute('aria-hidden', 'true');
+              overlay.style.cssText =
+                'position:fixed;z-index:2147483647;pointer-events:none;box-sizing:border-box;' +
+                'border:4px solid #A89CF8;border-radius:10px;' +
+                'background:rgba(124,111,247,0.10);' +
+                'box-shadow:0 0 0 2px rgba(255,255,255,0.75),0 0 24px rgba(124,111,247,0.95);' +
+                'opacity:0.45;transition:opacity 100ms linear;';
+              doc.documentElement.appendChild(overlay);
+
+              var state = { overlay: overlay, frame: 0 };
+              window.__pwAdvancedPrintFlash = state;
+              function positionOverlay() {
+                var rect = isPage
+                  ? { left: 3, top: 3, width: window.innerWidth - 6, height: window.innerHeight - 6 }
+                  : target.getBoundingClientRect();
+                overlay.style.left = rect.left + 'px';
+                overlay.style.top = rect.top + 'px';
+                overlay.style.width = Math.max(0, rect.width) + 'px';
+                overlay.style.height = Math.max(0, rect.height) + 'px';
+              }
+              function removeOverlay() {
+                if (window.__pwAdvancedPrintFlash !== state) return;
+                if (overlay.parentNode) overlay.parentNode.removeChild(overlay);
+                delete window.__pwAdvancedPrintFlash;
+              }
+              function pulse() {
+                if (window.__pwAdvancedPrintFlash !== state) return;
+                positionOverlay();
+                var elapsed = Date.now() - pulse.startedAt;
+                overlay.style.opacity = String(0.4 + 0.6 * Math.abs(Math.sin(elapsed / 190)));
+                if (elapsed < 2200) {
+                  state.frame = requestAnimationFrame(pulse);
+                } else {
+                  removeOverlay();
+                }
+              }
+              function followScroll() {
+                if (window.__pwAdvancedPrintFlash !== state) return;
+                positionOverlay();
+                if (Date.now() - state.startedAt < 900) {
+                  state.frame = requestAnimationFrame(followScroll);
+                } else {
+                  pulse.startedAt = Date.now();
+                  pulse();
+                }
+              }
+              state.startedAt = Date.now();
+              state.frame = requestAnimationFrame(followScroll);
+              return true;
+            })();
+        """.trimIndent()
     }
 
     private fun scanPrintTargets() {
