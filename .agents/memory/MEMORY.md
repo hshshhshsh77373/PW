@@ -22,3 +22,4 @@
 - [AppForge icon transparency](appforge-icon-transparency.md) — Keep downloaded favicons and uploaded artwork on the same alpha-preserving, no-added-background path.
 - [AppForge output branch safety](appforge-output-branch-safety.md) — Label build targets as output branches and confirm before force-updating an existing GitHub ref.
 - [Main PW learning tools](main-pw-learning-tools.md) — Keep Find on Page and Saved Lessons exclusively inside the floating Settings Panel’s Tools chip.
+- [Main PW current-site data scope](main-pw-current-site-data.md) — Site data stays on the current origin; subdomain expansion requires confirmation, and cookie values are never shown.

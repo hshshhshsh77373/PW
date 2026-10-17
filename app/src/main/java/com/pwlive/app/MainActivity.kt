@@ -108,6 +108,8 @@ class MainActivity : AppCompatActivity() {
     private var miniPillView: View? = null
     private var isMinimized = false
     private var studyToolsPanel: StudyToolsPanel? = null
+    private var siteDataPanel: SiteDataPanel? = null
+    private var siteDataPageUrl: String? = null
 
     // Saved position/size across opens
     private var panelTransX      = Float.MIN_VALUE
@@ -128,7 +130,7 @@ class MainActivity : AppCompatActivity() {
     // ── Filter chip state ─────────────────────────────────────────────────────
     private var activeFilterChip = "errors"
     private var activeErrorLogTab = "app"
-    private var chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects")
+    private var chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "sitedata", "ai", "videoplayer", "visualeffects")
 
     // ── Popup window (Google Sign-In etc.) ───────────────────────────────────
     private var popupDialog: android.app.Dialog? = null
@@ -294,6 +296,7 @@ class MainActivity : AppCompatActivity() {
     private var pendingGlobalCalculatorStart = false
     // Closure (set once the chip-bar is built) that refreshes chip highlight colours.
     private var refreshChipStates: (() -> Unit)? = null
+    private var rebuildChipViews: (() -> Unit)? = null
     private val errorLogChangeListener: () -> Unit = {
         runOnUiThread {
             if (!isFinishing && floatingPanel != null && activeFilterChip == "errors") {
@@ -527,7 +530,7 @@ class MainActivity : AppCompatActivity() {
         // Load chip order (merge with defaults so new sections always appear)
         val savedOrder = prefs.getString(PREF_CHIP_ORDER, null)
         if (savedOrder != null) {
-            val defaults = listOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            val defaults = listOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "sitedata", "ai", "videoplayer", "visualeffects", "customscripts")
             val parsed   = savedOrder.split(",").filter { it.isNotBlank() }
             val ordered  = parsed.filter { it in defaults }.toMutableList()
             defaults.filter { it !in ordered }.forEach { id ->
@@ -541,7 +544,7 @@ class MainActivity : AppCompatActivity() {
             chipOrder = ordered
         } else {
             // First launch — Terminal follows Controls; Scripts remains included.
-            chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "ai", "videoplayer", "visualeffects", "customscripts")
+            chipOrder = mutableListOf("all", "controls", "terminal", "errors", "display", "downloads", "tools", "sitedata", "ai", "videoplayer", "visualeffects", "customscripts")
         }
         activeFilterChip = (prefs.getString(PREF_ACTIVE_CHIP, "errors") ?: "errors")
             .takeIf { it in chipOrder } ?: "errors"
@@ -1515,6 +1518,7 @@ class MainActivity : AppCompatActivity() {
                 (dp * this@MainActivity.resources.displayMetrics.density + 0.5f).toInt()
 
             override fun onPageStarted(view: WebView, url: String, favicon: Bitmap?) {
+                siteDataPageUrl = url
                 adBlockPageUrl = url
                 pendingAddressSearch?.activeUrl = url
                 binding.progressBar.visibility = View.VISIBLE
@@ -1525,6 +1529,8 @@ class MainActivity : AppCompatActivity() {
                 updatePipButtonPosition()
                 annotationOverlayController?.setVideoDetected(false)
                 studyToolsPanel?.onPageNavigationStarted()
+                siteDataPanel?.onMainPageStarted(url)
+                updateSiteDataChipAvailability(url)
                 injectBlobHooks(view)
                 injectConsoleHooks(view)
                 injectPlaybackRate(view)
@@ -1533,6 +1539,12 @@ class MainActivity : AppCompatActivity() {
             }
 
             override fun onPageFinished(view: WebView, url: String) {
+                siteDataPageUrl = url
+                siteDataPanel?.onMainPageFinished(
+                    url,
+                    activeFilterChip == "sitedata" && !isMinimized && floatingPanel?.isShown == true
+                )
+                updateSiteDataChipAvailability(url)
                 injectWebErrorHooks(view)
                 binding.progressBar.visibility = View.GONE
                 binding.swipeRefresh.isRefreshing = false
@@ -2612,6 +2624,7 @@ class MainActivity : AppCompatActivity() {
         val minimizeBtn = headerBtn("⊟", C_ACCENT2) {
             hideTerminalTabConsole()
             studyToolsPanel?.onPanelHidden()
+            siteDataPanel?.onPanelHidden()
             isMinimized = true
             panelScrollView?.visibility = View.GONE
             panelResizeHandle?.visibility = View.GONE
@@ -2623,6 +2636,7 @@ class MainActivity : AppCompatActivity() {
         val closeBtn = headerBtn("✕", C_DANGER) {
             hideTerminalTabConsole()
             studyToolsPanel?.onPanelHidden()
+            siteDataPanel?.onPanelHidden()
             floatingPanel?.let { rootView.removeView(it) }
             floatingPanel = null
             panelCard = null
@@ -2631,6 +2645,7 @@ class MainActivity : AppCompatActivity() {
             panelResizeHandle = null
             miniPillView = null
             isMinimized = false
+            rebuildChipViews = null
             updatePipButtonPosition()
         }
 
@@ -3084,6 +3099,7 @@ class MainActivity : AppCompatActivity() {
             "display"       to "Display",
             "downloads"     to "Downloads",
             "tools"         to "Tools",
+            "sitedata"      to "Site Data",
             "ai"            to "AI",
             "videoplayer"   to "VideoPlayer",
             "visualeffects" to "✨ Effects",
@@ -3102,7 +3118,14 @@ class MainActivity : AppCompatActivity() {
 
         fun buildChipViews() {
             chipRow.removeAllViews()
-            chipOrder.forEach { id ->
+            val hasWebsite = SiteDataPanel.originForUrl(siteDataPageUrl ?: binding.webView.url) != null
+            if (!hasWebsite && activeFilterChip == "sitedata") {
+                activeFilterChip = "tools"
+                getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                    .edit().putString(PREF_ACTIVE_CHIP, activeFilterChip).apply()
+                siteDataPanel?.onPanelHidden()
+            }
+            chipOrder.filter { it != "sitedata" || hasWebsite }.forEach { id ->
                 val label = chipLabels[id] ?: id
                 val isActive = id == activeFilterChip
                 chipRow.addView(TextView(this).apply {
@@ -3136,6 +3159,7 @@ class MainActivity : AppCompatActivity() {
         // Expose to the outer class so openSettingsPanel() can update the highlight
         // after auto-switching the active chip via video detection.
         this@MainActivity.refreshChipStates = { refreshActiveStates() }
+        this@MainActivity.rebuildChipViews = { buildChipViews() }
 
         // ── Touch: click + manual scroll + long-press drag ────────────────────
         var isDragging      = false
@@ -3237,7 +3261,10 @@ class MainActivity : AppCompatActivity() {
                             val newOrd = mutableListOf<String>()
                             for (i in 0 until chipRow.childCount)
                                 (chipRow.getChildAt(i).tag as? String)?.let { newOrd.add(it) }
-                            chipOrder = newOrd
+                            var visibleIndex = 0
+                            chipOrder = chipOrder.map { id ->
+                                if (id in newOrd) newOrd[visibleIndex++] else id
+                            }.toMutableList()
                         }
 
                         // ── edge scroll while dragging ────────────────────────
@@ -3300,6 +3327,7 @@ class MainActivity : AppCompatActivity() {
                                 ?.tag as? String
                             if (id != null) {
                                 if (id != "tools") studyToolsPanel?.onPanelHidden()
+                                if (id != "sitedata") siteDataPanel?.onPanelHidden()
                                 activeFilterChip = id
                                 prefs.edit().putString(PREF_ACTIVE_CHIP, id).apply()
                                 refreshActiveStates()
@@ -3485,6 +3513,7 @@ class MainActivity : AppCompatActivity() {
         container.removeAllViews()
         container.setPadding(0, 0, 0, 0)
         if (activeFilterChip != "tools") studyToolsPanel?.onPanelHidden()
+        if (activeFilterChip != "sitedata") siteDataPanel?.onPanelHidden()
         if (activeFilterChip != "terminal") hideTerminalTabConsole()
         container.setBackgroundColor(if (activeFilterChip == "terminal") Color.TRANSPARENT else cBg)
         // Remove any sticky AI input that was pinned below the scroll on the previous build
@@ -3653,6 +3682,34 @@ class MainActivity : AppCompatActivity() {
         if (activeFilterChip == "errors") {
             panelScrollView?.setBackgroundColor(cBg)
             buildErrorTabContent(container, cRow, cAccent, cAccent2, cText, cSub, cDiv, cDanger)
+            return
+        }
+        if (activeFilterChip == "sitedata") {
+            panelScrollView?.setBackgroundColor(cBg)
+            val dataPanel = siteDataPanel ?: SiteDataPanel(
+                context = this,
+                webView = binding.webView,
+                onRefreshPanel = {
+                    binding.root.post {
+                        if (!isFinishing && !isDestroyed &&
+                            activeFilterChip == "sitedata" && floatingPanel?.isShown == true
+                        ) {
+                            refreshPanelContent()
+                        }
+                    }
+                }
+            ).also { siteDataPanel = it }
+            container.addView(
+                dataPanel.buildView(
+                    accent = cAccent,
+                    accent2 = cAccent2,
+                    textColor = cText,
+                    subColor = cSub,
+                    rowColor = cRow,
+                    dividerColor = cDiv,
+                    dangerColor = cDanger
+                )
+            )
             return
         }
 
@@ -7409,6 +7466,29 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             C_TEXT, C_SUB, C_DIV, C_DANGER, C_SUCCESS, C_WARN)
     }
 
+    private fun updateSiteDataChipAvailability(url: String) {
+        siteDataPageUrl = url
+        val hasWebsite = SiteDataPanel.originForUrl(url) != null
+        val wasSiteDataActive = activeFilterChip == "sitedata"
+        if (!hasWebsite && wasSiteDataActive) {
+            activeFilterChip = "tools"
+            getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
+                .edit().putString(PREF_ACTIVE_CHIP, activeFilterChip).apply()
+            siteDataPanel?.onPanelHidden()
+        }
+
+        if (floatingPanel != null) {
+            rebuildChipViews?.invoke()
+            refreshChipStates?.invoke()
+            val siteDataStillSelected = activeFilterChip == "sitedata"
+            if (floatingPanel?.isShown == true && !isMinimized &&
+                (wasSiteDataActive || siteDataStillSelected)
+            ) {
+                refreshPanelContent()
+            }
+        }
+    }
+
     private fun buildErrorTabContent(
         container: LinearLayout,
         cRow: Int,
@@ -9629,6 +9709,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         this.inPictureInPictureMode = isInPictureInPictureMode
         if (isInPictureInPictureMode) {
             studyToolsPanel?.onPanelHidden()
+            siteDataPanel?.onPanelHidden()
             pipButton?.visibility = View.GONE
             floatingPanel?.visibility = View.GONE
             if (binding.fullscreenContainer.visibility != View.VISIBLE) {
@@ -9648,6 +9729,9 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     override fun onDestroy() {
         studyToolsPanel?.dispose()
         studyToolsPanel = null
+        siteDataPanel?.dispose()
+        siteDataPanel = null
+        rebuildChipViews = null
         AppErrorDiagnostics.removeListener(errorLogChangeListener)
         pendingBlobTransfers.values.forEach { transfer ->
             synchronized(transfer) {
