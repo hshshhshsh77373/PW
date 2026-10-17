@@ -433,7 +433,9 @@ internal class SiteDataPanel(
             WebStorage.getInstance().getOrigins { origins ->
                 if (requestGeneration != generation) return@getOrigins
                 try {
-                    val records = origins.values.mapNotNull { origin ->
+                    val records = origins.values.mapNotNull { rawOrigin ->
+                        val origin = rawOrigin as? WebStorage.Origin
+                            ?: throw IllegalStateException("Unexpected WebStorage origin record.")
                         val parsed = parseSiteOrigin(origin.origin) ?: return@mapNotNull null
                         OriginStorage(parsed, origin.usage, origin.quota)
                     }
