@@ -6,6 +6,10 @@ import android.graphics.Color
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
 import android.net.Uri
+import android.os.Handler
+import android.os.Looper
+import android.print.PrintJob
+import android.print.PrintManager
 import android.text.InputFilter
 import android.text.InputType
 import android.util.Log
@@ -27,8 +31,8 @@ import java.util.Locale
 import java.util.UUID
 
 /**
- * The two learning actions that are available only in Main PW's floating
- * Settings Panel > Tools chip.
+ * The learning and page-print actions that are available only in Main PW's
+ * floating Settings Panel > Tools chip.
  */
 internal class StudyToolsPanel(
     private val context: Context,
@@ -42,6 +46,13 @@ internal class StudyToolsPanel(
         val label: String,
         val url: String,
         val savedAt: Long
+    )
+
+    private data class PrintTarget(
+        val id: String,
+        val label: String,
+        val scrollHeight: Int,
+        val visibleHeight: Int
     )
 
     private data class Palette(
@@ -68,6 +79,15 @@ internal class StudyToolsPanel(
     private var savedLessonsLoadFailed = false
     private var savedLessons = readSavedLessons()
 
+    private var advancedPrintOpen = false
+    private var printScanInProgress = false
+    private var printScanError: String? = null
+    private var printTargets = emptyList<PrintTarget>()
+    private var printScanGeneration = 0
+    private val printHandler = Handler(Looper.getMainLooper())
+    private var activePrintJob: PrintJob? = null
+    private var printJobWatcher: Runnable? = null
+
     fun buildView(
         rowColor: Int,
         accentColor: Int,
@@ -87,7 +107,7 @@ internal class StudyToolsPanel(
         }
 
         root.addView(TextView(context).apply {
-            text = "LEARNING TOOLS"
+            text = "PAGE & LEARNING TOOLS"
             textSize = 10f
             letterSpacing = 0.1f
             typeface = Typeface.DEFAULT_BOLD
@@ -128,11 +148,34 @@ internal class StudyToolsPanel(
             onRefreshPanel()
         })
 
+        root.addView(featureCard(
+            icon = "▤",
+            title = "Advanced Print",
+            subtitle = "Find scrollable sections and print them",
+            actionText = if (advancedPrintOpen) "Close" else "Open",
+            accent = palette.accent,
+            palette = palette
+        ) {
+            advancedPrintOpen = !advancedPrintOpen
+            printScanGeneration++
+            printScanInProgress = false
+            if (advancedPrintOpen) {
+                scanPrintTargets()
+            } else {
+                printTargets = emptyList()
+                printScanError = null
+            }
+            onRefreshPanel()
+        })
+
         if (findPanelOpen) {
             root.addView(findPanel(palette))
         }
         if (savedLessonsPanelOpen) {
             root.addView(savedLessonsPanel(palette))
+        }
+        if (advancedPrintOpen) {
+            root.addView(advancedPrintPanel(palette))
         }
         return root
     }
@@ -144,17 +187,32 @@ internal class StudyToolsPanel(
         saveFormOpen = false
         editingLessonId = null
         pendingDeleteLessonId = null
+        advancedPrintOpen = false
+        printScanGeneration++
+        printScanInProgress = false
     }
 
     /** A new document invalidates any count/highlights from the old page. */
     fun onPageNavigationStarted() {
-        if (!findPanelOpen && findQuery.isBlank()) return
-        closeFindPanel()
-        onRefreshPanel()
+        printScanGeneration++
+        printScanInProgress = false
+        printTargets = emptyList()
+        printScanError = null
+        restorePrintOverrides()
+        val shouldRefresh = advancedPrintOpen || findPanelOpen
+        if (findPanelOpen || findQuery.isNotBlank()) {
+            closeFindPanel()
+        }
+        if (shouldRefresh) onRefreshPanel()
     }
 
     fun dispose() {
         closeFindPanel()
+        printScanGeneration++
+        printHandler.removeCallbacksAndMessages(null)
+        printJobWatcher = null
+        activePrintJob = null
+        restorePrintOverrides()
     }
 
     private fun featureCard(
@@ -405,6 +463,331 @@ internal class StudyToolsPanel(
             }
         }
         return card
+    }
+
+    private fun advancedPrintPanel(palette: Palette): View {
+        val card = panelCard(palette.accent)
+        addPanelHeading(
+            card,
+            "Print a page or scroll area",
+            "The scan checks this page for nested scroll sections. Some embedded pages restrict detection.",
+            palette
+        )
+
+        card.addView(pill(
+            if (printScanInProgress) "Scanning…" else "↻  Scan again",
+            palette.row,
+            if (printScanInProgress) palette.sub else palette.accent2,
+            palette
+        ) {
+            if (!printScanInProgress) scanPrintTargets()
+        }.apply {
+            isEnabled = !printScanInProgress
+            alpha = if (printScanInProgress) 0.65f else 1f
+            layoutParams = verticalParams(top = 10)
+        })
+
+        if (printScanInProgress && printTargets.isEmpty()) {
+            card.addView(TextView(context).apply {
+                text = "Checking the current page for scrollable content…"
+                textSize = 10.5f
+                setTextColor(palette.sub)
+                setPadding(2.dp(), 10.dp(), 2.dp(), 2.dp())
+            })
+        } else if (printScanError != null) {
+            card.addView(TextView(context).apply {
+                text = printScanError
+                textSize = 10.5f
+                setTextColor(palette.danger)
+                setPadding(2.dp(), 10.dp(), 2.dp(), 2.dp())
+            })
+        } else if (printTargets.isEmpty()) {
+            card.addView(TextView(context).apply {
+                text = "No scan results yet. Try scanning again after the page finishes loading."
+                textSize = 10.5f
+                setTextColor(palette.sub)
+                setPadding(2.dp(), 10.dp(), 2.dp(), 2.dp())
+            })
+        } else {
+            card.addView(TextView(context).apply {
+                text = "CHOOSE WHAT TO PRINT"
+                textSize = 9.5f
+                letterSpacing = 0.08f
+                typeface = Typeface.DEFAULT_BOLD
+                setTextColor(palette.sub)
+                setPadding(2.dp(), 13.dp(), 2.dp(), 7.dp())
+            })
+            printTargets.forEachIndexed { index, target ->
+                if (index > 0) {
+                    card.addView(View(context).apply {
+                        setBackgroundColor(palette.divider)
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.MATCH_PARENT, 1
+                        ).apply {
+                            topMargin = 7.dp()
+                            bottomMargin = 7.dp()
+                        }
+                    })
+                }
+                card.addView(printTargetRow(target, palette))
+            }
+        }
+        card.addView(TextView(context).apply {
+            text = "Print opens Android’s system preview. Scroll containers are expanded for the print job and restored afterward."
+            textSize = 9.5f
+            setTextColor(palette.sub)
+            setPadding(2.dp(), 10.dp(), 2.dp(), 0)
+        })
+        return card
+    }
+
+    private fun printTargetRow(target: PrintTarget, palette: Palette): View {
+        val row = LinearLayout(context).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+        }
+        val labels = LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            layoutParams = LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f)
+        }
+        labels.addView(TextView(context).apply {
+            text = target.label
+            textSize = 11.5f
+            typeface = Typeface.DEFAULT_BOLD
+            setTextColor(palette.text)
+            maxLines = 2
+        })
+        labels.addView(TextView(context).apply {
+            text = if (target.id == PAGE_PRINT_TARGET_ID) {
+                "Entire page · ${target.scrollHeight} px document"
+            } else {
+                "${target.scrollHeight} px content · ${target.visibleHeight} px visible"
+            }
+            textSize = 9.5f
+            setTextColor(palette.sub)
+            setPadding(0, 2.dp(), 4.dp(), 0)
+            maxLines = 2
+        })
+        row.addView(labels)
+        val currentJob = activePrintJob
+        val canStart = currentJob == null || isPrintJobFinished(currentJob)
+        row.addView(pill(
+            "Print",
+            if (canStart) palette.accent else palette.row,
+            if (canStart) Color.WHITE else palette.sub,
+            palette
+        ) {
+            startPrint(target)
+        }.apply {
+            isEnabled = canStart
+            alpha = if (canStart) 1f else 0.65f
+            layoutParams = LinearLayout.LayoutParams(
+                LinearLayout.LayoutParams.WRAP_CONTENT,
+                LinearLayout.LayoutParams.WRAP_CONTENT
+            ).apply { leftMargin = 8.dp() }
+        })
+        return row
+    }
+
+    private fun scanPrintTargets() {
+        val requestGeneration = ++printScanGeneration
+        printScanInProgress = true
+        printScanError = null
+        printTargets = emptyList()
+        onRefreshPanel()
+        try {
+            webView.evaluateJavascript(PRINT_SCAN_SCRIPT) { rawResult ->
+                if (requestGeneration != printScanGeneration) return@evaluateJavascript
+                printScanInProgress = false
+                try {
+                    val array = JSONArray(rawResult ?: "[]")
+                    printTargets = buildList {
+                        for (index in 0 until array.length()) {
+                            val item = array.optJSONObject(index) ?: continue
+                            val id = item.optString("id")
+                            if (id.isBlank()) continue
+                            add(PrintTarget(
+                                id = id,
+                                label = item.optString("label", "Scrollable section")
+                                    .take(MAX_PRINT_LABEL_LENGTH),
+                                scrollHeight = item.optInt("scrollHeight").coerceAtLeast(0),
+                                visibleHeight = item.optInt("visibleHeight").coerceAtLeast(0)
+                            ))
+                        }
+                    }
+                } catch (error: Exception) {
+                    Log.w(TAG, "Could not read scrollable print areas", error)
+                    printTargets = emptyList()
+                    printScanError = "Could not scan this page. Reload it and try again."
+                }
+                onRefreshPanel()
+            }
+        } catch (error: RuntimeException) {
+            if (requestGeneration != printScanGeneration) return
+            printScanInProgress = false
+            printScanError = "Could not scan this page. Reload it and try again."
+            Log.w(TAG, "Could not scan scrollable print areas", error)
+            onRefreshPanel()
+        }
+    }
+
+    private fun startPrint(target: PrintTarget) {
+        val existingJob = activePrintJob
+        if (existingJob != null && !isPrintJobFinished(existingJob)) {
+            Toast.makeText(context, "Finish or cancel the current print job first.", Toast.LENGTH_SHORT).show()
+            return
+        }
+        val manager = context.getSystemService(Context.PRINT_SERVICE) as? PrintManager
+        if (manager == null) {
+            Toast.makeText(context, "Android printing is not available on this device.", Toast.LENGTH_LONG).show()
+            return
+        }
+        val pageUrl = webView.url.orEmpty()
+        try {
+            webView.evaluateJavascript(preparePrintScript(target.id)) { result ->
+                if (webView.url.orEmpty() != pageUrl) {
+                    restorePrintOverrides()
+                    Toast.makeText(context, "The page changed before printing could start.", Toast.LENGTH_SHORT).show()
+                    return@evaluateJavascript
+                }
+                if (result?.trim() != "true") {
+                    Toast.makeText(context, "That scroll area is no longer available. Scan again.", Toast.LENGTH_SHORT).show()
+                    return@evaluateJavascript
+                }
+                try {
+                    val jobName = printJobName(target.label)
+                    val adapter = webView.createPrintDocumentAdapter(jobName)
+                    val job = manager.print(jobName, adapter, null)
+                    activePrintJob = job
+                    watchPrintJob(job)
+                    onRefreshPanel()
+                } catch (error: RuntimeException) {
+                    restorePrintOverrides()
+                    Log.e(TAG, "Could not start print job", error)
+                    Toast.makeText(context, "Could not open Android print preview.", Toast.LENGTH_LONG).show()
+                }
+            }
+        } catch (error: RuntimeException) {
+            restorePrintOverrides()
+            Log.e(TAG, "Could not prepare page for printing", error)
+            Toast.makeText(context, "Could not prepare this page for printing.", Toast.LENGTH_LONG).show()
+        }
+    }
+
+    private fun printJobName(targetLabel: String): String {
+        val title = webView.title?.trim().orEmpty().ifBlank { targetLabel }
+        return "Main PW - ${title.replace(Regex("\\s+"), " ").take(80)}"
+    }
+
+    private fun watchPrintJob(job: PrintJob) {
+        printJobWatcher?.let { printHandler.removeCallbacks(it) }
+        val watcher = object : Runnable {
+            override fun run() {
+                if (activePrintJob !== job) return
+                if (isPrintJobFinished(job)) {
+                    activePrintJob = null
+                    printJobWatcher = null
+                    restorePrintOverrides()
+                    if (advancedPrintOpen) onRefreshPanel()
+                } else {
+                    printHandler.postDelayed(this, PRINT_JOB_POLL_INTERVAL_MS)
+                }
+            }
+        }
+        printJobWatcher = watcher
+        printHandler.postDelayed(watcher, PRINT_JOB_POLL_INTERVAL_MS)
+    }
+
+    private fun isPrintJobFinished(job: PrintJob): Boolean =
+        job.isCompleted || job.isCancelled || job.isFailed
+
+    private fun restorePrintOverrides() {
+        runCatching {
+            webView.evaluateJavascript(PRINT_CLEANUP_SCRIPT, null)
+        }.onFailure { error ->
+            Log.w(TAG, "Could not restore print-only page styles", error)
+        }
+    }
+
+    private fun preparePrintScript(targetId: String): String {
+        val quotedTargetId = JSONObject.quote(targetId)
+        return """
+            (function() {
+              var doc = document;
+              var body = doc.body;
+              var head = doc.head;
+              if (!body || !head) return false;
+              var existing = window.__pwAdvancedPrintState;
+              if (existing) {
+                existing.attributes.forEach(function(item) {
+                  if (item.had) item.element.setAttribute(item.name, item.value);
+                  else item.element.removeAttribute(item.name);
+                });
+                if (existing.style && existing.style.parentNode) existing.style.parentNode.removeChild(existing.style);
+                delete window.__pwAdvancedPrintState;
+              }
+              var targetId = $quotedTargetId;
+              var target = targetId === '$PAGE_PRINT_TARGET_ID'
+                ? (doc.scrollingElement || doc.documentElement)
+                : ((window.__pwAdvancedPrintTargets || [])[Number(targetId)] || null);
+              if (!target || !target.isConnected) return false;
+              var state = { attributes: [], style: null };
+              function mark(element, name) {
+                state.attributes.push({
+                  element: element,
+                  name: name,
+                  had: element.hasAttribute(name),
+                  value: element.getAttribute(name)
+                });
+                element.setAttribute(name, '1');
+              }
+              function canExpand(element) {
+                return element.scrollHeight > element.clientHeight + 8;
+              }
+              var selector = 'data-pw-advanced-print-target';
+              var expandSelector = 'data-pw-advanced-print-expand';
+              var ancestorSelector = 'data-pw-advanced-print-ancestor';
+              var hideSelector = 'data-pw-advanced-print-hide';
+              mark(doc.documentElement, expandSelector);
+              mark(body, expandSelector);
+              if (targetId === '$PAGE_PRINT_TARGET_ID') {
+                Array.prototype.forEach.call(body.querySelectorAll('*'), function(element) {
+                  if (canExpand(element)) mark(element, expandSelector);
+                });
+              } else {
+                mark(target, selector);
+                if (canExpand(target)) mark(target, expandSelector);
+                Array.prototype.forEach.call(target.querySelectorAll('*'), function(element) {
+                  if (canExpand(element)) mark(element, expandSelector);
+                });
+                var keep = new Set([target]);
+                var parent = target.parentElement;
+                while (parent && parent !== doc.documentElement) {
+                  keep.add(parent);
+                  if (parent !== body) mark(parent, ancestorSelector);
+                  parent = parent.parentElement;
+                }
+                Array.prototype.forEach.call(body.querySelectorAll('*'), function(element) {
+                  if (!keep.has(element) && !target.contains(element)) mark(element, hideSelector);
+                });
+              }
+              var style = doc.createElement('style');
+              style.setAttribute('data-pw-advanced-print-style', '1');
+              style.media = 'print';
+              style.textContent =
+                '@media print {' +
+                'html,body{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;}' +
+                '[data-pw-advanced-print-hide="1"]{display:none!important;}' +
+                '[data-pw-advanced-print-expand="1"]{height:auto!important;min-height:0!important;max-height:none!important;overflow:visible!important;overflow-x:visible!important;overflow-y:visible!important;contain:none!important;}' +
+                '[data-pw-advanced-print-ancestor="1"]{position:static!important;height:auto!important;max-height:none!important;overflow:visible!important;contain:none!important;transform:none!important;}' +
+                '[data-pw-advanced-print-target="1"]{position:static!important;width:auto!important;max-width:none!important;height:auto!important;max-height:none!important;overflow:visible!important;overflow-x:visible!important;overflow-y:visible!important;contain:none!important;transform:none!important;}' +
+                '}';
+              state.style = style;
+              window.__pwAdvancedPrintState = state;
+              head.appendChild(style);
+              return true;
+            })();
+        """.trimIndent()
     }
 
     private fun saveCurrentForm(palette: Palette, currentUrl: String): View {
@@ -859,5 +1242,86 @@ internal class StudyToolsPanel(
         private const val PREF_SAVED_LESSONS = "main_pw_saved_lessons_v1"
         private const val MAX_LABEL_LENGTH = 80
         private const val MAX_SAVED_URL_LENGTH = 8 * 1024
+        private const val MAX_PRINT_LABEL_LENGTH = 84
+        private const val PAGE_PRINT_TARGET_ID = "page"
+        private const val PRINT_JOB_POLL_INTERVAL_MS = 700L
+
+        private const val PRINT_SCAN_SCRIPT = """
+            (function() {
+              var doc = document;
+              var body = doc.body;
+              if (!body) return [];
+              var page = doc.scrollingElement || doc.documentElement;
+              var pageHeight = Math.max(
+                doc.documentElement ? doc.documentElement.scrollHeight : 0,
+                body.scrollHeight || 0
+              );
+              var pageVisible = doc.documentElement ? doc.documentElement.clientHeight : window.innerHeight;
+              var results = [{
+                id: 'page',
+                label: 'Entire page',
+                scrollHeight: pageHeight,
+                visibleHeight: pageVisible || 0
+              }];
+              var candidates = [];
+              var nodes = body.querySelectorAll('*');
+              function clean(value) {
+                return String(value || '').replace(/\s+/g, ' ').trim().slice(0, 84);
+              }
+              Array.prototype.forEach.call(nodes, function(element) {
+                if (!element || element === page || element === body) return;
+                var rect = element.getBoundingClientRect();
+                if (rect.width < 48 || rect.height < 40) return;
+                var style = window.getComputedStyle(element);
+                if (!style || !/^(auto|scroll|overlay|hidden)$/.test(style.overflowY)) return;
+                if (element.scrollHeight <= element.clientHeight + 40) return;
+                var heading = element.querySelector('h1,h2,h3,h4,[role="heading"]');
+                var classes = typeof element.className === 'string'
+                  ? element.className.split(/\s+/).filter(Boolean).slice(0, 2).join(' ')
+                  : '';
+                var label = clean(element.getAttribute('aria-label')) ||
+                  clean(element.getAttribute('title')) ||
+                  clean(heading && (heading.innerText || heading.textContent)) ||
+                  clean(element.id) ||
+                  clean(classes) ||
+                  clean(element.innerText || element.textContent) ||
+                  (element.tagName.toLowerCase() + ' scroll area');
+                candidates.push({
+                  element: element,
+                  label: label,
+                  scrollHeight: element.scrollHeight,
+                  visibleHeight: element.clientHeight
+                });
+              });
+              candidates.sort(function(a, b) { return b.scrollHeight - a.scrollHeight; });
+              var limited = candidates.slice(0, 50);
+              window.__pwAdvancedPrintTargets = limited.map(function(item) {
+                return item.element;
+              });
+              limited.forEach(function(candidate, index) {
+                results.push({
+                  id: String(index),
+                  label: candidate.label,
+                  scrollHeight: candidate.scrollHeight,
+                  visibleHeight: candidate.visibleHeight
+                });
+              });
+              return results;
+            })();
+        """
+
+        private const val PRINT_CLEANUP_SCRIPT = """
+            (function() {
+              var state = window.__pwAdvancedPrintState;
+              if (!state) return true;
+              state.attributes.forEach(function(item) {
+                if (item.had) item.element.setAttribute(item.name, item.value);
+                else item.element.removeAttribute(item.name);
+              });
+              if (state.style && state.style.parentNode) state.style.parentNode.removeChild(state.style);
+              delete window.__pwAdvancedPrintState;
+              return true;
+            })();
+        """
     }
 }

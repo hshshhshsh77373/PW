@@ -4131,8 +4131,8 @@ class MainActivity : AppCompatActivity() {
         if (showSec("tools")) {
             container.addView(sectionLabel("TOOLS"))
 
-            // These two learning tools are intentionally available only while
-            // the dedicated Tools chip is selected, never from the All chip.
+            // These page and learning tools are intentionally available only
+            // while the dedicated Tools chip is selected, never from the All chip.
             if (activeFilterChip == "tools") {
                 val studyPanel = studyToolsPanel ?: StudyToolsPanel(
                     context = this,
