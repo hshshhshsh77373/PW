@@ -318,6 +318,8 @@ class MainActivity : AppCompatActivity() {
         }
 
         private const val HOME_URL          = "https://www.pw.live/"
+        private const val DESKTOP_USER_AGENT =
+            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
         private val DOWNLOAD_FILE_EXTENSIONS = setOf(
             "7z", "aac", "apk", "avi", "bin", "bmp", "bz2", "c", "csv", "doc", "docx",
             "dmg", "epub", "exe", "flac", "gif", "gz", "heic", "ico", "iso",
@@ -1293,8 +1295,7 @@ class MainActivity : AppCompatActivity() {
         mobileUserAgent = webView.settings.userAgentString
         // Apply saved desktop-site preference
         if (desktopSiteEnabled) {
-            webView.settings.userAgentString =
-                "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            webView.settings.userAgentString = DESKTOP_USER_AGENT
         }
 
         webView.setLayerType(View.LAYER_TYPE_HARDWARE, null)
@@ -1356,6 +1357,18 @@ class MainActivity : AppCompatActivity() {
                     else -> {
                         showOpenChoiceDialog(view, url)
                         true
+                    }
+                }
+            }
+
+            override fun doUpdateVisitedHistory(view: WebView, url: String, isReload: Boolean) {
+                super.doUpdateVisitedHistory(view, url, isReload)
+                if (desktopSiteEnabled) {
+                    // Reassert the desktop identity for every main-WebView URL/history change,
+                    // including same-domain SPA routes that do not finish a new document load.
+                    view.settings.userAgentString = DESKTOP_USER_AGENT
+                    view.post {
+                        if (desktopSiteEnabled) applyDesktopViewportOverride(view)
                     }
                 }
             }
@@ -1521,6 +1534,7 @@ class MainActivity : AppCompatActivity() {
                 siteDataPageUrl = url
                 adBlockPageUrl = url
                 pendingAddressSearch?.activeUrl = url
+                if (desktopSiteEnabled) view.settings.userAgentString = DESKTOP_USER_AGENT
                 binding.progressBar.visibility = View.VISIBLE
                 videoPlaybackActive = false
                 detectedVideoBounds = null
@@ -1573,27 +1587,10 @@ class MainActivity : AppCompatActivity() {
                     view.postDelayed({ syncWebViewStripColor() }, 350)
                 }
 
-                // ── Desktop viewport override ──────────────────────────────
-                // Changing the UA alone is not enough; the site's own viewport
-                // meta tag keeps the render width at phone-width and triggers
-                // mobile CSS breakpoints.  Force a 1280 px desktop viewport
-                // whenever desktop mode is active.
-                if (desktopSiteEnabled) {
-                    view.evaluateJavascript("""
-                        (function(){
-                            var meta = document.querySelector('meta[name="viewport"]');
-                            if (meta) {
-                                meta.setAttribute('content',
-                                    'width=1280, initial-scale=' + (window.screen.width / 1280));
-                            } else {
-                                var m = document.createElement('meta');
-                                m.name    = 'viewport';
-                                m.content = 'width=1280, initial-scale=' + (window.screen.width / 1280);
-                                (document.head || document.documentElement).appendChild(m);
-                            }
-                        })();
-                    """.trimIndent(), null)
-                }
+                // Reapply after every document load. The installed observer and
+                // History API hooks keep the desktop viewport enforced if a site
+                // changes it later or navigates within a single-page app.
+                if (desktopSiteEnabled) applyDesktopViewportOverride(view)
 
                 // ── Re-apply active visual effects on every new page ──────
                 if (activeVisualEffects.isNotEmpty()) {
@@ -8002,13 +7999,114 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     // ── Helpers ───────────────────────────────────────────────────────────────
 
+    private fun applyDesktopViewportOverride(view: WebView) {
+        view.evaluateJavascript(
+            """
+            (function(){
+                var key = '__pwDesktopViewportController';
+                var controller = window[key];
+
+                function isViewportMeta(meta) {
+                    return meta && meta.tagName === 'META' &&
+                        (meta.getAttribute('name') || '').toLowerCase() === 'viewport';
+                }
+
+                function applyViewport() {
+                    var root = document.head || document.documentElement;
+                    if (!root) return;
+
+                    var screenWidth = window.screen && window.screen.width
+                        ? window.screen.width : 1280;
+                    var content = 'width=1280, initial-scale=' + (screenWidth / 1280);
+                    var metas = document.getElementsByTagName('meta');
+                    var found = false;
+                    for (var i = 0; i < metas.length; i++) {
+                        if (!isViewportMeta(metas[i])) continue;
+                        found = true;
+                        if (metas[i].getAttribute('content') !== content) {
+                            metas[i].setAttribute('content', content);
+                        }
+                    }
+
+                    if (!found) {
+                        var meta = document.createElement('meta');
+                        meta.name = 'viewport';
+                        meta.content = content;
+                        root.appendChild(meta);
+                    }
+                }
+
+                if (!controller) {
+                    controller = { apply: applyViewport, observer: null };
+                    window[key] = controller;
+
+                    var head = document.head || document.documentElement;
+                    if (head && window.MutationObserver) {
+                        controller.observer = new MutationObserver(function(records) {
+                            var relevant = records.some(function(record) {
+                                if (record.type === 'attributes') {
+                                    return record.target.tagName === 'META' &&
+                                        (record.attributeName === 'name' ||
+                                         (record.attributeName === 'content' &&
+                                          isViewportMeta(record.target)));
+                                }
+
+                                var nodes = Array.prototype.slice.call(record.addedNodes)
+                                    .concat(Array.prototype.slice.call(record.removedNodes));
+                                return nodes.some(function(node) {
+                                    if (isViewportMeta(node)) return true;
+                                    if (!node || node.nodeType !== 1 ||
+                                        !node.getElementsByTagName) return false;
+                                    var nestedMetas = node.getElementsByTagName('meta');
+                                    for (var i = 0; i < nestedMetas.length; i++) {
+                                        if (isViewportMeta(nestedMetas[i])) return true;
+                                    }
+                                    return false;
+                                });
+                            });
+                            if (relevant) controller.apply();
+                        });
+                        controller.observer.observe(head, {
+                            childList: true,
+                            subtree: true,
+                            attributes: true,
+                            attributeFilter: ['name', 'content']
+                        });
+                    }
+
+                    ['pushState', 'replaceState'].forEach(function(method) {
+                        var original = history[method];
+                        if (typeof original !== 'function') return;
+                        history[method] = function() {
+                            var result = original.apply(this, arguments);
+                            setTimeout(function() { controller.apply(); }, 0);
+                            return result;
+                        };
+                    });
+                    window.addEventListener('popstate', function() {
+                        controller.apply();
+                    });
+                    window.addEventListener('hashchange', function() {
+                        controller.apply();
+                    });
+                } else {
+                    controller.apply = applyViewport;
+                }
+
+                controller.apply();
+            })();
+            """.trimIndent(),
+            null
+        )
+    }
+
     /** Switches between mobile and desktop user-agent, then reloads. */
     private fun applyDesktopSite(enable: Boolean) {
         desktopSiteEnabled = enable
         getSharedPreferences(PREFS_NAME, MODE_PRIVATE)
             .edit().putBoolean(PREF_DESKTOP_SITE, enable).apply()
         binding.webView.settings.userAgentString = if (enable)
-            "Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/124.0.0.0 Safari/537.36"
+            DESKTOP_USER_AGENT
         else
             mobileUserAgent
         binding.webView.reload()

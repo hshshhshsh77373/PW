@@ -88,7 +88,7 @@ Enable or disable swipe-down to reload. Useful to turn off when accidentally tri
 Slider from **50 % to 200 %** in 5 % steps. Adjusts the WebView text size via `settings.textZoom`. Includes a **Reset** button to snap back to 100 %.
 
 #### Desktop Site
-Switches the User-Agent to a desktop Chrome string and forces a **1280 px viewport** — makes PW load in full desktop layout. Page reloads automatically on toggle.
+Switches the User-Agent to a desktop Chrome string and forces a **1280 px viewport** — makes PW load in full desktop layout. It stays enforced across page loads and same-domain SPA URL changes, including when a site rewrites its viewport tag. Page reloads automatically when the toggle changes.
 
 #### Default Startup Page
 Saves the **current page URL** as your home page. Used by the **Go Home** button in Tools.

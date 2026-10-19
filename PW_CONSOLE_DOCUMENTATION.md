@@ -1812,21 +1812,26 @@ This removes any element whose `class` attribute contains modal, popup, bottomsh
 
 ### 35.2 Desktop Site Viewport Injection
 
-When Desktop Site mode is toggled ON, in addition to changing the User-Agent, this JS is injected to override any mobile viewport `<meta>` tag:
+When Desktop Site mode is ON, Main PW uses a desktop User-Agent and forces a `1280 px` viewport after every page load and WebView history/URL change. An idempotent script also watches the page head and reasserts the viewport if the site adds, removes, or rewrites its viewport `<meta>` tag. History API route changes (`pushState`/`replaceState`), back/forward, and hash changes are covered without forcing a page reload.
+
+The controller's viewport operation is conceptually:
 
 ```js
-(function(){
-  var mv = document.querySelector('meta[name=viewport]');
-  if (mv) mv.setAttribute('content','width=1280');
-  else {
-    var m = document.createElement('meta');
-    m.name = 'viewport'; m.content = 'width=1280';
-    document.head.appendChild(m);
+function applyDesktopViewport() {
+  var content = 'width=1280, initial-scale=' + (window.screen.width / 1280);
+  var metas = document.querySelectorAll('meta[name="viewport"]');
+  if (!metas.length) {
+    var meta = document.createElement('meta');
+    meta.name = 'viewport';
+    meta.content = content;
+    (document.head || document.documentElement).appendChild(meta);
+    return;
   }
-})()
+  metas.forEach(function(meta) { meta.setAttribute('content', content); });
+}
 ```
 
-Forces the page to lay out at 1280 px wide, equivalent to a laptop browser.
+Forces the page to lay out at 1280 px wide, equivalent to a laptop browser. Toggling Desktop Site still reloads the current page so the new User-Agent is used for the request.
 
 ### 35.3 Video Detection Before Panel Open
 
