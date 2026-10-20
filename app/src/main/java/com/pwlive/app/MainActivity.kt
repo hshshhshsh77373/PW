@@ -84,6 +84,8 @@ class MainActivity : AppCompatActivity() {
     private var fileChooserCallback: ValueCallback<Array<Uri>>? = null
     private var cameraImageUri: Uri? = null
     private var pendingCustomScriptImportDialog: AlertDialog? = null
+    private var pendingCustomScriptImportManualOnly = false
+    private var customScriptsRunTabSelected = false
     private var pendingWebPermissionRequest: PermissionRequest? = null
     private var pendingWebPermissionResources: Array<String> = emptyArray()
     private var pendingGeolocationOrigin: String? = null
@@ -364,6 +366,8 @@ class MainActivity : AppCompatActivity() {
         private const val STATE_MAIN_WEBVIEW_URL = "main_webview_url"
         private const val STATE_MAIN_WEBVIEW_SNAPSHOT_TOKEN = "main_webview_snapshot_token"
         private const val STATE_AI_STARTUP_PROVIDER = "ai_startup_provider"
+        private const val STATE_CUSTOM_SCRIPTS_RUN_TAB = "custom_scripts_run_tab"
+        private const val STATE_CUSTOM_SCRIPT_IMPORT_MANUAL_ONLY = "custom_script_import_manual_only"
         private const val STATE_AI_STARTUP_DEFAULT_PENDING = "ai_startup_default_pending"
         private const val MAX_SAVED_WEBVIEW_URL_LENGTH = 8 * 1024
         private const val MAX_CONSOLE_LOGS_PER_DRAIN = 256
@@ -493,7 +497,7 @@ class MainActivity : AppCompatActivity() {
                     return@launch
                 }
 
-                if (importCustomScriptsJson(raw)) {
+                if (importCustomScriptsJson(raw, pendingCustomScriptImportManualOnly)) {
                     pendingCustomScriptImportDialog?.dismiss()
                     pendingCustomScriptImportDialog = null
                 }
@@ -504,6 +508,12 @@ class MainActivity : AppCompatActivity() {
     @SuppressLint("SetJavaScriptEnabled")
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        customScriptsRunTabSelected = savedInstanceState
+            ?.getBoolean(STATE_CUSTOM_SCRIPTS_RUN_TAB, false)
+            ?: false
+        pendingCustomScriptImportManualOnly = savedInstanceState
+            ?.getBoolean(STATE_CUSTOM_SCRIPT_IMPORT_MANUAL_ONLY, false)
+            ?: false
         activePipActivity = WeakReference(this)
         AppErrorDiagnostics.addListener(errorLogChangeListener)
 
@@ -9708,6 +9718,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     override fun onSaveInstanceState(outState: Bundle) {
         super.onSaveInstanceState(outState)
+        outState.putBoolean(STATE_CUSTOM_SCRIPTS_RUN_TAB, customScriptsRunTabSelected)
+        outState.putBoolean(
+            STATE_CUSTOM_SCRIPT_IMPORT_MANUAL_ONLY,
+            pendingCustomScriptImportManualOnly
+        )
         outState.putString(STATE_AI_STARTUP_PROVIDER, startupAiProviderId)
         outState.putBoolean(
             STATE_AI_STARTUP_DEFAULT_PENDING,
@@ -10269,10 +10284,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         prefs.getString(PREF_CS_ACTIVE, "")
             ?.split(",")?.filter { it.isNotBlank() }
-            ?.forEach { activeCustomScripts.add(it) }
+            ?.forEach { id ->
+                customScriptsList.firstOrNull { it.id == id && !it.manualOnly }
+                    ?.let { activeCustomScripts.add(it.id) }
+            }
 
         // Keep enabled flag in sync with activeCustomScripts
-        val synced = customScriptsList.map { cs -> cs.copy(enabled = activeCustomScripts.contains(cs.id)) }
+        val synced = customScriptsList.map { cs ->
+            cs.copy(enabled = !cs.manualOnly && activeCustomScripts.contains(cs.id))
+        }
         customScriptsList.clear(); customScriptsList.addAll(synced)
         movePinnedScriptsToTop()
     }
@@ -10424,7 +10444,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      */
     private fun injectCustomScriptsForTiming(view: WebView, pageUrl: String, timing: String) {
         val enabled = customScriptsList.filter { cs ->
-            cs.enabled && cs.runTiming == timing && isDomainAllowed(pageUrl, cs.domains)
+            !cs.manualOnly && cs.enabled && cs.runTiming == timing && isDomainAllowed(pageUrl, cs.domains)
         }
         if (enabled.isEmpty()) return
 
@@ -10534,9 +10554,66 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         container.addView(headerRow)
 
+        val showRunTab = customScriptsRunTabSelected
+        val toggleScripts = customScriptsList.filterNot { it.manualOnly }
+        val runScripts = customScriptsList.filter { it.manualOnly }
+        val visibleScripts = if (showRunTab) runScripts else toggleScripts
+
+        // ── Toggle / Run sub-tabs ─────────────────────────────────────────────
+        val modeTabs = LinearLayout(this).apply {
+            orientation = LinearLayout.HORIZONTAL
+            gravity = Gravity.CENTER_VERTICAL
+            setPadding(12.dp(), 0, 12.dp(), 4.dp())
+        }
+        fun modeChip(label: String, count: Int, selected: Boolean, runTab: Boolean): TextView =
+            TextView(this).apply {
+                text = "$label  ·  $count"
+                textSize = 10.5f
+                typeface = Typeface.DEFAULT_BOLD
+                gravity = Gravity.CENTER
+                setTextColor(if (selected) Color.WHITE else cSub)
+                setPadding(10.dp(), 7.dp(), 10.dp(), 7.dp())
+                layoutParams = LinearLayout.LayoutParams(
+                    0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f
+                ).apply {
+                    if (runTab) leftMargin = 5.dp() else rightMargin = 5.dp()
+                }
+                background = GradientDrawable().apply {
+                    cornerRadius = 9.dp().toFloat()
+                    if (selected) {
+                        setColor(cAccent)
+                    } else {
+                        setColor(Color.argb(22, 255, 255, 255))
+                        setStroke(1, Color.argb(70, 168, 156, 248))
+                    }
+                }
+                contentDescription = if (runTab) "Show manual Run scripts" else "Show Toggle scripts"
+                isSelected = selected
+                setOnClickListener {
+                    if (customScriptsRunTabSelected != runTab) {
+                        customScriptsRunTabSelected = runTab
+                        binding.root.post { refreshPanelContent() }
+                    }
+                }
+            }
+        modeTabs.addView(modeChip("TOGGLE SCRIPTS", toggleScripts.size, !showRunTab, false))
+        modeTabs.addView(modeChip("RUN SCRIPTS", runScripts.size, showRunTab, true))
+        container.addView(modeTabs)
+
+        container.addView(TextView(this).apply {
+            text = if (showRunTab) {
+                "Manual only · runs on this page when you tap Run"
+            } else {
+                "Persistent scripts · use the switch to enable or disable"
+            }
+            textSize = 10f
+            setTextColor(cSub)
+            setPadding(16.dp(), 0, 16.dp(), 7.dp())
+        })
+
         // ── Active count badge ────────────────────────────────────────────────
-        val activeCount = customScriptsList.count { it.enabled }
-        if (activeCount > 0) {
+        val activeCount = toggleScripts.count { it.enabled }
+        if (!showRunTab && activeCount > 0) {
             val badge = LinearLayout(this).apply {
                 orientation = LinearLayout.HORIZONTAL
                 setBackgroundColor(Color.argb(30, 124, 111, 247))
@@ -10557,12 +10634,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     setColor(Color.argb(40, 255, 107, 107)); cornerRadius = 14.dp().toFloat()
                 }
                 setOnClickListener {
-                    customScriptsList.filter { it.enabled }.forEach { cs ->
+                    customScriptsList.filter { !it.manualOnly && it.enabled }.forEach { cs ->
                         disableCustomScript(cs)
                         activeCustomScripts.remove(cs.id)
                     }
-                    val disabledAll = customScriptsList.map { it.copy(enabled = false) }
-                customScriptsList.clear(); customScriptsList.addAll(disabledAll)
+                    val disabledAll = customScriptsList.map { script ->
+                        if (script.manualOnly) script else script.copy(enabled = false)
+                    }
+                    customScriptsList.clear(); customScriptsList.addAll(disabledAll)
                     persistCustomScripts()
                     binding.root.post { refreshPanelContent() }
                 }
@@ -10573,9 +10652,9 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         // ── Search (shown once there are 4+ scripts) ──────────────────────────
         var searchQuery = ""
-        val searchField: EditText? = if (customScriptsList.size >= 4) {
+        val searchField: EditText? = if (visibleScripts.size >= 4) {
             EditText(this).apply {
-                hint = "🔍  Search scripts…"
+                hint = if (showRunTab) "🔍  Search run scripts…" else "🔍  Search toggle scripts…"
                 textSize = 12f; setTextColor(cText); setHintTextColor(cSub)
                 background = GradientDrawable().apply {
                     setColor(Color.parseColor("#211E45")); cornerRadius = 10.dp().toFloat()
@@ -10594,12 +10673,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         fun buildScriptCards(query: String) {
             cardsContainer.removeAllViews()
-            val filtered = if (query.isBlank()) customScriptsList
-                           else customScriptsList.filter {
+            val filtered = if (query.isBlank()) visibleScripts
+                           else visibleScripts.filter {
                                it.name.contains(query, true) || it.category.contains(query, true)
                            }
 
-            if (filtered.isEmpty() && customScriptsList.isNotEmpty()) {
+            if (filtered.isEmpty() && visibleScripts.isNotEmpty()) {
                 cardsContainer.addView(TextView(this).apply {
                     text = "No scripts match \"$query\""
                     textSize = 12f; setTextColor(cSub); gravity = Gravity.CENTER
@@ -10839,21 +10918,26 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
 
             // Empty state
-            if (customScriptsList.isEmpty()) {
+            if (visibleScripts.isEmpty()) {
                 cardsContainer.addView(LinearLayout(this).apply {
                     orientation = LinearLayout.VERTICAL
                     gravity     = Gravity.CENTER
                     setPadding(16.dp(), 24.dp(), 16.dp(), 16.dp())
                     addView(TextView(this@MainActivity).apply {
-                        text = "⚡"; textSize = 36f; gravity = Gravity.CENTER
+                        text = if (showRunTab) "▶" else "⚡"
+                        textSize = 36f; gravity = Gravity.CENTER
                     })
                     addView(TextView(this@MainActivity).apply {
-                        text = "No scripts yet"
+                        text = if (showRunTab) "No Run scripts yet" else "No Toggle scripts yet"
                         textSize = 14f; typeface = Typeface.DEFAULT_BOLD; setTextColor(cText); gravity = Gravity.CENTER
                         setPadding(0, 8.dp(), 0, 4.dp())
                     })
                     addView(TextView(this@MainActivity).apply {
-                        text = "Tap + Add Script to create a manual script or\npermanent JavaScript toggle"
+                        text = if (showRunTab) {
+                            "Add or import scripts here. They run only when you tap Run."
+                        } else {
+                            "Add or import scripts here. They keep the existing on/off toggle behavior."
+                        }
                         textSize = 12f; setTextColor(cSub); gravity = Gravity.CENTER
                     })
                 })
@@ -10888,14 +10972,18 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 }
                 setOnClickListener { action() }
             }
-        ioRow.addView(ioBtn("📤 Export All", cAccent2) { exportCustomScripts() })
-        ioRow.addView(ioBtn("📥 Import",     cAccent2) { importCustomScripts() })
+        ioRow.addView(ioBtn("📤 Export ${if (showRunTab) "Run" else "Toggle"}", cAccent2) {
+            exportCustomScripts(showRunTab)
+        })
+        ioRow.addView(ioBtn("📥 Import ${if (showRunTab) "Run" else "Toggle"}", cAccent2) {
+            importCustomScripts(showRunTab)
+        })
         container.addView(ioRow)
         container.addView(div())
 
         // ── Add Script button ─────────────────────────────────────────────────
         container.addView(TextView(this).apply {
-            text = "＋  Add Script"
+            text = if (showRunTab) "＋  Add Run Script" else "＋  Add Toggle Script"
             textSize = 14f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(Color.WHITE); gravity = Gravity.CENTER
             setPadding(0, 13.dp(), 0, 13.dp())
@@ -10907,14 +10995,23 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             }
             elevation = 4.dp().toFloat()
             setOnClickListener {
-                showAddEditScriptDialog(null) { newScript ->
-                    customScriptsList.add(newScript)
-                    if (newScript.enabled) {
-                        activeCustomScripts.add(newScript.id)
-                        injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", newScript.runTiming)
+                showAddEditScriptDialog(null, manualOnlyForNewScript = showRunTab) { newScript ->
+                    val savedScript = if (showRunTab) newScript.copy(enabled = false) else newScript
+                    customScriptsList.add(savedScript)
+                    if (savedScript.enabled) {
+                        activeCustomScripts.add(savedScript.id)
+                        injectCustomScriptsForTiming(
+                            binding.webView,
+                            binding.webView.url ?: "",
+                            savedScript.runTiming
+                        )
                     }
                     persistCustomScripts()
-                    Toast.makeText(this@MainActivity, "✓ Script \"${newScript.name}\" saved!", Toast.LENGTH_SHORT).show()
+                    Toast.makeText(
+                        this@MainActivity,
+                        "✓ Script \"${savedScript.name}\" saved!",
+                        Toast.LENGTH_SHORT
+                    ).show()
                     binding.root.post { refreshPanelContent() }
                 }
             }
@@ -10931,6 +11028,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
      */
     private fun openDetectedScriptEditor(rawCode: String, languageHint: String? = null) {
         val code = normalizeDetectedJavaScript(rawCode, languageHint) ?: return
+        customScriptsRunTabSelected = false
         showAddEditScriptDialog(
             existing        = null,
             prefilledScript = code,
@@ -11128,12 +11226,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         existing: CustomScript?,
         prefilledScript: String? = null,
         autoAiFill: Boolean = false,
+        manualOnlyForNewScript: Boolean = false,
         onSave: (CustomScript) -> Unit
     ) {
         val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
 
         val isEdit = existing != null
+        val isRunScript = existing?.manualOnly ?: manualOnlyForNewScript
         val C_BG   = Color.parseColor("#1A1836")
         val C_TEXT = Color.parseColor("#EDE9FF")
         val C_SUB  = Color.parseColor("#9892C8")
@@ -11166,11 +11266,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             addView(LinearLayout(this@MainActivity).apply {
                 orientation = LinearLayout.VERTICAL
                 addView(TextView(this@MainActivity).apply {
-                    text = if (isEdit) "Edit Script" else "New Custom Script"
+                    text = if (isEdit) "Edit Script" else if (isRunScript) "New Run Script" else "New Toggle Script"
                     textSize = 15f; typeface = Typeface.DEFAULT_BOLD; setTextColor(C_TEXT)
                 })
                 addView(TextView(this@MainActivity).apply {
-                    text = "Persists across page loads & restarts"
+                    text = if (isRunScript) {
+                        "Runs only when you tap Run; never runs on page load"
+                    } else {
+                        "Use its toggle to start or stop page-load execution"
+                    }
                     textSize = 10f; setTextColor(C_SUB); setPadding(0, 2.dp(), 0, 0)
                 })
             })
@@ -11322,7 +11426,9 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         root.addView(categoryField)
 
         // ── Run timing ────────────────────────────────────────────────────────
-        root.addView(labelRow("Run Timing"))
+        val runTimingLabel = labelRow("Run Timing")
+        runTimingLabel.visibility = if (isRunScript) View.GONE else View.VISIBLE
+        root.addView(runTimingLabel)
         var chosenTiming = existing?.runTiming ?: "page_end"
 
         val btnPageEnd   = TextView(this)
@@ -11354,11 +11460,15 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             orientation = LinearLayout.HORIZONTAL
             setPadding(14.dp(), 4.dp(), 14.dp(), 4.dp())
             addView(btnPageEnd); addView(btnPageStart)
+            visibility = if (isRunScript) View.GONE else View.VISIBLE
         })
 
         // ── Domain filter ─────────────────────────────────────────────────────
-        root.addView(labelRow("Run only on domains (blank = everywhere)"))
+        val domainFilterLabel = labelRow("Run only on domains (blank = everywhere)")
+        domainFilterLabel.visibility = if (isRunScript) View.GONE else View.VISIBLE
+        root.addView(domainFilterLabel)
         val domainsField = editField("e.g. pw.live, youtube.com", initVal = existing?.domains ?: "")
+        domainsField.visibility = if (isRunScript) View.GONE else View.VISIBLE
         root.addView(domainsField)
 
         // ── "AI Fill All" shortcut ────────────────────────────────────────────
@@ -11450,7 +11560,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     runTiming = chosenTiming,
                     domains   = domainsField.text.toString().trim(),
                     pinned    = existing?.pinned ?: false,
-                    manualOnly = existing?.manualOnly ?: false
+                    manualOnly = existing?.manualOnly ?: manualOnlyForNewScript
                 )
                 dialog.dismiss()
                 onSave(savedScript)
@@ -11574,12 +11684,14 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     // ── Import / Export ───────────────────────────────────────────────────────
 
-    private fun exportCustomScripts() {
-        if (customScriptsList.isEmpty()) {
-            Toast.makeText(this, "No scripts to export", Toast.LENGTH_SHORT).show(); return
+    private fun exportCustomScripts(manualOnly: Boolean) {
+        val scriptsToExport = customScriptsList.filter { it.manualOnly == manualOnly }
+        val typeLabel = if (manualOnly) "Run" else "Toggle"
+        if (scriptsToExport.isEmpty()) {
+            Toast.makeText(this, "No $typeLabel scripts to export", Toast.LENGTH_SHORT).show(); return
         }
         val arr = org.json.JSONArray()
-        customScriptsList.forEach { cs ->
+        scriptsToExport.forEach { cs ->
             arr.put(org.json.JSONObject()
                 .put("id", cs.id).put("name", cs.name).put("icon", cs.icon)
                 .put("script", cs.script).put("enabled", cs.enabled)
@@ -11589,7 +11701,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         val json = arr.toString(2)
         try {
-            val f = File(cacheDir, "custom_scripts_export.json")
+            val f = File(cacheDir, "custom_${typeLabel.lowercase()}_scripts_export.json")
             f.writeText(json)
             val uri = androidx.core.content.FileProvider.getUriForFile(
                 this, "${packageName}.fileprovider", f)
@@ -11597,18 +11709,24 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 Intent(Intent.ACTION_SEND).apply {
                     type = "application/json"
                     putExtra(Intent.EXTRA_STREAM, uri)
-                    putExtra(Intent.EXTRA_SUBJECT, "Custom Scripts Export")
+                    putExtra(Intent.EXTRA_SUBJECT, "$typeLabel Scripts Export")
                     addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
-                }, "Export ${customScriptsList.size} scripts"))
+                }, "Export ${scriptsToExport.size} $typeLabel scripts"))
         } catch (_: Exception) {
             val cm = getSystemService(Context.CLIPBOARD_SERVICE) as android.content.ClipboardManager
             cm.setPrimaryClip(android.content.ClipData.newPlainText("custom_scripts", json))
-            Toast.makeText(this, "📋 JSON copied to clipboard (${customScriptsList.size} scripts)", Toast.LENGTH_LONG).show()
+            Toast.makeText(
+                this,
+                "📋 $typeLabel scripts JSON copied to clipboard (${scriptsToExport.size} scripts)",
+                Toast.LENGTH_LONG
+            ).show()
         }
     }
 
     @SuppressLint("SetTextI18n")
-    private fun importCustomScripts() {
+    private fun importCustomScripts(manualOnly: Boolean) {
+        pendingCustomScriptImportManualOnly = manualOnly
+        val typeLabel = if (manualOnly) "Run" else "Toggle"
         val dp = resources.displayMetrics.density
         fun Int.dp() = (this * dp + 0.5f).toInt()
         val C_BG   = Color.parseColor("#1A1836")
@@ -11620,11 +11738,12 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             setBackgroundColor(C_BG); setPadding(16.dp(), 16.dp(), 16.dp(), 8.dp())
         }
         root.addView(TextView(this).apply {
-            text = "📥  Import Scripts"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
+            text = "📥  Import $typeLabel Scripts"; textSize = 15f; typeface = Typeface.DEFAULT_BOLD
             setTextColor(C_TEXT); setPadding(0, 0, 0, 4.dp())
         })
         root.addView(TextView(this).apply {
-            text = "Paste JSON exported from this app or choose its JSON file.\nDuplicate IDs are skipped. Imported scripts start disabled."
+            text = "Paste JSON exported from this app or choose its JSON file.\n" +
+                "Imported scripts will be saved as $typeLabel scripts and start disabled. Duplicate IDs are skipped."
             textSize = 11f; setTextColor(C_SUB); setPadding(0, 0, 0, 10.dp())
         })
         val pasteField = EditText(this).apply {
@@ -11719,18 +11838,20 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         }
         dialog.setOnShowListener {
             dialog.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener {
-                if (importCustomScriptsJson(pasteField.text.toString())) dialog.dismiss()
+                if (importCustomScriptsJson(pasteField.text.toString(), manualOnly)) dialog.dismiss()
             }
         }
         dialog.show()
     }
 
-    private fun importCustomScriptsJson(rawJson: String): Boolean {
+    private fun importCustomScriptsJson(rawJson: String, targetManualOnly: Boolean? = null): Boolean {
         val raw = rawJson.trim()
         if (raw.isBlank()) {
             Toast.makeText(this, "Nothing to import", Toast.LENGTH_SHORT).show()
             return false
         }
+        val typeLabel = targetManualOnly?.let { if (it) "Run" else "Toggle" }.orEmpty()
+        val importedTypeLabel = if (typeLabel.isBlank()) "" else "$typeLabel "
 
         return try {
             val arr = org.json.JSONArray(raw)
@@ -11755,7 +11876,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                         runTiming = o.optString("runTiming", "page_end"),
                         domains = o.optString("domains", ""),
                         pinned = o.optBoolean("pinned", false),
-                        manualOnly = o.optBoolean("manualOnly", false)
+                        manualOnly = targetManualOnly ?: o.optBoolean("manualOnly", false)
                     )
                 )
             }
@@ -11764,7 +11885,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             persistCustomScripts()
             Toast.makeText(
                 this,
-                "✓ Imported ${toImport.size} script${if (toImport.size != 1) "s" else ""}" +
+                "✓ Imported ${toImport.size} ${importedTypeLabel}script${if (toImport.size != 1) "s" else ""}" +
                     if (skipped > 0) " ($skipped skipped)" else "",
                 Toast.LENGTH_LONG
             ).show()
