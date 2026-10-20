@@ -225,7 +225,8 @@ class MainActivity : AppCompatActivity() {
         val category: String = "",
         val runTiming: String = "page_end",
         val domains: String = "",
-        val pinned: Boolean = false
+        val pinned: Boolean = false,
+        val manualOnly: Boolean = false
     )
     private val consoleLog           = mutableListOf<ConsoleEntry>()
     private val consoleLogQueueLock = Any()
@@ -390,6 +391,7 @@ class MainActivity : AppCompatActivity() {
         const val PREF_CS_ACTIVE              = "custom_scripts_active"    // comma-sep enabled IDs
         const val PREF_CS_ORDER               = "custom_scripts_order"     // comma-sep ordered IDs
         private const val PREF_CS_PW_BUNDLE_SEEDED = "custom_scripts_pw_bundle_seeded_v1"
+        private const val PREF_CS_AAKASH_MANUAL_SEEDED = "custom_scripts_aakash_manual_seeded_v1"
         private const val CS_ID_PW_NEXT_LECTURE_V24 = "pw_next_lecture_v24"
         private const val CS_ID_PW_SUBJECT_NAV_V52 = "pw_subject_navigation_buttons_v52"
 
@@ -562,6 +564,7 @@ class MainActivity : AppCompatActivity() {
         // Load saved custom scripts
         loadCustomScriptsFromPrefs(prefs)
         seedBundledPwScriptsIfNeeded(prefs)
+        seedAakashManualScriptsIfNeeded(prefs)
 
         // Keep screen on — honour saved preference
         if (keepScreenOnEnabled) {
@@ -10253,7 +10256,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     category  = o.optString("category", ""),
                     runTiming = o.optString("runTiming", "page_end"),
                     domains   = o.optString("domains", ""),
-                    pinned    = o.optBoolean("pinned", false)
+                    pinned    = o.optBoolean("pinned", false),
+                    manualOnly = o.optBoolean("manualOnly", false)
                 )
                 tmpMap[cs.id] = cs
             }
@@ -10312,6 +10316,52 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         prefs.edit().putBoolean(PREF_CS_PW_BUNDLE_SEEDED, true).apply()
     }
 
+    private fun seedAakashManualScriptsIfNeeded(prefs: android.content.SharedPreferences) {
+        if (prefs.getBoolean(PREF_CS_AAKASH_MANUAL_SEEDED, false)) return
+
+        val scripts = listOf(
+            CustomScript(
+                id = "cs_pw_digital_book_manual",
+                name = "PwDigitalBook",
+                icon = "📚",
+                script = assets.open("manual_scripts/PwDigitalBook.js")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() },
+                enabled = false,
+                category = "Aakash eBooks",
+                runTiming = "manual",
+                manualOnly = true
+            ),
+            CustomScript(
+                id = "cs_aakash_ebook_chapter_manual",
+                name = "AakashEbookChapter",
+                icon = "📖",
+                script = assets.open("manual_scripts/AakashEbookChapter.js")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() },
+                enabled = false,
+                category = "Aakash eBooks",
+                runTiming = "manual",
+                manualOnly = true
+            ),
+            CustomScript(
+                id = "cs_automate_aakash_ebook_manual",
+                name = "AutomateAakashEbook",
+                icon = "⚙️",
+                script = assets.open("manual_scripts/AutomateAakashEbook.js")
+                    .bufferedReader(Charsets.UTF_8).use { it.readText() },
+                enabled = false,
+                category = "Aakash eBooks",
+                runTiming = "manual",
+                manualOnly = true
+            )
+        )
+        val existingIds = customScriptsList.mapTo(mutableSetOf()) { it.id }
+        scripts.forEach { script ->
+            if (existingIds.add(script.id)) customScriptsList.add(script)
+        }
+        persistCustomScripts()
+        prefs.edit().putBoolean(PREF_CS_AAKASH_MANUAL_SEEDED, true).apply()
+    }
+
     private fun movePinnedScriptsToTop() {
         val ordered = customScriptsList.filter { it.pinned } + customScriptsList.filterNot { it.pinned }
         customScriptsList.clear()
@@ -10332,6 +10382,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     .put("runTiming", cs.runTiming)
                     .put("domains",   cs.domains)
                     .put("pinned",    cs.pinned)
+                    .put("manualOnly", cs.manualOnly)
             )
         }
         val orderStr = customScriptsList.joinToString(",") { it.id }
@@ -10346,6 +10397,17 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         val clipboard = getSystemService(Context.CLIPBOARD_SERVICE) as ClipboardManager
         clipboard.setPrimaryClip(ClipData.newPlainText("${script.name} script", script.script))
         Toast.makeText(this, "Copied full script: ${script.name}", Toast.LENGTH_SHORT).show()
+    }
+
+    private fun runManualCustomScript(script: CustomScript) {
+        if (binding.webView.url.isNullOrBlank()) {
+            Toast.makeText(this, "Open the target page before running this script", Toast.LENGTH_SHORT).show()
+            return
+        }
+        // Evaluate the stored source directly; don't enable it or wrap it in the
+        // page-load toggle lifecycle.
+        binding.webView.evaluateJavascript(script.script, null)
+        Toast.makeText(this, "Running ${script.name}", Toast.LENGTH_SHORT).show()
     }
 
     // ── Injection & cleanup ───────────────────────────────────────────────────
@@ -10627,7 +10689,13 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 metaCol.addView(titleRow)
                 val metaTxt = buildString {
                     if (cs.category.isNotBlank()) append("${cs.category}  ·  ")
-                    append(if (cs.runTiming == "page_start") "At page start" else "After load")
+                    append(
+                        when {
+                            cs.manualOnly -> "Run when tapped"
+                            cs.runTiming == "page_start" -> "At page start"
+                            else -> "After load"
+                        }
+                    )
                     if (cs.domains.isNotBlank()) append("  ·  ${cs.domains.split(",").first().trim()}")
                     append("  ·  ${cs.script.lines().size} lines")
                 }
@@ -10709,39 +10777,62 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     }
                 })
 
-                // Toggle switch
-                cardWrap.addView(android.widget.Switch(this).apply {
-                    isChecked = isOn
-                    thumbTintList = android.content.res.ColorStateList.valueOf(
-                        if (isOn) cSuccess else Color.parseColor("#6B6B8F"))
-                    trackTintList = android.content.res.ColorStateList.valueOf(
-                        if (isOn) Color.argb(100, Color.red(cSuccess), Color.green(cSuccess), Color.blue(cSuccess))
-                        else Color.parseColor("#30FFFFFF"))
-                    layoutParams = LinearLayout.LayoutParams(
-                        LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
-                    ).apply { rightMargin = 8.dp() }
-                    setOnLongClickListener(pinToggleListener)
-                    setOnCheckedChangeListener { _, wantOn ->
-                        thumbTintList = android.content.res.ColorStateList.valueOf(
-                            if (wantOn) cSuccess else Color.parseColor("#6B6B8F"))
-                        trackTintList = android.content.res.ColorStateList.valueOf(
-                            if (wantOn) Color.argb(100, Color.red(cSuccess), Color.green(cSuccess), Color.blue(cSuccess))
-                            else Color.parseColor("#30FFFFFF"))
-
-                        val idx = customScriptsList.indexOfFirst { it.id == csRef.id }
-                        if (idx < 0) return@setOnCheckedChangeListener
-                        val updated = customScriptsList[idx].copy(enabled = wantOn)
-                        customScriptsList[idx] = updated
-                        if (wantOn) {
-                            activeCustomScripts.add(csRef.id)
-                            injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", updated.runTiming)
-                        } else {
-                            activeCustomScripts.remove(csRef.id)
-                            disableCustomScript(updated)
+                if (cs.manualOnly) {
+                    cardWrap.addView(TextView(this).apply {
+                        text = "▶ Run"
+                        textSize = 11f
+                        typeface = Typeface.DEFAULT_BOLD
+                        setTextColor(Color.WHITE)
+                        gravity = Gravity.CENTER
+                        minWidth = 58.dp()
+                        setPadding(8.dp(), 8.dp(), 8.dp(), 8.dp())
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT,
+                            LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { rightMargin = 8.dp() }
+                        background = GradientDrawable().apply {
+                            setColor(cAccent)
+                            cornerRadius = 8.dp().toFloat()
                         }
-                        persistCustomScripts()
-                    }
-                })
+                        contentDescription = "Run ${cs.name} on the current page"
+                        setOnLongClickListener(pinToggleListener)
+                        setOnClickListener { runManualCustomScript(csRef) }
+                    })
+                } else {
+                    // Existing saved scripts retain their original toggle behavior.
+                    cardWrap.addView(android.widget.Switch(this).apply {
+                        isChecked = isOn
+                        thumbTintList = android.content.res.ColorStateList.valueOf(
+                            if (isOn) cSuccess else Color.parseColor("#6B6B8F"))
+                        trackTintList = android.content.res.ColorStateList.valueOf(
+                            if (isOn) Color.argb(100, Color.red(cSuccess), Color.green(cSuccess), Color.blue(cSuccess))
+                            else Color.parseColor("#30FFFFFF"))
+                        layoutParams = LinearLayout.LayoutParams(
+                            LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT
+                        ).apply { rightMargin = 8.dp() }
+                        setOnLongClickListener(pinToggleListener)
+                        setOnCheckedChangeListener { _, wantOn ->
+                            thumbTintList = android.content.res.ColorStateList.valueOf(
+                                if (wantOn) cSuccess else Color.parseColor("#6B6B8F"))
+                            trackTintList = android.content.res.ColorStateList.valueOf(
+                                if (wantOn) Color.argb(100, Color.red(cSuccess), Color.green(cSuccess), Color.blue(cSuccess))
+                                else Color.parseColor("#30FFFFFF"))
+
+                            val idx = customScriptsList.indexOfFirst { it.id == csRef.id }
+                            if (idx < 0) return@setOnCheckedChangeListener
+                            val updated = customScriptsList[idx].copy(enabled = wantOn)
+                            customScriptsList[idx] = updated
+                            if (wantOn) {
+                                activeCustomScripts.add(csRef.id)
+                                injectCustomScriptsForTiming(binding.webView, binding.webView.url ?: "", updated.runTiming)
+                            } else {
+                                activeCustomScripts.remove(csRef.id)
+                                disableCustomScript(updated)
+                            }
+                            persistCustomScripts()
+                        }
+                    })
+                }
 
                 cardsContainer.addView(cardWrap)
                 cardsContainer.addView(div())
@@ -10762,7 +10853,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                         setPadding(0, 8.dp(), 0, 4.dp())
                     })
                     addView(TextView(this@MainActivity).apply {
-                        text = "Tap + Add Script to create your first\npermanent JavaScript toggle"
+                        text = "Tap + Add Script to create a manual script or\npermanent JavaScript toggle"
                         textSize = 12f; setTextColor(cSub); gravity = Gravity.CENTER
                     })
                 })
@@ -11358,7 +11449,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                     category  = categoryField.text.toString().trim(),
                     runTiming = chosenTiming,
                     domains   = domainsField.text.toString().trim(),
-                    pinned    = existing?.pinned ?: false
+                    pinned    = existing?.pinned ?: false,
+                    manualOnly = existing?.manualOnly ?: false
                 )
                 dialog.dismiss()
                 onSave(savedScript)
@@ -11492,7 +11584,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                 .put("id", cs.id).put("name", cs.name).put("icon", cs.icon)
                 .put("script", cs.script).put("enabled", cs.enabled)
                 .put("category", cs.category).put("runTiming", cs.runTiming)
-                .put("domains", cs.domains).put("pinned", cs.pinned))
+                .put("domains", cs.domains).put("pinned", cs.pinned)
+                .put("manualOnly", cs.manualOnly))
         }
         val json = arr.toString(2)
         try {
@@ -11661,7 +11754,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                         category = o.optString("category", ""),
                         runTiming = o.optString("runTiming", "page_end"),
                         domains = o.optString("domains", ""),
-                        pinned = o.optBoolean("pinned", false)
+                        pinned = o.optBoolean("pinned", false),
+                        manualOnly = o.optBoolean("manualOnly", false)
                     )
                 )
             }
