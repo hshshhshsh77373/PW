@@ -74,6 +74,8 @@ dependencies {
     implementation 'androidx.constraintlayout:constraintlayout:2.1.4'
     implementation 'androidx.swiperefreshlayout:swiperefreshlayout:1.1.0'
     implementation 'androidx.webkit:webkit:1.11.0'
+    // Serves the bundled Chromium DevTools frontend from a loopback-only server.
+    implementation 'org.nanohttpd:nanohttpd:2.3.1'
     // WindowCompat for safe fullscreen across all API levels
     implementation 'androidx.core:core:1.13.1'
     // Coroutines for background downloads

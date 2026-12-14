@@ -239,6 +239,7 @@ class MainActivity : AppCompatActivity() {
     @Volatile private var latestConsoleBadge = ConsoleBadge(0, 0, 0)
     private var isConsoleMode        = false
     private var isConsoleInPanelTab  = false
+    private var devToolsController: WebViewDevToolsController? = null
     private var terminalBoundsSyncPosted = false
     private var lastTerminalBoundsCommand: String? = null
     private var chipBarWrapper       : LinearLayout? = null
@@ -2797,12 +2798,11 @@ class MainActivity : AppCompatActivity() {
             binding.webView.loadUrl(goHomeUrl)
         }
 
-        // ── Instant JS Console button ───────────────────────────────────────
-        // This is the same action used by the JS Console row in the panel.
-        val consoleHeaderBtn = ImageButton(this).apply {
-            contentDescription = "Open JavaScript Console"
+        // The header opens Chromium DevTools; the existing JS Console actions remain separate.
+        val devToolsHeaderBtn = ImageButton(this).apply {
+            contentDescription = "Open Chromium DevTools"
             setColorFilter(C_ACCENT2)
-            setImageResource(R.drawable.ic_console)
+            setImageResource(R.drawable.ic_devtools)
             val size = 36.dp()
             layoutParams = LinearLayout.LayoutParams(size, size).apply { leftMargin = 4.dp() }
             background = GradientDrawable().apply {
@@ -2811,7 +2811,7 @@ class MainActivity : AppCompatActivity() {
                 cornerRadius = 18.dp().toFloat()
             }
             setPadding(9.dp(), 9.dp(), 9.dp(), 9.dp())
-            setOnClickListener { openConsoleMode() }
+            setOnClickListener { openChromiumDevTools() }
         }
 
         // ── AI provider switcher button (shown only when AI tab is active) ──────
@@ -2853,7 +2853,7 @@ class MainActivity : AppCompatActivity() {
         updateAiProviderBtnAppearance()
 
         header.addView(aiSwitchBtn)
-        header.addView(consoleHeaderBtn)
+        header.addView(devToolsHeaderBtn)
         header.addView(pencilBtn)
         header.addView(refreshBtn)
         header.addView(goHomeHeaderBtn)
@@ -8182,7 +8182,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     private fun showTerminalTabConsole() {
-        if (activeFilterChip != "terminal") return
+        if (activeFilterChip != "terminal" || devToolsController?.isShowing == true) return
         setTerminalTabPanelSurface(transparent = true)
         if (isConsoleInPanelTab) return
 
@@ -8227,6 +8227,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     // ── JS Console mode ───────────────────────────────────────────────────────
 
     private fun openConsoleMode() {
+        if (devToolsController?.isShowing == true) return
         if (isConsoleInPanelTab) {
             isConsoleInPanelTab = false
             lastTerminalBoundsCommand = null
@@ -8289,6 +8290,47 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         isMinimized = false
         miniPillView?.visibility = View.GONE
         panelCard?.visibility = View.VISIBLE
+    }
+
+    private fun openChromiumDevTools() {
+        if (devToolsController?.isShowing == true) return
+
+        if (isConsoleMode) closeConsoleMode()
+        val restoreTerminalConsole =
+            activeFilterChip == "terminal" && isConsoleInPanelTab && panelCard?.isShown == true
+        if (isConsoleInPanelTab) hideTerminalTabConsole()
+        setPageConsoleInstrumentationEnabled(false)
+
+        val controller = WebViewDevToolsController(
+            activity = this,
+            inspectedWebView = binding.webView,
+            onClosed = {
+                devToolsController = null
+                setPageConsoleInstrumentationEnabled(true)
+                if (restoreTerminalConsole && activeFilterChip == "terminal" &&
+                    panelCard?.isShown == true && !isFinishing && !isDestroyed
+                ) {
+                    showTerminalTabConsole()
+                }
+            }
+        )
+        devToolsController = controller
+        try {
+            controller.show()
+        } catch (exception: Exception) {
+            if (devToolsController === controller) devToolsController = null
+            setPageConsoleInstrumentationEnabled(true)
+            if (restoreTerminalConsole && activeFilterChip == "terminal" &&
+                panelCard?.isShown == true && !isFinishing && !isDestroyed
+            ) {
+                showTerminalTabConsole()
+            }
+            Toast.makeText(
+                this,
+                "Could not open Chromium DevTools: ${exception.localizedMessage ?: "startup failed"}",
+                Toast.LENGTH_LONG
+            ).show()
+        }
     }
 
     private fun friendlyFolderName(uri: Uri): String {
@@ -8692,18 +8734,37 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
         if (view === binding.webView) lastTerminalBoundsCommand = null
         val js = loadAsset("pw_console.js")
         if (js != null) {
-            // Inject the full production console overlay
-            view.evaluateJavascript(js, null)
+            view.evaluateJavascript(js) {
+                if (view === binding.webView && devToolsController?.isShowing == true) {
+                    setPageConsoleInstrumentationEnabled(false)
+                }
+            }
         } else {
             // Fallback: lightweight bridge-only hooks if asset is missing
             view.evaluateJavascript("""
                 (function(){
                     if(window.__pwConsoleHooked) return;
                     window.__pwConsoleHooked = true;
-                    var _orig = {};
-                    ['log','warn','error','info','debug'].forEach(function(m){
-                        _orig[m] = console[m] ? console[m].bind(console) : function(){};
-                        console[m] = function(){
+                    var names = ['log','warn','error','info','debug'];
+                    var originals = {};
+                    var nativeMethods = {};
+                    var wrappers = {};
+                    var enabled = false;
+                    function errorListener(e){
+                        try{ AndroidConsole.log('error', (e.message||'Script error')+(e.filename?' @ '+e.filename+(e.lineno?':'+e.lineno:''):'')); }catch(ex){}
+                    }
+                    function rejectionListener(e){
+                        try{
+                            var msg = e.reason instanceof Error ? e.reason.toString() : 'Unhandled Promise: '+String(e.reason||'Unknown');
+                            AndroidConsole.log('error', msg);
+                        }catch(ex){}
+                    }
+                    function enable(){
+                      if(enabled) return;
+                      names.forEach(function(m){
+                        nativeMethods[m] = console[m];
+                        originals[m] = console[m] ? console[m].bind(console) : function(){};
+                        wrappers[m] = function(){
                             var args = Array.prototype.slice.call(arguments);
                             var msg = args.map(function(a){
                                 try {
@@ -8713,21 +8774,46 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
                                 } catch(e){ return '[Unserializable]'; }
                             }).join(' ');
                             try{ AndroidConsole.log(m, msg); }catch(ex){}
-                            _orig[m].apply(console, arguments);
+                            originals[m].apply(console, arguments);
                         };
-                    });
-                    window.addEventListener('error', function(e){
-                        try{ AndroidConsole.log('error', (e.message||'Script error')+(e.filename?' @ '+e.filename+(e.lineno?':'+e.lineno:''):'')); }catch(ex){}
-                    });
-                    window.addEventListener('unhandledrejection', function(e){
-                        try{
-                            var msg = e.reason instanceof Error ? e.reason.toString() : 'Unhandled Promise: '+String(e.reason||'Unknown');
-                            AndroidConsole.log('error', msg);
-                        }catch(ex){}
-                    });
+                        console[m] = wrappers[m];
+                      });
+                      window.addEventListener('error', errorListener);
+                      window.addEventListener('unhandledrejection', rejectionListener);
+                      enabled = true;
+                    }
+                    function disable(){
+                      if(!enabled) return;
+                      names.forEach(function(m){
+                        try{ if(console[m]===wrappers[m]) console[m]=nativeMethods[m]; }catch(e){}
+                      });
+                      window.removeEventListener('error', errorListener);
+                      window.removeEventListener('unhandledrejection', rejectionListener);
+                      enabled = false;
+                    }
+                    window.__pwConsoleHookControl = {
+                      setEnabled:function(value){ if(value) enable(); else disable(); }
+                    };
+                    enable();
                 })();
-            """.trimIndent(), null)
+            """.trimIndent()) {
+                if (view === binding.webView && devToolsController?.isShowing == true) {
+                    setPageConsoleInstrumentationEnabled(false)
+                }
+            }
         }
+    }
+
+    private fun setPageConsoleInstrumentationEnabled(enabled: Boolean) {
+        if (!::binding.isInitialized || isFinishing || isDestroyed) return
+        binding.webView.evaluateJavascript(
+            "(function(){var c=window.__pwConsole;" +
+                "if(c&&typeof c.setInstrumentationEnabled==='function')" +
+                "c.setInstrumentationEnabled($enabled);" +
+                "var f=window.__pwConsoleHookControl;" +
+                "if(f&&typeof f.setEnabled==='function')f.setEnabled($enabled);})();",
+            null
+        )
     }
 
     /**
@@ -9632,6 +9718,7 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
     override fun onBackPressed() {
         when {
+            devToolsController?.isShowing == true -> devToolsController?.close()
             binding.fullscreenContainer.visibility == View.VISIBLE -> { /* onHideCustomView handles it */ }
             binding.webView.canGoBack() -> binding.webView.goBack()
             else -> super.onBackPressed()
@@ -9843,6 +9930,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     override fun onDestroy() {
+        devToolsController?.dispose()
+        devToolsController = null
         studyToolsPanel?.dispose()
         studyToolsPanel = null
         siteDataPanel?.dispose()

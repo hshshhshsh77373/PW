@@ -59,6 +59,12 @@ The panel is organized into **filter chips**. Chips can be **long-press dragged*
 | **Tools** | Go Home, Clear Cache, Reload Page, JS Console |
 | **VideoPlayer** | Video Status, Playback Speed, Player Lock |
 
+### Chromium DevTools
+
+The DevTools icon in the floating-panel header opens the bundled Chromium DevTools frontend against the app's existing main WebView. It runs in a separate full-screen surface; closing it returns to the same page without reloading it. The existing JavaScript console remains available from the Tools chip and Terminal chip, and is hidden while DevTools is open.
+
+The bundled frontend is copied unchanged from the provided Developer Tools Browser checkout. While DevTools is open, the app temporarily restores the page's original console methods and error handlers; the app's console instrumentation is re-enabled when DevTools closes. The app's ad blocker remains active and can synthesize blocked responses, so the Network panel cannot be treated as a complete record of requests that never reached the network. The panels and protocol operations available at runtime depend on the Android System WebView's CDP implementation; desktop feature parity is not guaranteed.
+
 ---
 
 ### 🔒 Controls

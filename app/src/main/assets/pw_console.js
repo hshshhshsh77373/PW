@@ -55,8 +55,18 @@
   var promiseStore_ = {};
   var promiseId_    = 0;
 
-  // Our own hook references — used by reapplyHooks_() to restore overridden console methods
+  // Hook references are retained so DevTools can temporarily use native page behavior.
   var myHooks_ = {};
+  var originalMethods_ = {};
+  var hookedMethodNames_ = [
+    'log','info','warn','error','debug','trace','clear','table',
+    'group','groupCollapsed','groupEnd','count','countReset',
+    'assert','time','timeLog','timeEnd','dir','dirxml'
+  ];
+  var instrumentationEnabled_ = false;
+  var previousOnError_ = null;
+  var onErrorHook_ = null;
+  var unhandledRejectionHook_ = null;
 
   // DOM refs (set when UI is built)
   var panelEl_, logListEl_, logAreaEl_, inputEl_, acDropEl_, newMsgEl_;
@@ -750,13 +760,17 @@
   // ─── CONSOLE HOOKS ───────────────────────────────────────────────────────────
 
   var _orig = {};
-  ['log','info','warn','error','debug','trace','clear','table',
-   'group','groupCollapsed','groupEnd','count','countReset',
-   'assert','time','timeLog','timeEnd','dir','dirxml'].forEach(function(m) {
-    try { _orig[m] = console[m] ? console[m].bind(console) : function(){}; } catch(e) { _orig[m]=function(){}; }
-  });
-
   function hookAll() {
+    if (instrumentationEnabled_) return;
+    hookedMethodNames_.forEach(function(m) {
+      try {
+        originalMethods_[m] = console[m];
+        _orig[m] = console[m] ? console[m].bind(console) : function(){};
+      } catch(e) {
+        originalMethods_[m] = undefined;
+        _orig[m] = function(){};
+      }
+    });
     console.log = function() { var a=arga(arguments); createEntry('log',a); _orig.log.apply(console,arguments); };
     console.info = function() { var a=arga(arguments); createEntry('info',a); _orig.info.apply(console,arguments); };
     console.warn = function() { var a=arga(arguments); createEntry('warn',a); _orig.warn.apply(console,arguments); };
@@ -830,15 +844,14 @@
     console.dirxml = function(v) { createEntry('dir',[v]); _orig.dirxml.apply(console,arguments); };
 
     // ── Save references so reapplyHooks_() can restore overridden methods ────
-    var hookNames = ['log','info','warn','error','debug','trace','clear','table',
-      'group','groupCollapsed','groupEnd','count','countReset',
-      'assert','time','timeLog','timeEnd','dir','dirxml'];
-    hookNames.forEach(function(m) { myHooks_[m] = console[m]; });
+    hookedMethodNames_.forEach(function(m) { myHooks_[m] = console[m]; });
+    instrumentationEnabled_ = true;
   }
 
   // Re-apply any of our hooks that the page has overridden since injection.
   // Called before every eval so that console.table/group/time/count always work.
   function reapplyHooks_() {
+    if (!instrumentationEnabled_) return;
     Object.keys(myHooks_).forEach(function(m) {
       try { if (console[m] !== myHooks_[m]) console[m] = myHooks_[m]; } catch(_) {}
     });
@@ -849,20 +862,45 @@
   // ─── ERROR CAPTURE ───────────────────────────────────────────────────────────
 
   function setupErrors() {
-    var prev = g.onerror;
-    g.onerror = function(msg, src, line, col, err) {
+    if (onErrorHook_) return;
+    previousOnError_ = g.onerror;
+    onErrorHook_ = function(msg, src, line, col, err) {
       try {
         if (err) createEntry('error',[err]);
         else createEntry('error',[(msg||'Script error')+(src?' @ '+src+(line?':'+line+(col?':'+col:''):''):'')]);
       } catch(_) {}
-      return prev ? prev.apply(this,arguments) : false;
+      return previousOnError_ ? previousOnError_.apply(this,arguments) : false;
     };
-    g.addEventListener('unhandledrejection', function(ev) {
+    g.onerror = onErrorHook_;
+    unhandledRejectionHook_ = function(ev) {
       try {
         var r = ev.reason;
         createEntry('error', [r instanceof Error ? r : 'Unhandled rejection: '+quickPreview(r,0)]);
       } catch(_) {}
+    };
+    g.addEventListener('unhandledrejection', unhandledRejectionHook_);
+  }
+
+  function setInstrumentationEnabled(enabled) {
+    if (enabled) {
+      hookAll();
+      setupErrors();
+      return;
+    }
+
+    hookedMethodNames_.forEach(function(m) {
+      try {
+        if (console[m] === myHooks_[m]) console[m] = originalMethods_[m];
+      } catch(_) {}
     });
+    if (onErrorHook_) {
+      if (g.onerror === onErrorHook_) g.onerror = previousOnError_;
+      g.removeEventListener('unhandledrejection', unhandledRejectionHook_);
+      previousOnError_ = null;
+      onErrorHook_ = null;
+      unhandledRejectionHook_ = null;
+    }
+    instrumentationEnabled_ = false;
   }
 
   // ─── EVALUATOR ───────────────────────────────────────────────────────────────
@@ -872,8 +910,7 @@
     histIdx_ = -1;
     createEntry('input', [code]);
 
-    // Re-apply our console hooks in case the page has overridden them since load.
-    // This makes console.table / group / time / count always work inside eval'd code.
+    // Re-apply console hooks while the in-app console is actively evaluating code.
     reapplyHooks_();
 
     // ── Stage 1: expression mode ─────────────────────────────────────────────
@@ -1842,6 +1879,7 @@
 
   g.__pwConsole = {
     show:show, hide:hide, toggle:toggle,
+    setInstrumentationEnabled:setInstrumentationEnabled,
     setPanelBounds:setPanelBounds, clearPanelBounds:clearPanelBounds,
     collapse:collapseToMini, expand:expandFromBubble,
     eval:doEval,
