@@ -115,12 +115,18 @@ internal class CDPBridge(
             val clientInput = client.getInputStream()
             val requestHeaders = readHeaders(clientInput)
             if (!isAllowedRequest(requestHeaders, listenerKind)) {
+                Log.w(
+                    TAG,
+                    "Rejected ${listenerKind.name} request: " +
+                        requestPath(requestHeaders)
+                )
                 client.getOutputStream().write(
                     "HTTP/1.1 403 Forbidden\r\nConnection: close\r\nContent-Length: 0\r\n\r\n"
                         .toByteArray(HEADER_CHARSET)
                 )
                 return
             }
+            Log.d(TAG, "Accepted ${listenerKind.name} request: ${requestPath(requestHeaders)}")
             client.soTimeout = 0
 
             val socket = LocalSocket()
@@ -135,7 +141,7 @@ internal class CDPBridge(
             val localOutput = socket.outputStream
             val clientOutput = client.getOutputStream()
 
-            localOutput.write(stripOriginHeader(requestHeaders))
+            localOutput.write(stripBridgeMetadata(requestHeaders))
             localOutput.flush()
 
             val clientToWebView = thread(name = "cdp-client-to-webview", isDaemon = true) {
@@ -208,10 +214,28 @@ internal class CDPBridge(
         throw IOException("CDP request headers exceed the supported size")
     }
 
-    private fun stripOriginHeader(headers: ByteArray): ByteArray {
+    private fun stripBridgeMetadata(headers: ByteArray): ByteArray {
         val text = String(headers, HEADER_CHARSET)
-        val headerLines = text.removeSuffix("\r\n\r\n").split("\r\n")
+        val headerLines = text.removeSuffix("\r\n\r\n").split("\r\n").toMutableList()
         if (headerLines.size <= 1) return headers
+
+        val requestParts = headerLines.first().split(' ', limit = 3)
+        if (requestParts.size == 3) {
+            val targetParts = requestParts[1].split('?', limit = 2)
+            if (targetParts.size == 2) {
+                val backendQuery = targetParts[1]
+                    .split('&')
+                    .filterNot { it.substringBefore('=') == "token" }
+                    .joinToString("&")
+                val backendTarget = if (backendQuery.isEmpty()) {
+                    targetParts[0]
+                } else {
+                    "${targetParts[0]}?$backendQuery"
+                }
+                headerLines[0] =
+                    "${requestParts[0]} $backendTarget ${requestParts[2]}"
+            }
+        }
 
         val rewritten = buildList {
             add(headerLines.first())
@@ -221,6 +245,15 @@ internal class CDPBridge(
         }.joinToString("\r\n") + "\r\n\r\n"
         return rewritten.toByteArray(HEADER_CHARSET)
     }
+
+    private fun requestPath(headers: ByteArray): String =
+        String(headers, HEADER_CHARSET)
+            .lineSequence()
+            .firstOrNull()
+            ?.split(' ')
+            ?.getOrNull(1)
+            ?.substringBefore('?')
+            ?: "<unknown>"
 
     private fun copyStream(input: java.io.InputStream, output: java.io.OutputStream) {
         val buffer = ByteArray(64 * 1024)

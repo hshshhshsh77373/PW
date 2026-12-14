@@ -8293,7 +8293,10 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
     }
 
     private fun openChromiumDevTools() {
-        if (devToolsController?.isShowing == true) return
+        if (devToolsController?.isShowing == true) {
+            devToolsController?.close()
+            return
+        }
 
         if (isConsoleMode) closeConsoleMode()
         val restoreTerminalConsole =
@@ -8303,6 +8306,8 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
 
         val controller = WebViewDevToolsController(
             activity = this,
+            rootContainer = binding.root as FrameLayout,
+            pageContainer = binding.swipeRefresh,
             inspectedWebView = binding.webView,
             onClosed = {
                 devToolsController = null
@@ -9723,6 +9728,11 @@ For Level 4: generate the complete, working implementation. Do NOT stub or short
             binding.webView.canGoBack() -> binding.webView.goBack()
             else -> super.onBackPressed()
         }
+    }
+
+    override fun onConfigurationChanged(newConfig: Configuration) {
+        super.onConfigurationChanged(newConfig)
+        devToolsController?.onConfigurationChanged()
     }
 
     private fun startGlobalAnnotationOverlay(): Boolean {

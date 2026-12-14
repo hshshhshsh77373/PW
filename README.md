@@ -61,7 +61,7 @@ The panel is organized into **filter chips**. Chips can be **long-press dragged*
 
 ### Chromium DevTools
 
-The DevTools icon in the floating-panel header opens the bundled Chromium DevTools frontend against the app's existing main WebView. It runs in a separate full-screen surface; closing it returns to the same page without reloading it. The existing JavaScript console remains available from the Tools chip and Terminal chip, and is hidden while DevTools is open.
+The DevTools icon in the floating-panel header opens the bundled Chromium DevTools frontend docked alongside the app's existing main WebView. It docks at the bottom in portrait and on the right in landscape; drag the divider to resize it, or tap the close button to return to the page without reloading it. The header icon also toggles DevTools closed. The existing JavaScript console remains available from the Tools chip and Terminal chip, and is hidden while DevTools is open.
 
 The bundled frontend is copied unchanged from the provided Developer Tools Browser checkout. While DevTools is open, the app temporarily restores the page's original console methods and error handlers; the app's console instrumentation is re-enabled when DevTools closes. The app's ad blocker remains active and can synthesize blocked responses, so the Network panel cannot be treated as a complete record of requests that never reached the network. The panels and protocol operations available at runtime depend on the Android System WebView's CDP implementation; desktop feature parity is not guaranteed.
 
